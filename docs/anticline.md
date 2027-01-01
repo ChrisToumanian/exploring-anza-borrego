@@ -33,7 +33,26 @@ node --test tests/terrain.test.js tests/chase.test.js
 
 ## Lighting and contact
 
-The [fold material](../src/fold-material.js) separates grain and local bedding from broader changes in lighting with two texture mip levels. It reduces the white midday light on the outer rock and brings the same world-space bedding, buff color and reflected light into both sides of the transition. The central rock contributes depth for contact shadows. The translucent fringe only contributes color to prevent nearly invisible triangles from casting dark marks. [Edge tests](../tests/fold-edge.test.js) also cover the projecting rib near the spare tyre when reversing at an angle.
+The [fold material](../src/fold-material.js) separates grain and local bedding from broader changes in lighting with two texture mip levels. It reduces the white midday light on the outer rock and brings the same world-space bedding, buff color and reflected light into both sides of the transition. The shoulder turns into the terrain and writes opaque depth down to the intersection. The whole face fades with distance from 137 to 210 metres. [Edge tests](../tests/fold-edge.test.js) also cover the projecting rib near the spare tyre when reversing at an angle.
+
+## Checking the material independently
+
+Open `?check=&still` in local development for the [photo-assisted start](screenshots/fold-shoulders.jpg). Keep the empty check parameter and add `&noProjection` for the [same pose without the registered surface color and bump](screenshots/fold-stone.jpg). This comparison retains the stereo and laser-derived mesh, including small relief estimated from photo luminance. Reusable stone samples from other field photos remain in the shader. The test also disables the two east-bank camera projections. The production start always uses the photographs.
+
+The angular coordinate around the arch follows its centre as it leans, with a separate radius for the compressed beds. The joints and their variation in width are inferred. Only this formation uses the curved field. Outside the limbs both meshes share the regional bed and joint functions. Four pairs of horizon samples on the depth grid approximate how much light reaches a recess from the sides and above. The shader limits this effect where the photograph already includes shade.
+
+## Avoiding sharp spikes at the shoulders
+
+The packed mask includes fine photographic detail. Applying that mask directly to the depth of the return let a single unusually bright pixel pull a vertex well past its neighbours. The upper flanks now follow a wider irregular outline using the calibration frame of the original crop. The contact envelope retains the same values across all 561 columns. All 79,845 supported centre samples in the test retain their original packed depth.
+
+Each row below covers 1,367 samples from 7.5 to 12 m above the survey datum. At each sample the check measures the largest depth difference to the four immediate neighbours. Both exposed and buried points are included. These are mesh statistics, independent of the view and lighting.
+
+| Station in metres | 95th percentile before | After | Largest before | After |
+| --- | ---: | ---: | ---: | ---: |
+| −12 to −11 | 98.5 cm | 6.4 cm | 205.8 cm | 7.2 cm |
+| +12.22 to +13.22 | 20.8 cm | 11.2 cm | 50.3 cm | 13.8 cm |
+
+Run `node --test tests/fold-edge.test.js` for the supported points, shoulder gradients, light range and vehicle clearances.
 
 ## Comparison
 

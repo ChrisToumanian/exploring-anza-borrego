@@ -45,3 +45,9 @@ Run `node scripts/cliff-budget.mjs --check` for the area at least 64 m inside th
 | Entire sampled interior | 854,928 | 843,648 |
 
 There were 25,240,320 sampled anchors including inaccessible slopes. The reserved 860,000 triangles and 434,000 vertices add about 5.56 MiB each on CPU and GPU over the 536,000 and 272,000 limits. Only the populated range is drawn. The analysis excludes map borders, the original fold and other regional pages outside this height grid. See [the fitted tower](tower.md) for how independent overhanging surfaces are treated.
+
+## Stepped edge in the light below Wind Caves
+
+The steep seam just above the windscreen in [the bend view](screenshots/wind-caves-corner.jpg) crossed a recess only a few pixels wide. The shader takes derivatives on adjacent pixel pairs. Each pair could land on opposite sides of a narrow edge, producing a staircase of light. The [revised seam](screenshots/turn-fissure.jpg) filters the bevel and loose edge by the pixel footprint. Its weight falls to zero before the geometric displacement stage. The thin upright line from the wing through the windscreen is the Defender's antenna.
+
+Run `node scripts/edge-phase.mjs` and `node scripts/tower-fit.mjs`. The first test estimates how far the local lighting normal turns when the pixel pairs move by one pixel. At 1,321 samples, the 90th percentile fell from 19.1° to 11.6° and the 99th from 42.8° to 18.6°. The median range of the virtual relief across that joint fell from about 12.6 to 9.3 cm. This CPU comparison approximates tangent directions and ignores final lighting, small vertex displacements and other material channels. Both scripts use a common evaluator of the local shader's scalar expressions.

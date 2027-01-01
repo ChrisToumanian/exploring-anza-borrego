@@ -2,8 +2,6 @@
 // This origin preserves sub-centimetre UV precision on the Fish Creek walls.
 const vec3 wallOrigin=vec3(32768.,128.,-2048.);
 varying vec3 vStone;
-varying float vRise;
-varying float vAxis;
 const vec3 bedMean=vec3(.46333,.48537,.47188);
 const vec3 grainMean=vec3(.49698,.49494,.49385);
 vec3 stoneHash(float f){

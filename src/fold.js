@@ -21,7 +21,21 @@ export function buildFold(data,terrain) {
       const k=j*columns+i
       let x=grid.getInt16(3*k,true)*.001
       const y=altitude(i,j)
-      const mask=grid.getUint8(3*k+2)/255
+      let mask=grid.getUint8(3*k+2)/255
+      // On the upper flanks the packed alpha follows the light/dark
+      // pixels in the photograph. Carry geometry to the bank using
+      // the footprint instead. Preserve the surveyed centre and toe.
+      if(terrain&&y>2.3&&(i<.192*(columns-1)||i>.806*(columns-1))){
+        const u=i/(columns-1),v=j/(rows-1)
+        // Broad irregularities follow the surviving lip, without the
+        // centimetre noise in the alpha mask stretching whole triangles.
+        const wear=.047*Math.sin(y*2.6+.78*station)+.038*Math.sin(y*4.7-.21*station)
+        // Same 1250 by 675 reference frame as scripts/pack-fold.mjs.
+        const support=Math.min((1250*u-10)/207,(1238-1250*u)/226,(675*v-9)/156)+wear
+        const side=Math.max(1-T.MathUtils.smoothstep(u,.14,.192),T.MathUtils.smoothstep(u,.806,.86))
+        const margin=side*T.MathUtils.smoothstep(y,2.3,3.83)
+        mask=T.MathUtils.lerp(mask,T.MathUtils.smoothstep(support,0,1),margin)
+      }
       if(terrain&&mask<.68){
         while(bank>-15&&level<Math.max(.42,y)+.19){
           bank-=.08
@@ -36,7 +50,8 @@ export function buildFold(data,terrain) {
       uv[k*2]=i/(columns-1)
       uv[k*2+1]=1-j/(rows-1)
       const light=.84+.16*T.MathUtils.smoothstep(y,0,1.8)
-      colors[4*k]=colors[4*k+1]=colors[4*k+2]=light
+      colors[4*k]=light
+      colors[4*k+1]=colors[4*k+2]=1
       colors[4*k+3]=mask
     }
   }
@@ -47,12 +62,40 @@ export function buildFold(data,terrain) {
     for(let j=1;j<rows-1;j++)for(let i=1;i<columns-1;i++){
       const k=j*columns+i
       const mask=colors[4*k+3]
-      if(mask>.03&&mask<(positions[3*k+1]<2.3?.49:.68))fringe.push(3*k)
+      const flank=i<.192*(columns-1)||i>.806*(columns-1)
+      const threshold=positions[3*k+1]<2.3?.49:flank?.74:.68
+      if(mask>.03&&mask<threshold)fringe.push(3*k)
     }
     const stride=3*columns
     for(let pass=0;pass<32;pass++)for(const p of fringe){
       positions[p]=.16*positions[p]+.21*(positions[p-3]+positions[p+3]+positions[p-stride]+positions[p+stride])
     }
+  }
+  // Opposite horizon samples cancel the tilt of a planar surface.
+  // Store open sky in green, separately from the red toe lighting.
+  // Limit the effect on the buried edges and retain reflected light
+  // even at the bottom of a narrow fissure.
+  for(let j=1;j<rows-1;j++)for(let i=1;i<columns-1;i++){
+    const k=j*columns+i
+    if(colors[4*k+3]<.06)continue
+    const x=positions[3*k]
+    let loss=0
+    for(let dir=0;dir<4;dir++){
+      const di=dir===1?0:1,dj=dir===0?0:dir===3?-1:1
+      const stride=3*(di+dj*columns)
+      const spacing=dir<2?.054:.077
+      let a=-1,b=-1
+      for(let step=2;step<=32;step*=2){
+        const span=step*Math.abs(dj)
+        if(i-step*di<0||i+step*di>=columns||j-span<0||j+span>=rows)break
+        const u=positions[3*k+stride*step]-x,v=positions[3*k-stride*step]-x
+        const run=step*spacing
+        a=Math.max(a,u/Math.sqrt(u*u+run*run))
+        b=Math.max(b,v/Math.sqrt(v*v+run*run))
+      }
+      loss+=Math.max(0,a+b-.12)
+    }
+    colors[4*k+1]=1-Math.min(.54,loss*.101)*T.MathUtils.smoothstep(colors[4*k+3],.12,.51)
   }
   for(let k=0;k<columns*rows;k++){
     const y=positions[3*k+1],mask=colors[4*k+3],i=k%columns

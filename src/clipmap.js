@@ -10,6 +10,7 @@ import heights from './relief.glsl?raw'
 import soil from './soil.glsl?raw'
 import cloud from './cliff-volume.glsl?raw'
 import surface from './surface.glsl?raw'
+const cliffVaryings='varying float vExposed,vRise,vAxis;\n'
 
 export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   const inner=escarpment(heightAt,R)
@@ -19,7 +20,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=`
+    shader.vertexShader=cliffVaryings+`
       attribute float cavity;
       uniform highp sampler2D washDatum;
       uniform vec3 chaseEye;
@@ -213,8 +214,12 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           exposed*=smoothstep(1.3,3.7,span)*smoothstep(.46,2.18,rise);
           exposed*=mix(1.,smoothstep(1.1,3.7,r.y-vChannel.x),vChannel.y);
           if(upper)exposed=1.-smoothstep(.38,.89,objectNormal.y);
-          exposed*=outcrop*(1.-smoothstep(74.,109.,dist));
+          exposed*=1.-smoothstep(74.,109.,dist);
+          // The depth protection around the surveyed fold applies to
+          // moving vertices only. Keep the resistant beds visible at
+          // the contact on either side of the reconstructed exposure.
           vExposed=exposed;
+          exposed*=outcrop;
           vec3 blockOffset=vec3(0.);
           if(!upper&&exposed>.001){
             // Follow the 2.86 m baseline for coherent blocks. A short
@@ -321,7 +326,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader='varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without

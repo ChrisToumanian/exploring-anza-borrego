@@ -103,6 +103,38 @@ function trimReflection(m,strength){
   }
 }
 
+// The aluminium tread plates sit below the bonnet. At grazing angles
+// the reflected view runs back into the painted edge, which the vehicle's
+// own reflection capture omits. Fit that edge in the GLB's local metres.
+function wingPlate(m){
+  const reflect=trimReflection(m,.88)
+  m.customProgramCacheKey=()=> 'defender-wing-plate'
+  m.onBeforeCompile=shader=>{
+    reflect(shader)
+    const varying='varying vec3 platePoint;\n'
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nplatePoint=position;')
+    shader.fragmentShader=varying+'uniform mat3 normalMatrix;\n'+shader.fragmentShader
+      .replace('#include <lights_fragment_end>',`
+        #ifdef RE_IndirectSpecular
+          vec3 bounce=reflect(-geometryViewDir,geometryNormal)*normalMatrix;
+          // Test the line 45 mm inside the rounded fold of the bonnet.
+          float inward=.238*bounce.z-sign(platePoint.x)*bounce.x;
+          float along=max(0.,abs(platePoint.x)-.792-.238*platePoint.z)/max(.04,inward);
+          vec3 q=platePoint+along*bounce;
+          float top=1.248-.055*(q.z+.64)*(q.z+.64);
+          float blur=.012+along*material.roughness*material.roughness;
+          float blocked=smoothstep(.04,.25,inward)*smoothstep(-1.75,-1.63,q.z)
+            *(1.-smoothstep(-.57,-.47,q.z))*(1.-smoothstep(top-blur,top+blur,q.y));
+          // Linear reflectance of the neighbouring green enamel.
+          vec3 bonnet=irradiance*RECIPROCAL_PI*vec3(.060,.130,.089);
+          radiance=mix(radiance,bonnet,.82*blocked);
+        #endif
+        #include <lights_fragment_end>
+      `)
+  }
+}
+
 // Smooth and textured mouldings have a similar dielectric interface but
 // scatter reflections over different angles. Preserve the GLB's black tones.
 function blackPlastic(m,rough){
@@ -490,6 +522,7 @@ export function rigDefender(scene,heightAt,scan) {
       if(m.name.startsWith('RAM_1500TRX'))wheelLight.rubber(m)
       if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,wheelLight)
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)
+      if(m.name==='MetalDiamond_Y_Mat1')wingPlate(m)
       if(m.name==='PlasticRoughBlack_Y_Mat1'||m.name==='PlasticSmoothBlack_Mat1')
         blackPlastic(m,m.name==='PlasticRoughBlack_Y_Mat1')
       else if(m.name==='Rubber_Y_Mat1'){

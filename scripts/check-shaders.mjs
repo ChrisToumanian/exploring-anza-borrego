@@ -29,6 +29,14 @@ registerHooks({load(url,context,next){
 }})
 const load=file=>import(pathToFileURL(join(src,file)))
 const {clipmap}=await load('clipmap.js')
+const {foldMaterial}=await load('fold-material.js')
+const {buildFold}=await load('fold.js')
+const pack=readFileSync('public/materials/anticline.bin')
+const foldMap=new T.Texture()
+const foldMesh=new T.Mesh(buildFold(pack.buffer.slice(pack.byteOffset,pack.byteOffset+pack.length)).geometry,
+  new T.MeshLambertMaterial({map:foldMap,bumpMap:foldMap,bumpScale:.013,vertexColors:true,
+    transparent:true,alphaTest:.018,depthWrite:true,dithering:true}))
+foldMesh.material.onBeforeCompile=foldMaterial({value:new T.DataArrayTexture()})
 const {rigDefender}=await load('defender.js')
 const {slabMaterial,slabSurface}=await load('slab.js')
 const slab=new T.Mesh(slabSurface().geo,slabMaterial(new T.Texture(),new T.DataArrayTexture()))
@@ -121,6 +129,9 @@ async function check(name,mesh){
   const units=stage=>textures.reduce((n,u)=>n+(u.stages.includes(stage)?u.size:0),0)
   if(material===slab.material){
     for(const id of ['map','aggregates'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+  }else if(material===foldMesh.material){
+    for(const id of ['map','rockFields','bumpMap'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+    assert.ok(files[1].source.includes('step(.065,vColor.a)'))
   }else if(material!==terrain.material){
     assert.ok(textures.some(u=>u.name==='surroundings'),name+' is missing its reflection sampler')
     if(material.name==='Smoke glass'||material.name==='BodyColour_Mat1')
@@ -136,6 +147,7 @@ for(const pass of ['hdr','screen']){
   await check(pass+'-terrain',terrain)
   await check(pass+'-shelf',cliff)
   await check(pass+'-slab',slab)
+  await check(pass+'-fold',foldMesh)
   let id=0
   for(const [material,mesh] of panels){
     if(!material.userData.probe&&material.name!=='Smoke glass')continue

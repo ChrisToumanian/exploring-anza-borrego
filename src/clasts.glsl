@@ -1,5 +1,4 @@
 uniform highp sampler2DArray rockFields;
-varying float vExposed;
 uniform vec3 towerEye;
 uniform mat3 towerProjection;
 // The depth test and recesses share one calibrated camera. Sample along
@@ -35,20 +34,6 @@ vec3 washHash(vec2 cell){
 float regionalBank(vec3 p){
     vec2 edge=min(p.xz-vec2(-896.,-2560.),vec2(640.,2048.)-p.xz);
     return 1.-smoothstep(-160.,147.,min(edge.x,edge.y));
-}
-// Around the 42 degree strike/dip symbol on USGS OFR 79-754 plate 1.
-// The neighbouring symbols dip north 34 and 36 degrees. Retain local
-// undulations. Saturate the vertical offset before fading the dip so
-// a distant border cannot shear hundreds of metres of intervening beds.
-float sinNombreBank(vec2 p){
-    return 1.-smoothstep(125.,890.,length(p-vec2(-3631.,17264.)));
-}
-float bedDatum(vec3 q,float region,vec3 drift,vec3 chip){
-    float y=q.y-.151*q.x-.026*q.z
-        +(1.2+4.8*region)*drift.x+.119*chip.g+.044*chip.r;
-    float south=q.z-16661.;
-    float tilt=.708*south*inversesqrt(1.+.000121*south*south);
-    return y-sinNombreBank(q.xz+vec2(-163.,603.))*(tilt+2.55*drift.x);
 }
 // A derivative of bilinear rock height has a jump at each texel.
 // At close range filter the magnified channel with a cubic B-spline.

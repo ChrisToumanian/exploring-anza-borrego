@@ -77,7 +77,8 @@ export async function run(progress){
   const slab=tiltedSlab(scene,land.sand)
   let rockAt=()=>-Infinity
   const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z))
-  const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields))
+  const omitPhoto=profile&&new URLSearchParams(location.search).has('noProjection')
+  const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields,omitPhoto))
   progress(.70)
   const [rover,desert]=await loadGroup([
     createDefender(ground,land.sand),

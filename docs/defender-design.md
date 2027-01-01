@@ -38,3 +38,9 @@ The hubs follow fifteen samples per tyre and nearby stone vertices, including th
 The original lens texture places the red pair about 755 mm either side of the centre line and the amber pair about 649 mm either side. The running and brake glow follows the red pair. A single clear lens on the left lights in reverse. The brake lamp above the door still responds separately.
 
 Run `node --test tests/defender-light.test.js tests/tyre-contact.test.js` to sample the actual lens atlas and check wheel rotation, steering, sand and cobble contact. In Chrome, open `?check=recess`, orbit to a low rear three-quarter view, roll forward slowly, brake and reverse. Watch the far inner rim, the bottom of the nearer tyre, the two red brake lights and the single reversing lens.
+
+## Front wing plates
+
+The thin bright line above the front wheel at the [original start](screenshots/split-mountain-start.jpg) came from the aluminium tread plates on part 163 of the GLB. They reflected the sunset panorama even where the bonnet obscured the sky. The material now uses the completed local cubemap for the surrounding canyon and an approximation of the sloping bonnet edge. Blocked rays pick up light from green enamel. This keeps the original plate texture, metalness, roughness and normal map. See the [side view](screenshots/fold-shoulders.jpg) and [view above the bonnet](screenshots/defender-bonnet.jpg).
+
+Run `node --test tests/defender-wing.test.js`. Across five camera positions on each side, the approximation agreed with 1,347 of 1,390 reflection rays tested against bonnet part 120 and vent 127. This uses the mesh normals and omits the smaller diamond pattern. The approximation cannot reproduce an exact reflection of the whole vehicle.

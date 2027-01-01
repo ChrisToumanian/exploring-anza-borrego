@@ -10,7 +10,20 @@ float stepShade(float separation,float projection){
     float rise=max(0.,projection);
     return .5*(1.-run*inversesqrt(run*run+rise*rise));
 }
-float bedDatum(vec3 q,float region,vec3 drift,vec3 chip);
+// Around the 42 degree strike/dip symbol on USGS OFR 79-754 plate 1.
+// The neighbouring symbols dip north 34 and 36 degrees. Retain local
+// undulations. Saturate the vertical offset before fading the dip so
+// a distant border cannot shear hundreds of metres of intervening beds.
+float sinNombreBank(vec2 p){
+    return 1.-smoothstep(125.,890.,length(p-vec2(-3631.,17264.)));
+}
+float bedDatum(vec3 q,float region,vec3 drift,vec3 chip){
+    float y=q.y-.151*q.x-.026*q.z
+        +(1.2+4.8*region)*drift.x+.119*chip.g+.044*chip.r;
+    float south=q.z-16661.;
+    float tilt=.708*south*inversesqrt(1.+.000121*south*south);
+    return y-sinNombreBank(q.xz+vec2(-163.,603.))*(tilt+2.55*drift.x);
+}
 vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     vec3 q=r-vec3(-163.,20.,603.);
     vec3 drift=warpRock(q.xz*.037);
@@ -119,7 +132,11 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float right=(cell+1.5+dot(tilt,b.xy-.5)-t)*span;
     float side=min(left,right);
     float fade=1.-smoothstep(.08,.58,width);
-    float inset=.054+.136*chipFace+.14*width;
+    // Paired fragment derivatives can step across the joint floor and
+    // flake rim at once. Widen both profiles in proportion to the pixel
+    // footprint. Leave surveyed contacts and mesh displacement unchanged.
+    float edgeFilter=distant*min(.072,4.2*width)*(1.-smoothstep(.034,.10,width));
+    float inset=.054+.136*chipFace+.14*width+edgeFilter;
     float exposed=smoothstep(.0,.19+.41*chipFace+.44*width,bed);
     float fissure=smoothstep(-.18,.20,chip.g+.79*wear.g+.36*mass.z+.28*chip.x+.55*split.g);
     // Let block faces keep a coherent depth through the weaker
@@ -194,7 +211,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
         float trace=max(.43*u+v-.84*extent,u+(.24+.53*b.y)*v-extent)
                     +.12*wear.y+.046*split.x+.21*chip.r;
         float weight=distant*smoothstep(.14,.68,fault.x+.25*mass.x)*
-            smoothstep(.0,.11+.35*width,bed)*smoothstep(.0,.08+.35*width,side);
+            smoothstep(.0,.11+.35*width,bed)*smoothstep(.0,.08+.35*width+.64*edgeFilter,side);
         weight*=1.-smoothstep(.085,.26,width);
         float range=.033+.81*width;
         float slot=(1.-smoothstep(.002,range,abs(trace)))*.043/(range+.01);

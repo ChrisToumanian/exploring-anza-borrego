@@ -23,6 +23,7 @@ const stops={
   camber:{x:32734.98,z:-1311.83,heading:2.71,view:{look:1.18,pitch:-.035,distance:7.9}},
   low:{x:32746.1,z:-1316.7,heading:2.91,view:{look:1.1,pitch:-.085,distance:8.9}},
   lower:{x:32435.76,z:-773.44,heading:-1.93,view:{look:2.58,pitch:-.221,distance:10.1}},
+  bonnet:{x:32435.76,z:-773.44,heading:-1.93,view:{look:2.90,pitch:.49,distance:7.35,framing:.045}},
   tip:{x:32443.5,z:-775.4,heading:-1.92,view:{look:1.885,pitch:-.201,distance:10.7}},
   sandstone:{x:22990.37,z:646.76,heading:1.78649,view:{look:.70,pitch:-.22,distance:9.8}},
   shoulder:{x:23061.58,z:631.06,heading:-.94303,view:{look:-.70,framing:.49,pitch:-.145,distance:12.75}},
