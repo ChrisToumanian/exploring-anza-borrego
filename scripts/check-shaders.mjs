@@ -130,7 +130,7 @@ async function check(name,mesh){
   if(material===slab.material){
     for(const id of ['map','aggregates'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
   }else if(material===foldMesh.material){
-    for(const id of ['map','rockFields','bumpMap'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+    for(const id of ['map','rockFields','bumpMap','foldGuides'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
     assert.ok(files[1].source.includes('step(.065,vColor.a)'))
   }else if(material!==terrain.material){
     assert.ok(textures.some(u=>u.name==='surroundings'),name+' is missing its reflection sampler')

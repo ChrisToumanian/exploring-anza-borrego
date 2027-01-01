@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
 import {Euler,PerspectiveCamera,Vector3} from 'three'
 import {buildFold,collisionHeight} from '../src/fold.js'
-import {site,east,north,columns} from '../src/fold-data.js'
+import {site,east,north,columns,rows} from '../src/fold-data.js'
 import {gorgeHeight,gorgeSide} from '../src/gorge.js'
 import {unpack} from '../src/decode.js'
 import {driver} from '../src/drive.js'
@@ -76,6 +76,44 @@ test('the horizon estimate leaves both open rock and occluded joints in the supp
     if(sky<.76)shaded++
   }
   assert.ok(open>1000&&shaded>1000,'unsupported range of sky visibility '+open+' '+shaded)
+})
+
+test('local fold shading separates recessed contacts from rims on a tilted plane',()=>{
+  // A 96 mm vertical groove and a horizontal rib, each three posts
+  // either side of its centre. Sample away from their crossing.
+  const data=new ArrayBuffer(3*columns*rows),grid=new DataView(data)
+  for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
+    const k=3*(i+j*columns)
+    const cut=Math.max(0,3-Math.abs(i-200))
+    const crest=Math.max(0,3-Math.abs(j-125))
+    grid.setInt16(k,17*(i-280)-8*(j-152)-32*cut+32*crest,true)
+    grid.setUint8(k+2,255)
+  }
+  const {color}=buildFold(data).geometry.attributes
+  const factor=(i,j)=>color.getZ(i+j*columns)
+  assert.equal(factor(280,225),1,'a sloping plane is neutral')
+  assert.ok(factor(200,225)<.87,'the groove floor lost its shadow')
+  assert.ok(factor(280,125)>1.02,'the projecting lip disappeared')
+  assert.equal(factor(210,225),1,'joint shading leaked onto the adjacent plane')
+})
+
+test('the packed arch retains both shadowed contacts and undisturbed stone',()=>{
+  const {position:p,color}=geometry.attributes
+  let samples=0,cut=0,rim=0,flat=0
+  for(let k=0;k<p.count;k++){
+    const factor=color.getZ(k),mask=color.getW(k)
+    assert.ok(factor>=.63&&factor<=1.12,'unbounded local shading')
+    if(mask<.12)assert.equal(factor,1,'buried edge acquired a false seam')
+    if(mask<.74||p.getY(k)<.35||p.getY(k)>5.8||Math.abs(p.getZ(k))>4.7)continue
+    samples++
+    if(factor<.84)cut++
+    if(factor>1.05)rim++
+    if(Math.abs(factor-1)<.003)flat++
+  }
+  assert.ok(samples>12000)
+  assert.ok(cut>.025*samples&&cut<.18*samples,'too little or too much joint shadow')
+  assert.ok(rim>.03*samples&&rim<.2*samples,'too little or too much rim contrast')
+  assert.ok(flat>.2*samples,'flat stone lost its neutral tone')
 })
 
 test('both fold resolutions separate the buried return from the measured core',()=>{

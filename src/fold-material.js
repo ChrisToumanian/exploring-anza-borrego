@@ -2,13 +2,16 @@ import {ShaderChunk} from 'three'
 import stone from './bedrock.glsl?raw'
 import strata from './strata.glsl?raw'
 import clasts from './clasts.glsl?raw'
+import {foldJoints} from './fold-joints.js'
 
 // The photograph and DEM meet at a ragged edge. Transfer the larger changes
 // in color first, carry the smaller cracks across the overlap, then fade
 // coverage. The support in the depth grid and the physical collision surface
 // are deliberately independent of the lighting.
 export function foldMaterial(fields,omitPhoto=false){
+  const guides={value:foldJoints()}
   return shader=>{
+    shader.uniforms.foldGuides=guides
     shader.uniforms.rockFields=fields
     shader.uniforms.foldPhoto={value:omitPhoto?0:1}
     shader.vertexShader='varying vec3 vStone;\n'+shader.vertexShader
@@ -18,6 +21,29 @@ export function foldMaterial(fields,omitPhoto=false){
       `)
     shader.fragmentShader=stone+strata+clasts+`
       uniform float foldPhoto;
+      uniform sampler2D foldGuides;
+      // A broken joint can be almost closed, cut down into the face,
+      // or lose a chip from the corner. Vary the erosion along its
+      // length without losing the position of the supporting fracture.
+      vec2 cutJoint(vec2 p,float width,vec3 grit){
+        vec3 damage=warpRock(p*3.57);
+        vec3 grain=warpRock(p*10.48);
+        vec2 drift=.052*damage.xy+.018*grain.zy+.014*grit.xz;
+        vec2 st=(p+drift+vec2(10.,0.))/vec2(24.,15.);
+        vec2 trace=textureLod(foldGuides,st,0.).rg;
+        float f=clamp(width,.002,.08);
+        float depth=.26*trace.x;
+        float cleft=smoothstep(-.26,.33,damage.z+.72*grain.r+.68*grit.y);
+        float exposed=trace.y*(.52+.48*cleft)*(1.-smoothstep(.042,.12,width));
+        float w=.012+.023*cleft;
+        float crack=(1.-smoothstep(.002,w+f*.61,depth))*w/(w+.31*f);
+        float edge=1.-smoothstep(.0,.091+f+.13*cleft,depth);
+        float chipped=1.-smoothstep(.0,.115+f,depth);
+        chipped*=smoothstep(.11,.48,grain.y+.78*damage.r-.61*grit.r);
+        float height=.04*crack+.068*edge+.059*chipped;
+        float shade=.68*crack+.129*edge+.18*chipped;
+        return exposed*vec2(height,shade);
+      }
       // Cross joints follow the tangent to the fold. Each compressed
       // layer has its own offset and rake. Both sides recess to the
       // same channel where a fracture crosses the edge of a bed.
@@ -94,7 +120,8 @@ export function foldMaterial(fields,omitPhoto=false){
         vec3 stonePos=vStone;
         vec3 offset=vStone-vec3(-195.3,3.3,625.2);
         float h=offset.y;
-        float run=dot(offset.xz,vec2(.6068,.7949))+.52+.17*h;
+        float station=dot(offset.xz,vec2(.6068,.7949));
+        float run=station+.52+.17*h;
         float wrap=1.-smoothstep(4.5,10.5,length(vec2(.92*run,h)));
         float bent=length(vec2(run*.84,h+.58))-.58;
         float arc=atan(.84*run,max(.32,h+.58))*(3.18+.34*bent);
@@ -135,26 +162,43 @@ export function foldMaterial(fields,omitPhoto=false){
         }
         float scar=smoothstep(.056,.22,abs(flakes.x));
         float fleck=clamp(flakes.x,-.39,.3)*(1.-beds.w*(.62-.34*scar));
-        float shade=clamp(1.+ledge*(.76-.43*beds.w)+(2.11-1.46*wrap)*fleck,.31,1.71);
+        float face=1.-smoothstep(7.,13.,length(vec2(station,.79*h)));
+        float shade=clamp(1.+(1.-.55*face)*ledge*(.76-.43*beds.w)+(2.11-1.46*wrap)*fleck,.31,1.71);
         // Weathering breaks cleanly across the weaker stone. Preserve
         // fine grain in a fixed tangent frame across the longest cuts.
         vec2 uvGrain=vec2(run,h)*vec2(.206,.344)+.064*offset.xz;
         vec3 chips=texture(rockFields,vec3(uvGrain,0.)).rgb-grainMean;
+        // Fresh granular breaks catch skylight on exposed ridges.
+        // Take a narrow band in a second orientation to avoid copying
+        // the horizontal contacts that are already in the rock.
+        vec2 inlay=(mat2(.79,-.613,.613,.79)*uvGrain)*1.41;
+        vec3 live=texture(rockFields,vec3(inlay,1.)).rgb;
+        vec3 broader=texture(rockFields,vec3(inlay,1.),1.9).rgb;
+        vec3 fineGrain=live-broader;
+        float grains=clamp(dot(fineGrain,vec3(.63,.55,.38)),-.15,.15);
         float grit=dot(chips,vec3(.628,.82,.614));
-        shade*=clamp(1.+grit*.48,.81,1.23);
-        exterior*=1.+vec3(.22,.13,.07)*wrap;
+        vec2 breakage=cutJoint(vec2(station,h),footprint,chips);
+        float roughness=mix(.36,1.,smoothstep(.04,.36,breakage.y+.18*chips.r+.15*split.y));
+        shade*=clamp(1.+grit*.39+grains*1.21*face*roughness,.74,1.28);
+        exterior*=1.+vec3(.23,.14,.08)*wrap+vec3(.28,.18,.12)*face*(1.-wrap);
+        float upperBank=smoothstep(4.6,9.9,h+.37*station);
+        exterior*=1.+face*upperBank*vec3(.32,.28,.23);
         exterior*=1.+vec3(.28,-.15,-.37)*flakes.y*weight;
         exterior*=1.+vec3(.056,-.023,-.083)*beds.z*weight;
         exterior*=mix(1.,clamp(1.-.76*beds.y+.62*beds.x,.26,1.22),weight);
         vec3 surface=cross(dx,dy);
         vec3 S=cross(dy,surface),T=cross(surface,dx);
-        float cut=beds.x+(.066-.05*wrap)*fleck+.006*grit;
+        float cut=beds.x+(.058-.044*wrap)*fleck+.007*grit-breakage.x+.008*grains*face*roughness;
         vec3 slope=(dFdx(cut)*S+dFdy(cut)*T)/max(1.e-14,dot(surface,surface));
         slope*=weight*(1.-.41*beds.w)*inversesqrt(1.+1.27*dot(slope,slope));
         vec3 rockBase=normalize(mix(rockN,mainFace,mix(1.,.83*blend,foldPhoto)));
         rockN=normalize(rockBase-(slope-rockBase*dot(rockBase,slope)));
         normal=mat3(viewMatrix)*rockN;
         diffuseColor.rgb=mix(albedo,exterior*shade*pow(micro,.16*foldPhoto),blend);
+        // In reliable photo coverage only deepen real recesses already
+        // present in the surface. This keeps pale mineral veins intact.
+        float seen=.18*(1.-smoothstep(.25,.86,micro*relief));
+        diffuseColor.rgb*=max(.19,1.-breakage.y*mix(seen,1.,blend));
       `)
       // Only this west wall faces away from the low sun. Headlights and
       // skylight remain active under the overhang.
@@ -167,6 +211,7 @@ export function foldMaterial(fields,omitPhoto=false){
         float sky=dot(rockN,normalize(vec3(.31,.83,.43)));
         vec3 bounced=rockBounce(rockN,1.,outgoingLight,diffuseColor.rgb);
         outgoingLight=bounced*mix(.91,.98+.135*sky,contact)*mix(1.,vColor.g,.79-.58*contact);
+        outgoingLight*=mix(1.,vColor.b,blend*mix(.38,.93,wrap)*(1.-smoothstep(.028,.095,footprint)));
         #include <opaque_fragment>
       `)
   }

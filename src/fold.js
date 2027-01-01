@@ -79,23 +79,38 @@ export function buildFold(data,terrain) {
     const k=j*columns+i
     if(colors[4*k+3]<.06)continue
     const x=positions[3*k]
-    let loss=0
+    let loss=0,bend=0,peak=-2
     for(let dir=0;dir<4;dir++){
       const di=dir===1?0:1,dj=dir===0?0:dir===3?-1:1
       const stride=3*(di+dj*columns)
       const spacing=dir<2?.054:.077
-      let a=-1,b=-1
+      let a=-1,b=-1,local=0
       for(let step=2;step<=32;step*=2){
         const span=step*Math.abs(dj)
         if(i-step*di<0||i+step*di>=columns||j-span<0||j+span>=rows)break
         const u=positions[3*k+stride*step]-x,v=positions[3*k-stride*step]-x
         const run=step*spacing
-        a=Math.max(a,u/Math.sqrt(u*u+run*run))
-        b=Math.max(b,v/Math.sqrt(v*v+run*run))
+        const left=u/Math.sqrt(u*u+run*run),right=v/Math.sqrt(v*v+run*run)
+        a=Math.max(a,left)
+        b=Math.max(b,right)
+        // The closest paired samples see 11–22 cm either side of the vertex.
+        // Summing opposite inclinations rejects the base tilt.
+        if(step===2)local=.8*(left+right)
+        if(step===4)local+=.2*(left+right)
       }
       loss+=Math.max(0,a+b-.12)
+      bend+=local
+      peak=Math.max(peak,local)
     }
-    colors[4*k+1]=1-Math.min(.54,loss*.101)*T.MathUtils.smoothstep(colors[4*k+3],.12,.51)
+    const support=T.MathUtils.smoothstep(colors[4*k+3],.12,.51)
+    colors[4*k+1]=1-Math.min(.54,loss*.101)*support
+    // Blue preserves narrow recessed contacts independently from the
+    // broad sky estimate. Prefer shapes seen along several directions,
+    // leaving planar rock unchanged and the rims only slightly lighter.
+    const joint=.1875*bend+.25*peak
+    const rim=T.MathUtils.smoothstep(-joint,.095,.58)
+    const cut=T.MathUtils.smoothstep(joint,.117,.92)
+    colors[4*k+2]=1+(.11*rim-.36*cut)*support
   }
   for(let k=0;k<columns*rows;k++){
     const y=positions[3*k+1],mask=colors[4*k+3],i=k%columns

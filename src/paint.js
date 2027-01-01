@@ -217,6 +217,14 @@ export function finishPaint(material, gravellySand) {
           float blur=max(.10,material.clearcoatRoughness-min(.18,geometryRoughness)*(1.-dust));
           float spread=min(.022,.42*blur*blur);
           vec3 dx=dFdx(ray),dy=dFdy(ray);
+          // In the flat bonnet pressing the angular step can fall well
+          // below one probe texel. Overlap the four varnish samples so
+          // a reflected cliff edge does not resolve into separate lines.
+          float bonnet=smoothstep(1.08,1.17,bodyPoint.y)*(1.-smoothstep(-.76,-.53,bodyPoint.z));
+          float coatWidth=bonnet*min(.015,1.85*spread);
+          float widen=max(1.,coatWidth*inversesqrt(max(1.e-12,max(dot(dx,dx),dot(dy,dy)))));
+          dx*=widen;
+          dy*=widen;
           vec3 direction=nearReflection(ray,vViewPosition);
           vec3 coatShift=direction-ray;
           vec3 localSky=.25*(

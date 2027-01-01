@@ -33,6 +33,7 @@ const stops={
   tower:{x:32606.4,z:-1404.8,heading:-.63,view:{look:.47,pitch:-.17,distance:11.65,framing:-.12}},
   closeTower:{x:32603,z:-1441,heading:-1.01,view:{look:1.23,pitch:-.19,distance:10.7}},
   ledges:{x:32581.4,z:-1429.3,heading:1.80,view:{look:-.69,pitch:-.265,distance:10.6}},
+  foldSide:{x:32592.3,z:-1416.7,heading:-1.38,view:{look:-.54,pitch:-.142,distance:8.8}},
   // Two angles on the same outcrop immediately east of the tower.
   platesWest:{x:32609.8,z:-1425.2,heading:1.92,view:{look:-1.08,pitch:-.34,distance:8.45}},
   platesSouth:{x:32619.5,z:-1422.1,heading:1.66,view:{look:-1.55,pitch:-.355,distance:8.6}},

@@ -57,3 +57,27 @@ Run `node --test tests/fold-edge.test.js` for the supported points, shoulder gra
 ## Comparison
 
 [First projected texture](screenshots/first-hud.jpg) · [Stereo geometry at the initial estimate](screenshots/stereo-rock.jpg) · [Refined pose](screenshots/split-mountain.jpg) · [Revised light and photo edge](screenshots/fold-light.jpg)
+
+## Locating the recessed joints
+
+The lower centre kept the shape of the arch but lost its thin contacts when the registered surface color and bump were off. The [joint sketch](../src/fold-joints.js) has 50 hand-traced lines with 314 control points. I marked the main bed edges and cross fractures on the photo-assisted opening view, cast the corresponding rays through the game's perspective camera, and recorded station and height on the actual stereo mesh. The coordinates are rounded to centimetres for storage. They are artistic measurements in this reconstruction, not a second survey.
+
+The browser makes a 1.25 MiB distance and strength texture once for the 24 × 15 m section. The closest line and its endpoints guide small, non-uniform cuts. Independent of those traces, local curvature compares opposite slopes 11 and 22 cm from each vertex to find projecting edges and narrow recesses on the existing surface. The shader uses the joints to shape light and apparent relief. The mesh, its silhouette and the collision envelope stay fixed. In areas of reliable photo coverage, a trace can deepen a dark recess, with no added dark stroke across an exposed light plane. No other site uses these particular lines.
+
+| Opening view | Oblique view from the wash | Finish |
+| --- | --- | --- |
+| [Generated](screenshots/fold-joints.jpg) | [Generated](screenshots/fold-side-stone.jpg) | Local projection off, retaining the above trace constraints, source-derived mesh, and reusable rock samples |
+| [Photo-assisted](screenshots/fold-registered.jpg) | [Photo-assisted](screenshots/fold-side-photo.jpg) | Default rendering in the game |
+
+Use `?check=foldSide&still` and `?check=foldSide&still&noProjection` in development. The oblique pair was taken after correcting taper on the shortest interior segments. The opening pair predates this minor correction.
+
+Run `node scripts/fold-compare.mjs docs/screenshots/fold-joints.jpg docs/screenshots/fold-registered.jpg` on the unscaled opening frames. The script finds local dark troughs with brighter stone on each side and checks whether they continue in the same direction. It measures pixel samples along cracks, so one crack can contribute many samples. These comparisons use the same framing and data used for the fit and cannot establish accuracy at other locations.
+
+| Lower arch in Chrome | Median dip | Median width at half depth | Narrow linked samples per 10k pixels | RMS change between neighbouring pixels |
+| --- | ---: | ---: | ---: | ---: |
+| [Earlier generated](screenshots/fold-stone.jpg) | 29.3% | 6.63 px | 6.73 | 3.96 |
+| [First trial](screenshots/fold-joint-pass.jpg) | 49.0% | 5.59 px | 29.59 | 5.82 |
+| [Revised generated](screenshots/fold-joints.jpg) | 39.3% | 5.90 px | 23.70 | 5.04 |
+| [Photo-assisted](screenshots/fold-registered.jpg) | 37.9% | 5.71 px | 27.51 | 6.38 |
+
+The first trial made the main joints too dark. Varying the openings and tapering the additional grain on the broad faces gave a closer match. The generated edges still look more rounded and continuous than those in the field photographs. Directional continuity is 27.2% in the generated lower arch and 19.3% with the photograph.
