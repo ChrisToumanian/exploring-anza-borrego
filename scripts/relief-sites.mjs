@@ -100,7 +100,7 @@ const roads=trails()
 roads.update(start.x,start.z)
 assert.equal(roads.mask(start.x,start.z),1)
 assert.ok(!constrain(start.x,start.z).blocked)
-const {state,step}=driver(start,height,(x,z)=>({track:roads.mask(x,z)}),createSoil(height,roads))
+const {state,step}=driver(start,height,(x,z)=>({track:roads.mask(x,z)}),createSoil(height,roads),roads.pavement)
 const camera=new PerspectiveCamera(54,16/9,.14,48000)
 const follow=chase(camera,state,height)
 const controls={steer:0,throttle:0,reverse:0,brake:0,yaw:0,pitch:0,zoom:0,looking:false}
@@ -138,11 +138,12 @@ console.table({centre,bank})
 assert.ok(centre.max<.1&&bank.min>.8)
 assert.ok(centre.local>.4&&centre.local<.8&&bank.local>1.5)
 controls.throttle=1
-for(let i=0;i<240;i++){
+// Include the 1st to 2nd shift and drive through the original 12 m gate.
+for(let i=0;i<300;i++){
   step(1/120,controls)
   assert.ok(!state.airborne&&!constrain(state.x,state.z).blocked)
   assert.ok(roads.mask(state.x,state.z)>.5)
 }
 const travel=Math.hypot(state.x-start.x,state.z-start.z)
 assert.ok(travel>12)
-console.log('Travel after two seconds (m)',travel.toFixed(2))
+console.log('Travel after 2.5 seconds (m)',travel.toFixed(2))

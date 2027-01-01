@@ -40,7 +40,7 @@ test('rotating GLB treads follow the corrected sloping wash and settle into sand
   const start={x:32682.93,z:-1211.65,heading:Math.atan2(.6,.8)}
   const roads=trails()
   roads.update(start.x,start.z)
-  const {state:s,step}=driver(start,terrain,(x,z)=>({track:roads.mask(x,z)}),createSoil(terrain,roads))
+    const {state:s,step}=driver(start,terrain,(x,z)=>({track:roads.mask(x,z)}),createSoil(terrain,roads),roads.pavement)
   const {draw,hubs}=await vehicle(terrain)
   const point=new Vector3()
   let depth=0,bank=0,dist=0

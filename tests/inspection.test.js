@@ -49,7 +49,7 @@ for(const [index,side] of [1,-1,-1,1,1].entries()){
     if(index)assert.ok(start.z>inspectionStart('wall'+index).z+300)
     assert.ok(contains(start.x,start.z))
     roads.update(start.x,start.z)
-    const {state:s,step}=driver(start,heightAt,surfaceAt,soilAt)
+    const {state:s,step}=driver(start,heightAt,surfaceAt,soilAt,roads.pavement)
     const camera=new PerspectiveCamera(54,16/9,.14,48000)
     const follow=chase(camera,s,heightAt)
     const controls={steer:0,throttle:0,reverse:0,brake:0,yaw:0,pitch:0,zoom:0}
@@ -72,7 +72,8 @@ for(const [index,side] of [1,-1,-1,1,1].entries()){
     assert.ok(slope>4,'shallow face')
     assert.ok(confidence(point)>.5,'weak laser coverage')
 
-    for(let tick=0;tick<600;tick++){
+    // One second parked, then 4.25 s on the 300Tdi torque curve.
+    for(let tick=0;tick<630;tick++){
       if(tick===120)controls.throttle=1
       step(1/120,controls)
       if(tick%2===0)follow(1/60,controls)

@@ -7,6 +7,7 @@ import {createDesert} from './desert.js'
 import {createLand} from './land.js'
 import {controls} from './controls.js'
 import {driver} from './drive.js'
+import {driveLoop} from './drive-loop.js'
 import {light} from './light.js'
 import {chase} from './chase.js'
 import {wake} from './wake.js'
@@ -84,23 +85,22 @@ export async function run(progress){
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
   let shelter=land.shelter
-  const sim=driver(start,heightAt,surfaceAt,land.soilAt)
+  const sim=driver(start,heightAt,surfaceAt,land.soilAt,land.pavement)
   const s=sim.state
   const follow=chase(camera,s,ground,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
   const dust=wake(scene,ground,land.pavement)
   const points=landmarks(scene,land.heightAt)
   const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
-  let last=performance.now(),accumulator=0,ready=false,frames=0,since=last
+  let launch,accumulator=0,ready=false,frames=0,since=performance.now()
   const instruments=createInstruments(land.heightAt)
   const motor=dieselDrive()
   let time=0,paused=false
   const fixed=1/120
-  function draw(now) {
-    const dt=Math.min(.09,Math.max(0,(now-last)*.001))
-    last=now
+  function draw(now,dt) {
     if(document.hidden)return
     const c=input(dt)
     if(c.pause){
+      launch=undefined
       paused=!paused
       instruments.pause(paused)
       if(paused)engine.mute()
@@ -111,10 +111,25 @@ export async function run(progress){
       resized=false
       return
     }
+    if(import.meta.env.DEV&&profile){
+      const full=c.throttle>.98
+      if(full&&!launch)launch={now,time,last:now,peak:0,next:4,distance:0}
+      if(launch){
+        launch.peak=Math.max(launch.peak,now-launch.last)
+        launch.last=now
+        if(!full||time-launch.time>=launch.next){
+          console.debug(full?'Drive':'Released',((now-launch.now)/1000).toFixed(2),'s, sim',(time-launch.time).toFixed(2),
+            's, longest frame',Math.round(launch.peak),'ms,',launch.distance.toFixed(1),'m,',s.speed.toFixed(2),'m/s')
+          launch.next+=4
+        }
+        if(!full)launch=undefined
+      }
+    }
     resized=false
     accumulator+=dt
     while(accumulator>=fixed) {
       sim.step(fixed,c)
+      if(import.meta.env.DEV&&launch)launch.distance+=Math.abs(s.speed)*fixed
       accumulator-=fixed
     }
     const changed=land.update(s.x,s.z,dt)
@@ -153,6 +168,12 @@ export async function run(progress){
   progress(.90)
   // Keep startup errors on the loading screen through the first visible
   // frame, including the initial reflection capture and terrain upload.
-  while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)))
-  renderer.setAnimationLoop(draw)
+  while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
+  const loop=driveLoop(draw,()=>document.hidden)
+  document.addEventListener('visibilitychange',()=>{
+    accumulator=0
+    launch=undefined
+    loop.reset()
+  })
+  renderer.setAnimationLoop(loop.frame)
 }

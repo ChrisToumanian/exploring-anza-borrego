@@ -117,9 +117,25 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         vSlope=objectNormal;
         vSand=upper?0.:deposit(q,altitude,objectNormal);
         if(objectNormal.y<.942&&dist<112.){
-          float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
           float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
+          // The 51 cm DEM stencil sometimes reaches a cliff from level
+          // ground. A vertical projection on those vertices smears the
+          // lowest row of the cliff across the wash. Estimate a second
+          // tangent entirely within the toe, leaving soil physics alone.
+          if(!upper&&rise<1.35&&dist<58.){
+            float radius=mix(.102,.202,smoothstep(12.,36.,dist));
+            vec2 e=vec2(radius,0.);
+            vec3 fineN=normalize(vec3(elevation(q-e)-elevation(q+e),2.*radius,
+                                      elevation(q-e.yx)-elevation(q+e.yx)));
+            float floorWeight=(1.-smoothstep(.21,1.35,rise))*(1.-smoothstep(28.,58.,dist));
+            floorWeight*=smoothstep(.05,.39,fineN.y-objectNormal.y)*smoothstep(.47,.94,fineN.y);
+            objectNormal=normalize(mix(objectNormal,fineN,floorWeight));
+            vSlope=objectNormal;
+            // Keep sky occlusion and lose the spurious second cavity.
+            vLight.y=mix(vLight.y,max(vLight.y,.824),floorWeight);
+          }
+          float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
           vec2 m=vec2(1.43,0.);
           vec2 strike=vec2(elevation(q-m)-elevation(q+m),elevation(q-m.yx)-elevation(q+m.yx));

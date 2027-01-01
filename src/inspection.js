@@ -2,6 +2,7 @@
 // reloading ?check=wall1 … wall5 reproduces the view without orbit input.
 // Coordinates are in scene metres, heading in radians clockwise from north.
 const stops={
+  pavement:{x:34041.70668,z:-7992.82949,heading:-.175682454}, // north on Split Mountain Road
   wall1:{x:32840.091,z:-3325.680,heading: 3.06589}, // right, north narrows
   narrows:{x:32846.08,z:-3308.3,heading:2.942}, // tall west exposure
   cap:{x:32878.5,z:-3231.2,heading:2.523}, // high step on the inside of the curve

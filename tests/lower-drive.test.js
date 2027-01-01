@@ -117,7 +117,7 @@ test('the mapped line crosses a side slope above the wash and narrows beside the
   const pose=offset=>{
     const [x,z]=station(208,offset)
     tracks.update(x,z)
-    return driver({x,z,heading},collision,surfaceAt,soilAt).state
+    return driver({x,z,heading},collision,surfaceAt,soilAt,tracks.pavement).state
   }
   const bank=pose(0),floor=pose(-12)
   assert.equal(tracks.mask(bank.x,bank.z),1)
@@ -133,14 +133,14 @@ const runs={
 }
 
 for(const [name,offsets] of Object.entries(runs)){
-  test('lower Fish Creek, '+name+' line reaches Wind Caves with tyre and camera clearance',async()=>{
+  test('lower Fish Creek, '+name+' line reaches Wind Caves with tyre and camera clearance',async t=>{
     const path=route(offsets)
     tracks.update(startAtFold.x,startAtFold.z)
-    const {state:s,step}=driver(startAtFold,collision,surfaceAt,soilAt)
+    const {state:s,step}=driver(startAtFold,collision,surfaceAt,soilAt,tracks.pavement)
     const camera=new PerspectiveCamera(54,16/9,.14,48000)
     const follow=chase(camera,s,ground,wallDistance)
     const contact=await contactProbe()
-    let i=1,worst=0,frames=0
+    let i=1,worst=0,frames=0,changes=0,slow=Infinity,fast=0
     // Test-only pursuit controller at 9 m/s. The actual trail and terrain
     // masks drive grip and soft sand even when the run leaves the line.
     for(let tick=0;tick<120*110;tick++){
@@ -157,7 +157,13 @@ for(const [name,offsets] of Object.entries(runs)){
       const steer=clamp(1.85*Math.sin(Math.atan2(x-s.x,s.z-z)-s.heading),-1,1)
       const c={steer,throttle:clamp((9-s.speed)*.55+.21,0,1),brake:0,reverse:0,yaw:0,pitch:0,zoom:0}
       if(!(tick%2))tracks.update(s.x,s.z)
+      const before=s.gear
       step(1/120,c)
+      if(s.gear!==before)changes++
+      if(tick>=360){
+        slow=min(slow,s.speed)
+        fast=max(fast,s.speed)
+      }
       assert.ok(tick<360||s.speed>8,'unexpected slowdown near '+[s.x,s.z])
       assert.ok(!s.airborne&&abs(s.roll)<.34&&abs(s.pitch)<.18)
       if(tick%2)continue
@@ -170,6 +176,9 @@ for(const [name,offsets] of Object.entries(runs)){
       worst=max(worst,gap)
     }
     assert.equal(i,path.length)
+    t.diagnostic(`${changes} shift(s), ${slow.toFixed(2)}–${fast.toFixed(2)} m/s, ${(worst*1000).toFixed(2)} mm tread error`)
+    assert.equal(changes,1)
+    assert.equal(s.gear,2)
     assert.ok(hypot(s.x-32349.15,s.z+893.52)<1)
     assert.ok(frames>100)
     assert.ok(worst<.018,'largest ground-to-tread error was '+worst+' m')

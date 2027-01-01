@@ -1,4 +1,5 @@
 import {createTrailMap} from './minimap.js'
+import {mph} from './powertrain.js'
 import './instruments.css'
 
 const start=132, span=244
@@ -41,21 +42,22 @@ export function createInstruments(heightAt) {
   let rev=780,prevRPM=-1,lastSpeed=-1,lastGear=''
   function update(dt,s,range,rpm) {
     map(s)
-    rev+=(rpm-rev)*(1-Math.exp(-dt*9.5))
+    rev+=(Math.min(4000,s.engineRPM??rpm)-rev)*(1-Math.exp(-dt*9.5))
     const value=Math.round(rev)
     if(prevRPM!==value){
       needle.setAttribute('transform','rotate('+(start+span*value/4000)+' 110 110)')
       sweep.setAttribute('stroke-dasharray',value+' 4000')
       prevRPM=value
     }
-    const mph=Math.round(Math.abs(s.speed)*2.23693629)
-    if(lastSpeed!==mph){
-      ghost.style.display=mph<10?'':'none'
-      speed.textContent=mph
-      svg.setAttribute('aria-label',mph+' miles per hour')
-      lastSpeed=mph
+    const indicated=mph(s.speed)
+    if(lastSpeed!==indicated){
+      ghost.style.display=indicated<10?'':'none'
+      speed.textContent=indicated
+      svg.setAttribute('aria-label',indicated+' miles per hour')
+      lastSpeed=indicated
     }
-    const letter=s.wheelSpeed<-.13?'R':String(range+1)
+    const selected=s.gear??(s.wheelSpeed<-.13?-1:range+1)
+    const letter=selected<0?'R':String(selected)
     if(letter!==lastGear){gear.textContent=letter;lastGear=letter}
   }
   function pause(value) {

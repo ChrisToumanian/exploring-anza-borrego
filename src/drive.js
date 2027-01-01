@@ -1,4 +1,5 @@
 import {constrain} from './boundary.js'
+import {powertrain,roadLoad} from './powertrain.js'
 
 const {sin,cos,atan2,abs,max,min,sign,tan,hypot,exp} = Math
 export const clamp = (v,a,b) => min(max(v,a),b)
@@ -21,9 +22,10 @@ function ramp(x,lo,hi) {
   return t*t*(3-2*t)
 }
 
-export function driver(start,heightAt,surfaceAt,soilAt) {
+export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
   const s={...start,speed:0,steer:0,brake:0,pitch:0,roll:0,y:0,offsets:[0,0,0,0],grade:0,rough:0,
     sink:[0,0,0,0],softness:0,slip:0,wheelSpeed:0,airborne:false,airTime:0,verticalSpeed:0,clearance:0,landing:0}
+  const power=powertrain(s,radius)
   let wheels=[0,0,0,0],next=[0,0,0,0],crossGrade=0
   let vr=0, vp=0, accel=0, yawRate=0, previousGround=0, flightScale=1
   let pressure=0, shiftTime=0, shiftDir=0, driveDir=0, wheelSpin=0, spin=0
@@ -191,6 +193,26 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
     s.clearance=max(0,gap)
   }
   stance(0)
+  function terrainLoad(speed,track){
+    let rough=s.rough,packed=0
+    if(pavementAt){
+      // Average the same four contact patches as the sand model. At the
+      // road edge the leading axle or just one side can leave the asphalt.
+      const dx=sin(s.heading),dz=-cos(s.heading)
+      let paved=0
+      for(let i=0;i<4;i++){
+        const r=(i%2-.5)*width,f=(i<2?.5:-.5)*axle
+        paved+=.25*clamp(pavementAt(s.x+dx*f-dz*r,s.z+dz*f+dx*r)||0,0,1)
+      }
+      // The DEM stores 1/16 m steps. Ignore small apparent cross-axle
+      // twists on pavement for drag alone, leaving actual contacts intact.
+      rough=max(0,rough-paved/64)
+      // Compacted wash material deforms under rolling tyres. Blend the
+      // extra resistance in above crawl speed and fade into loose ground.
+      packed=(1-paved)*track*(.016*gravity+.005*speed)*ramp(speed,2.5,9)
+    }
+    return roadLoad(speed)+(1-track)*.03*speed+min(4,rough*speed*.8)+packed
+  }
   function groundSpeed(dt,c) {
     let v=s.speed
     const a=abs(v)
@@ -212,13 +234,13 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
     pressure=approach(pressure,s.brake,dt*(pressure<s.brake?6.25:12.5))
     const traction=surfaceAt(s.x,s.z).track
     const sand=s.softness*s.softness
-    const resist=.58+.055*a+.0035*a*a + (1-traction)*.03*a+min(4,s.rough*a*.8)
+    const resist=terrainLoad(a,traction)
       +sand*.28*ramp(a,0,3)
     driveDir=s.brake?0:sign(intent)
+    const propel=power(dt,s.brake?0:intent)*(1-.065*sand)
     spin=0
     if(!s.brake) {
-      const propel=10*intent*(intent>=0?1-a/32:.83*(1-a/10))*(1-.065*sand)
-      let push=propel-8*s.grade/hypot(1,s.grade)
+      let push=propel-gravity*s.grade/hypot(1,s.grade)
       if(driveDir){
         // Blend into low range as the axles load up. The leading edge
         // anticipates the bank without treating a brief bump as a wall.
@@ -226,7 +248,10 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
         const lead=(heightAt(s.x+dx*1.8,s.z+dz*1.8)-heightAt(s.x,s.z))/1.8
         const grade=max(0,driveDir*s.grade,lead*.77)
         const slope=hypot(grade,crossGrade)
-        const low=max(ramp(grade,.33,.65),ramp(slope,.85,1.08)*ramp(grade,.05,.3))
+        // A fast run up a bank stays in high range. Keep the low-speed
+        // traction limit on cliffs and near the vehicle's climbing limit.
+        const fast=ramp(a,5,10)*(1-ramp(grade,.70,1))
+        const low=max(ramp(grade,.33,.65),ramp(slope,.85,1.08)*ramp(grade,.05,.3))*(1-fast)
         // In reverse on a steep descent, engine braking makes it possible
         // to back off a failed climb without racing down in high gear.
         if(driveDir<0&&s.grade>.32){
@@ -245,7 +270,8 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
           // The tyres can scrub only as hard as the surface grips. Without
           // this bound a fast run-up loses several g on a short launch ramp.
           const drag=min(available,.27*a*a+.10*a)
-          const climb=limit-normal*grade-sign(v*driveDir)*drag
+          const crawlLoad=.58+.055*a+.0035*a*a-roadLoad(a)
+          const climb=limit-normal*grade-sign(v*driveDir)*(drag+crawlLoad)
           push+=(driveDir*climb-push)*low
           const excess=ramp(demand-available,0,3.5)
           spin=driveDir*excess*ramp(slope,.56,friction+.02)*abs(intent)
@@ -262,7 +288,7 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
         v=-driveDir*min(-v*driveDir,1.7*ramp(s.grade*driveDir,.25,.94))
       }
     }
-    const coast=!intent&&!s.brake?min(6,abs(s.grade)*8):0
+    const coast=!intent&&!s.brake?min(6,abs(s.grade)*gravity)+.4+.025*a:0
     v=approach(v,0,dt*(resist+coast+7.6*pressure))
     // Only a completed stop starts the change of direction. Releasing the
     // trigger or commanding the original direction cancels the pending shift.
@@ -271,9 +297,11 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
       shiftDir=sign(intent)
       shiftTime=.16
     }
-    v=clamp(v,-10,30)
+    v=clamp(v,-10,46.5)
     const desired=v*tan(s.steer)/axle
-    const grip=clamp((8.65+traction)*(1-.08*sand)/(a+.01),.39,1.46)
+    // Cap lateral acceleration at road speed too. A yaw-rate floor
+    // would let a 39 m/s turn exceed the available tyre force.
+    const grip=min((8.65+traction)*(1-.08*sand)/(a+.01),1.46)
     yawRate+=(clamp(desired,-grip,grip)-yawRate)*(1-exp(-dt*15))
     s.heading+=yawRate*dt
     return v

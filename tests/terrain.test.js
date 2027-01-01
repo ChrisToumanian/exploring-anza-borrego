@@ -84,7 +84,8 @@ test('the new start is on the wash beside the steep western fold and can drive f
   assert.ok(state.y>130&&state.y<132&&contains(state.x,state.z))
   assert.ok(heightAt(32562,-1438)>state.y+20)
   assert.ok(Math.abs(state.roll)<.1&&Math.abs(state.pitch)<.1)
-  for(let i=0;i<220;i++)step(1/120,{throttle:1,steer:0,reverse:0,brake:0})
+  // Include the first R380 shift before measuring the departure.
+  for(let i=0;i<252;i++)step(1/120,{throttle:1,steer:0,reverse:0,brake:0})
   assert.ok(state.speed>9&&state.z>start.z+8)
 })
 test('coverage includes the whole boundary and matching orthophotos',()=>{

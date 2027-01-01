@@ -45,10 +45,11 @@ export function tintedGlass() {
     name:'Smoke glass',transparent:false,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,
     uniforms:reflectionUniforms(),
     vertexShader:`
-      varying vec3 paneNormal, paneEye;
+      varying vec3 paneNormal, paneEye, panePoint;
       void main() {
         // Start in camera space to retain precision 33 km from the origin.
         vec4 eye=modelViewMatrix*vec4(position,1.);
+        panePoint=position;
         paneNormal=normalMatrix*normal;
         paneEye=-eye.xyz;
         gl_Position=projectionMatrix*eye;
@@ -56,7 +57,22 @@ export function tintedGlass() {
     fragmentShader:`
       #include <common>
       ${parallaxGLSL}
-      varying vec3 paneNormal,paneEye;
+      varying vec3 paneNormal,paneEye,panePoint;
+      // The four main apertures have different head and sill heights. Fade
+      // the light scattered in the film where the seals and roof shade it.
+      float filmAccess(vec3 p) {
+        float side=smoothstep(.69,.71,abs(p.x));
+        float rear=step(1.75,p.z);
+        float cargo=step(.48,p.z);
+        float head=mix(1.822,1.747,side);
+        float sill=mix(mix(1.441,1.366,rear),mix(1.276,1.331,cargo),side);
+        float end=mix(mix(.702,.388,rear)-abs(p.x),
+                      mix(.371-abs(p.z+.046),.524-abs(p.z-1.132),cargo),side);
+        float openPane=smoothstep(.003,.085,min(end,p.y-sill))
+                     *smoothstep(.004,.156,head-p.y);
+        // Smaller panes in the sides of the roof and behind the pillars.
+        return .19+.81*openPane;
+      }
       void main() {
         vec3 v=normalize(paneEye),n=normalize(paneNormal);
         vec3 ray=inverseTransformDirection(reflect(-v,n),viewMatrix);
@@ -73,7 +89,12 @@ export function tintedGlass() {
         vec3 reflectance=F+F*(1.-F)*(1.-F)*twice/(1.-F*F*twice);
         // Keep filtering tied to the pane's normals, independent of depth steps.
         vec3 reflected=textureGrad(surroundings,nearReflection(ray,paneEye),dFdx(ray),dFdy(ray)).rgb;
-        vec3 glass=mix(vec3(.004,.006,.007),reflected,reflectance);
+        // Low frequency skylight behind the specular reflection. Keep the
+        // exterior opaque, with the strongest tint across the shaded edges.
+        vec3 broad=textureLod(surroundings,vec3(ray.x,.56+.39*ray.y,ray.z),5.4).rgb;
+        float daylight=dot(broad,vec3(.24,.68,.08));
+        vec3 scatter=throughPane*filmAccess(panePoint)*(.011+.032*daylight/(daylight+.34));
+        vec3 glass=mix(vec3(.006,.008,.009)+scatter,reflected,reflectance);
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

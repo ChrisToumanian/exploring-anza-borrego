@@ -11,7 +11,7 @@ The [verification script](../scripts/relief-sites.mjs) uses the game camera with
 | Centre | 23044.47, 398.58, 647.21 | 5.68 m | 0.61 | 0.58 | 0.012–0.092 |
 | 23% from left, 30% down | 23050.75, 406.71, 664.58 | 13.80 m | 2.45 | 1.76 | 0.918–0.994 |
 
-Each patch spans 4% of the image width and height. The driving check uses the trail mask, soil model and suspension. Full throttle for two seconds at 120 physics steps per second covered 14.16 m with zero steering. The vehicle stayed inside the boundary, on the mapped track and grounded. The check excludes individual stones.
+Each patch spans 4% of the image width and height. The driving check uses the trail mask, soil model and suspension. With the [300Tdi drivetrain](powertrain.md), full throttle for 2.5 seconds at 120 physics steps per second covered 15.00 m with zero steering. The vehicle stayed inside the boundary, on the mapped track and grounded. The check excludes individual stones.
 
 ## Compare similar grades
 

@@ -86,13 +86,15 @@ export function finishRoof(material,gravellySand){
 }
 
 // BodyColour_Mat1 is the supplied physical material with KHR_materials_specular.
-// Keep its specular tint and strength beneath a clear dielectric top layer.
+// The source's .346 strength accompanied a partially metallic base. Restore
+// some of that broad highlight underneath the clear dielectric top layer.
 export function finishPaint(material, gravellySand) {
   material.color.set(0x456554)
   // Solid enamel over metal. The pigment is opaque and the clear film
   // supplies the narrow, neutral reflection above its broader highlight.
   material.metalness=0
-  material.roughness=.32
+  material.specularIntensity=.65
+  material.roughness=.295
   material.clearcoat=.86
   material.clearcoatRoughness=.128
   const field=material.userData.reflectionField=reflectionUniforms()

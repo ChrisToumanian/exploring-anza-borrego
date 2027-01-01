@@ -27,8 +27,11 @@ function bodyEnamel(m,scan){
         // A broad cubemap footprint gives each panel some of the light
         // reflected off the opposing cliff. Retain the prefiltered sky.
         vec3 panelN=inverseTransformDirection(geometryNormal,viewMatrix);
-        vec3 bounce=textureLod(surroundings,panelN,5.75).rgb;
-        irradiance=mix(irradiance,PI*min(bounce,vec3(.94)),.18);
+        // The ground fills more of the hemisphere near the sill and the
+        // upper shoulders pick up more sky, even on a broad flat door.
+        float lift=(smoothstep(.48,1.80,bodyPoint.y)-.5)*(1.-abs(panelN.y));
+        vec3 bounce=textureLod(surroundings,panelN+vec3(0.,.86*lift,0.),5.75).rgb;
+        irradiance=mix(irradiance,PI*min(bounce,vec3(.94)),.23);
         vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         // Keep the broad reflection centred under the varnish at close
         // walls. Reuse the same depth correction, fading it out in dust.
@@ -66,16 +69,11 @@ function bodyEnamel(m,scan){
   }
 }
 
-// Smooth and textured mouldings have a similar dielectric interface but
-// scatter reflections over different angles. Preserve the GLB's black tones.
-function blackPlastic(m,rough){
-  m.metalness=0
-  m.ior=1.47
-  m.specularIntensity=rough?.79:.88
-  m.roughness=rough?.57:.37
+// Reuse the completed glass capture for the arch mouldings, lenses,
+// spare and crossmember. Their original normal maps steer the reflection.
+function trimReflection(m,strength){
   const probe=m.userData.probe={value:null}
-  m.customProgramCacheKey=()=>rough?'defender-arch-dust':'defender-smooth-trim'
-  m.onBeforeCompile=shader=>{
+  return shader=>{
     shader.uniforms.surroundings=probe
     shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`
       #include <lights_fragment_maps>
@@ -83,9 +81,23 @@ function blackPlastic(m,rough){
         vec3 trimRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         float trimMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
         vec3 trimSky=textureLod(surroundings,trimRay,trimMip).rgb;
-        radiance=mix(radiance,trimSky,.45*(1.-smoothstep(.48,.84,material.roughness)));
+        radiance=mix(radiance,trimSky,${strength}*(1.-smoothstep(.48,.84,material.roughness)));
       #endif
     `)
+  }
+}
+
+// Smooth and textured mouldings have a similar dielectric interface but
+// scatter reflections over different angles. Preserve the GLB's black tones.
+function blackPlastic(m,rough){
+  m.metalness=0
+  m.ior=1.47
+  m.specularIntensity=rough?.79:.88
+  m.roughness=rough?.57:.37
+  const reflect=trimReflection(m,.45)
+  m.customProgramCacheKey=()=>rough?'defender-arch-dust':'defender-smooth-trim'
+  m.onBeforeCompile=shader=>{
+    reflect(shader)
     if(!rough)return
     // Only the exposed arch lips collect dust. Mirrors, window trim and
     // the grille share this material.
@@ -120,8 +132,10 @@ function lens(material,kind,brake,reverse) {
     m.color.multiplyScalar(.70)
   }
   m.forceSinglePass=true
+  const reflect=kind==='rear'?trimReflection(m,.69):null
   m.customProgramCacheKey=()=> 'lamp-'+kind
   m.onBeforeCompile=shader=>{
+    reflect?.(shader)
     Object.assign(shader.uniforms,{brake,reverse})
     if(kind==='rear')shader.uniforms.rearLenses={value:new T.Vector4(.7555,.8185,-.5303,.819)}
     shader.vertexShader='varying vec3 lamp;\n'+shader.vertexShader.replace(
@@ -138,7 +152,12 @@ function lens(material,kind,brake,reverse) {
       float backRadius=length(lamp.xy-rearLenses.zw);
       float stopLens=1.-smoothstep(.032,.049,stopRadius);
       float backLens=1.-smoothstep(.032,.049,backRadius);
-      totalEmissiveRadiance+=vec3(1.,.022,.008)*(.41+brake*3.1)*stopLens;
+      // Modulate the bulb through the ribbed normal map. The idle glow
+      // leaves the reflector visible through the supplied red atlas.
+      float facing=abs(dot(normal,normalize(vViewPosition)));
+      float lensRibs=.71+.38*facing*facing;
+      float running=.155+.137*(1.-smoothstep(.010,.042,stopRadius));
+      totalEmissiveRadiance+=vec3(1.,.022,.008)*(running+brake*3.1)*stopLens*lensRibs;
       totalEmissiveRadiance+=vec3(2.2,1.92,1.55)*reverse*backLens;
     `
     shader.fragmentShader='varying vec3 lamp;uniform float brake,reverse;uniform vec4 rearLenses;\n'+
@@ -150,17 +169,22 @@ function lens(material,kind,brake,reverse) {
 // Dust catches the light on the exposed edges of the frame. The spare
 // cover is sheltered against the rear door and underneath the carrier.
 function lowerTrim(m,spare){
+  m.ior=1.5
+  m.specularIntensity=spare?.89:.83
+  if(spare)m.roughness=.51
+  const reflect=trimReflection(m,spare?.74:.58)
   m.customProgramCacheKey=()=>spare?'defender-cover':'defender-frame'
   m.onBeforeCompile=shader=>{
+    reflect(shader)
     const varying='varying vec2 trimLight;\n'
     const field=spare?`
       float lower=1.-smoothstep(.79,1.18,position.y);
       float behind=1.-smoothstep(1.85,2.035,position.z);
-      trimLight=vec2(.038*lower,(1.-.32*behind)*(1.-.33*lower));
+      trimLight=vec2(.012+.063*lower,(1.-.32*behind)*(1.-.33*lower));
     `:`
       float road=1.-smoothstep(.49,.79,position.y);
       float edge=max(smoothstep(.37,.80,abs(position.x)),smoothstep(1.35,1.8,abs(position.z)));
-      trimLight=vec2(road*(.065+.046*edge+.025*max(normal.y,0.)),1.-road*(.32-.17*edge));
+      trimLight=vec2(road*(.083+.056*edge+.025*max(normal.y,0.)),1.-road*(.32-.17*edge));
     `
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+field)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
@@ -174,7 +198,40 @@ function lowerTrim(m,spare){
       reflectedLight.indirectDiffuse*=trimLight.y;
       reflectedLight.indirectSpecular*=trimLight.y;
     `)
+    if(spare){
+      // The atlas has a light metal retaining band alongside the black
+      // cover. Keep the badge printed in the face, away from the band.
+      shader.vertexShader='varying float bandDepth;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\nbandDepth=position.z;')
+      shader.fragmentShader='varying float bandDepth;\n'+shader.fragmentShader.replace(
+        '#include <metalnessmap_fragment>',`
+          #include <metalnessmap_fragment>
+          float band=(1.-smoothstep(2.045,2.072,bandDepth))*smoothstep(.084,.163,diffuseColor.g);
+          metalnessFactor=.54*band;
+          roughnessFactor-=.23*band;
+        `)
+    }
   }
+}
+
+// Looking through the 14 mm slot between the sill and rear door on the
+// supplied shell sees right through to the front of the vehicle. Slip a
+// folded return behind the two existing edges, keeping a narrow reveal.
+function rearSill(paint){
+  const profile=[[.751,1.823],[.755,1.826],[.762,1.826],[.765,1.819],[.771,1.819]]
+  const g=new T.BufferGeometry(),points=[],triangles=[]
+  for(const [y,z] of profile){
+    const i=points.length/3
+    points.push(-.465,y,z,.465,y,z)
+    if(i)triangles.push(i-2,i-1,i,i,i-1,i+1)
+  }
+  g.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  g.setIndex(triangles)
+  g.computeVertexNormals()
+  const sill=new T.Mesh(g,paint)
+  sill.name='Rear sill return'
+  sill.receiveShadow=true
+  return sill
 }
 
 // Use the same moving landscape capture as the glass and paint. A mip
@@ -377,6 +434,7 @@ export function rigDefender(scene,heightAt,scan) {
       parent.add(mesh)
     }else{
       if(id>=55&&id<=59)springs.push(suspension(mesh,id>=58))
+      if(id===144)root.add(rearSill(m))
       root.add(mesh)
     }
   })

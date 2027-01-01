@@ -609,6 +609,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     layerSlope+=stoneSlope*inversesqrt(1.+.75*dot(stoneSlope,stoneSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
+    // Preserve the local aerial tone before adding the cracked aggregate.
+    float bedTone=dot(land,vec3(.27,.59,.14));
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
     float cliffDetail=mix(1.,rock.b*2.04,.50-.25*closeRange)*mix(1.,outcrop.b*2.04,.40-.17*closeRange)*band*mix(1.,grain.b*2.04,micro*.26*(1.-wall));
     cliffDetail=mix(cliffDetail,band,.87*registered);
@@ -619,6 +621,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // The scans store normal XY and relative reflectance in RGB. Break up
     // the flat wash with pockets of coarse cobble, pale silt and loose sand.
     float ground=(1.-steep)*(1.-asphalt)*(1.-smoothstep(74.,150.,d));
+    float packedSand=0.;
     vec2 gritNormal=vec2(0.);
     vec2 cobbleUV=rot*vec2(-p.x,p.y)*.064;
     vec2 cobbleDx=dFdx(cobbleUV),cobbleDy=dFdy(cobbleUV);
@@ -651,33 +654,54 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             float west=length((q+vec2(4.32,-.96))*vec2(.402,.59));
             land*=.63+.37*smoothstep(.81,1.25,min(east,west)+.069*(cobble.b-.49));
         }
-        chips*=1.-loose;
-        float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
-        float tone=1.+gritTone+.53*bar+.16*(broad.b-.49);
-        vec2 stones=(cobble.rg-vec2(.518,.508))*vec2(2.,-2.);
-        gritNormal=(stones*rot)*vec2(-1.,1.)*(.32+.78*chips);
+        float passes=0.;
+        vec2 rutSlope=vec2(0.);
         if(road.x<6.){
             vec3 drift=washDrift(rot*p*.079);
             vec3 old=washDrift(p*.044+vec2(8.5,13.7));
-            vec2 lane=coord+(drift.xy*1.10+old.yz*.56)/512.;
-            vec2 braid=coord+(old.xy*5.1+drift.yz*1.07)/512.;
-            float fresh=textureLod(roadMap,lane,0.).r*8.-.84;
-            float worn=textureLod(roadMap,braid,0.).r*8.-.78;
-            // Gravel interrupts the marks. Their shallow lips catch the sun.
-            float scour=clamp((broad.b-.49)*.34+bar*.56+(cobble.b-.49)*.17,-.13,.13);
-            float width=.15+.055*drift.z+.045*old.z;
-            float wear=(1.-smoothstep(4.,6.,road.x))*(1.-.58*chips);
-            float imprint=wear*smoothstep(-.44,.20,drift.z+old.x*.31+bar*2.1);
-            float tire=1.-smoothstep(width*.48,width+.105,abs(fresh)+scour);
-            float lip=1.-smoothstep(.012,.103,abs(abs(fresh)+scour-width-.068));
-            float faded=1.-smoothstep(.046,.33,abs(worn)-scour*1.27);
-            float older=wear*smoothstep(-.33,.29,old.z-drift.y*.52-bar*1.7);
-            tone+=wash*(.038-.06*chips)+imprint*(.070*lip-.14*tire)-.11*older*faded;
+            // A broad swept path through the finer sediment. An older pass
+            // fans sideways, then meets the line again as the wash narrows.
+            vec2 lane=coord+(drift.xy*1.36+old.yz*.79)/512.;
+            float fan=smoothstep(-.25,.34,old.z+.65*drift.z);
+            vec2 braid=lane+((old.xy-drift.yz*.31)*mix(.89,5.4,fan))/512.;
+            float mainDist=textureLod(roadMap,lane,0.).r*8.;
+            float sideDist=textureLod(roadMap,braid,0.).r*8.;
+            float wear=(1.-smoothstep(4.,6.,road.x))*smoothstep(.94,.99,topo.y);
+            float edge=min(mainDist,sideDist+.54)-.48*drift.y-.68*old.x;
+            edge+=clamp(bar*3.3+.74*(broad.b-.49),-.48,.48);
+            float swept=wear*(1.-smoothstep(1.12,3.47,edge));
+            // Leave short gravel bars on the margins, with gaps and a
+            // gradual change of grain size. Keep the original sandy pockets.
+            float rim=wear*smoothstep(1.48,2.54,edge)*(1.-smoothstep(2.83,4.38,edge));
+            float gritBar=rim*smoothstep(-.11,.34,drift.x-.59*old.y+1.51*bar);
+            chips=mix(chips,1.,.78*gritBar)*(1.-.91*swept);
+            packedSand=ground*swept*(1.-.64*loose);
+            vec3 paleSand=vec3(1.145,1.018,.844)*(.145+.696*bedTone);
+            paleSand*=1.+.076*old.y+.12*bar+.83*(sand.b-.49);
+            land=mix(land,paleSand,.78*packedSand);
+            // Existing vehicle traces break at grit patches. Use a shallow
+            // highlight on the displaced lip and lose the groove at distance.
+            float scour=clamp((broad.b-.49)*.14+bar*.26+(cobble.b-.49)*.067,-.058,.058);
+            float fresh=mainDist-.811+scour;
+            float worn=sideDist-.761-.79*scour;
+            float width=.129+.042*drift.z+.034*old.z;
+            float resolved=wear*(1.-.75*chips)*(1.-smoothstep(.061,.21,footprint));
+            float imprint=resolved*smoothstep(-.29,.24,drift.z+old.x*.34+bar*1.8);
+            float tire=1.-smoothstep(width*.51,width+.081,abs(fresh));
+            float lip=1.-smoothstep(.012,.085,abs(abs(fresh)-width-.041));
+            float faded=1.-smoothstep(.05,.29,abs(worn));
+            float older=resolved*smoothstep(-.075,.35,old.z-drift.y*.52-bar*1.55);
+            passes=imprint*(.059*lip-.108*tire)-.081*older*faded*(1.-.8*tire);
             vec2 stepUV=vec2(.25/512.,0.);
             vec2 crossSlope=vec2(textureLod(roadMap,lane+stepUV,0.).r,
-                                 textureLod(roadMap,lane+stepUV.yx,0.).r)*8.-(fresh+.84);
-            gritNormal-=crossSlope*sign(fresh)*imprint*lip*.72;
+                                 textureLod(roadMap,lane+stepUV.yx,0.).r)*8.-mainDist;
+            rutSlope=-crossSlope*sign(fresh)*imprint*lip*.45;
         }
+        chips*=1.-loose;
+        float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
+        float tone=1.+passes+(gritTone+.53*bar+.16*(broad.b-.49))*(1.-.81*packedSand);
+        vec2 stones=(cobble.rg-vec2(.518,.508))*vec2(2.,-2.);
+        gritNormal=rutSlope+(stones*rot)*vec2(-1.,1.)*(.32+.78*chips)*(1.-.8*packedSand);
         // Drift margins break around real gravel. Finer grains settle
         // in shallow pockets, reducing the contrast of old tracks.
         float drift=smoothstep(.02,.84,loose+.21*loose*(bar+.42*(grain.b-.49)));
@@ -689,10 +713,40 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         land*=mix(vec3(1.),clamp(tone,.56,1.53)*mix(vec3(1.04,1.02,.98),
                   vec3(.92,.93,.96),chips),ground);
     }
-    land=mix(land,vec3(.082,.078,.077)*(.72+.56*grain.b),asphalt);
-    float stripe=max(1.-smoothstep(.035,.125,abs(road.y-3.27)),1.-smoothstep(.025,.109,abs(road.y-.13)));
-    land=mix(land,road.y<1.?vec3(.62,.41,.073):vec3(.74,.71,.65),stripe*.84);
-    vec2 fine=(grain.rg*2.-1.)*micro+(broad.rg*2.-1.)*.30;
+    // Bilinear interpolation across an unsigned 25 cm grid rounds off
+    // the centre of the road. Straddle the line by 2.5 texels. At least
+    // one axis crosses both stripes, so its half-difference recovers the
+    // perpendicular distance even when the centre falls between texels.
+    float paintDist=road.y;
+    if(road.y<.42&&d<144.){
+        vec2 offset=vec2(.625/512.,0.);
+        vec2 plus=vec2(textureLod(roadMap,coord+offset,0.).g,
+                       textureLod(roadMap,coord+offset.yx,0.).g);
+        vec2 minus=vec2(textureLod(roadMap,coord-offset,0.).g,
+                        textureLod(roadMap,coord-offset.yx,0.).g);
+        vec2 delta=4.*abs(plus-minus);
+        paintDist=mix(max(delta.x,delta.y),road.y,smoothstep(.26,.42,road.y));
+    }
+    float aa=clamp(.55*fwidth(paintDist),.012,.21);
+    if(asphalt>0.){
+        // Keep the local ortho variation subtle where it contains sand
+        // from the shoulder. Use finer aggregate than the adjacent wash.
+        float bleach=smoothstep(.34,.85,lum+.21*fold.z+.14*(broad.b-.49));
+        float shoulder=smoothstep(2.76,3.83,road.y+.36*fold.x);
+        float gray=.075+.021*bleach+.015*shoulder;
+        float fleck=.61*(sand.b-.49)+.24*(grain.b-.49)+.12*(vein.b-.49);
+        vec3 paving=vec3(1.035,1.,.976)*gray*(1.+fleck+.064*fold.y);
+        // Box-filter the line width, conserving paint coverage as it
+        // shrinks below a pixel. Fade before the far road mask contracts.
+        bool yellow=paintDist<1.;
+        float halfWidth=yellow?.057:.073;
+        float dist=abs(paintDist-(yellow?.13:3.27));
+        float stripe=clamp((halfWidth+aa-dist)/(2.*aa),0.,min(1.,halfWidth/aa));
+        vec3 paint=yellow?vec3(.62,.41,.073):vec3(.74,.71,.65);
+        float coverage=stripe*(1.-smoothstep(106.,144.,d))*min(1.,.795+.45*fleck+.064*fold.x);
+        land=mix(land,mix(paving,paint,coverage),asphalt);
+    }
+    vec2 fine=((grain.rg*2.-1.)*micro+(broad.rg*2.-1.)*.30)*(1.-.64*packedSand);
     vec2 cliff=(rock.rg*2.-1.)*1.18+(outcrop.rg*2.-1.)*.82;
     vec3 gn=vec3(fine.x,0.,-fine.y);
     vec3 cn=vec3(topo.z*cliff.x,cliff.y,-topo.x*cliff.x);

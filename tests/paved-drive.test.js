@@ -1,0 +1,55 @@
+import {readFileSync} from 'node:fs'
+import {inflateSync} from 'node:zlib'
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {driver} from '../src/drive.js'
+import {inspectionStart} from '../src/inspection.js'
+import {trails} from '../src/trails.js'
+import {createSoil} from '../src/soil.js'
+import {unpack} from '../src/decode.js'
+import {constrain} from '../src/boundary.js'
+import {mph} from '../src/powertrain.js'
+
+const file=name=>readFileSync(new URL('../public/land/'+name,import.meta.url))
+const index=new Map(JSON.parse(file('index.json')).map(([i,j,h])=>[i+'_'+j,h]))
+const pages=new Map()
+function ground(x,z){
+  const i=Math.floor(x/2048),j=Math.floor(z/2048),name=i+'_'+j,h=index.get(name)
+  const n=2048/h+1
+  if(!pages.has(name)){
+    assert.ok(h,'missing elevation data in '+name)
+    pages.set(name,unpack(inflateSync(file(name+'.bin')),n))
+  }
+  const data=pages.get(name),u=(x-i*2048)/h,v=(z-j*2048)/h
+  const a=Math.floor(u),b=Math.floor(v),s=u-a,t=v-b,k=b*n+a
+  return (1-t)*(data[k]*(1-s)+data[k+1]*s)+t*(data[k+n]*(1-s)+data[k+n+1]*s)
+}
+
+test('Split Mountain Road covers 1.4 km through five gears on the surveyed grade',t=>{
+  const start=inspectionStart('pavement'),roads=trails()
+  const surface=(x,z)=>({track:roads.mask(x,z)})
+  roads.update(start.x,start.z)
+  const {state:s,step}=driver(start,ground,surface,createSoil(ground,roads),roads.pavement)
+  const run={steer:0,throttle:1,brake:0,reverse:0}
+  const gears=[s.gear]
+  let timeTo60,travel=0,distance=0,fastest=0
+  for(let tick=1;tick<=120*65;tick++){
+    if(tick%4===0)roads.update(s.x,s.z)
+    step(1/120,run)
+    if(gears.at(-1)!==s.gear)gears.push(s.gear)
+    travel+=s.speed/120
+    distance=Math.hypot(s.x-start.x,s.z-start.z)
+    assert.ok(!constrain(s.x,s.z,3).blocked&&!s.airborne)
+    assert.equal(roads.pavement(s.x,s.z),1)
+    if(!timeTo60&&s.speed>=60*.44704)timeTo60=tick/120
+    fastest=Math.max(s.speed,fastest)
+    if([600,1200,1776,2400,3600,4800].includes(tick))
+      t.diagnostic(`${tick/120} s  ${mph(s.speed)} mph  ${distance.toFixed(1)} m  grid ${s.x.toFixed(1)}, ${s.z.toFixed(1)}`)
+    if(distance>=1400)break
+  }
+  t.diagnostic(`60 mph in ${timeTo60?.toFixed(2)} s, peak ${(fastest/.44704).toFixed(2)} mph, travel ${travel.toFixed(2)} m over ${distance.toFixed(2)} m`)
+  assert.deepEqual(gears,[1,2,3,4,5])
+  assert.ok(distance>=1400&&travel>=distance&&travel-distance<.8)
+  assert.ok(Math.abs(timeTo60-13.50)<.25)
+  assert.ok(Math.abs(fastest/.44704-85.71)<.5)
+})
