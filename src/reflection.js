@@ -186,5 +186,6 @@ export function mountReflections(renderer,scene,root) {
   }
   // Discard incomplete captures if streamed geometry changes mid-sweep.
   reflect.invalidate=()=>{dirty=true;face=0}
+  reflect.pending=()=>first||dirty||face!==0
   return reflect
 }

@@ -48,9 +48,9 @@ export function escarpment(heightAt,radius=112){
   const limits=new Uint8Array(resolution.length)
   for(let j=0;j<span;j++)for(let i=0;i<span;i++){
     const d=Math.max(Math.abs(i+.5-half),Math.abs(j+.5-half))
-    limits[j*span+i]=d<19?16:d<28?8:d<40?4:2
+    limits[j*span+i]=d<19?16:d<34?8:d<52?4:2
   }
-  const maxTriangles=416000, maxPoints=262144
+  const maxTriangles=536000, maxPoints=272000
   const geo=new BufferGeometry()
   const positions=new BufferAttribute(new Float32Array(maxPoints*3),3).setUsage(DynamicDrawUsage)
   const indices=new BufferAttribute(new Uint32Array(maxTriangles*3),1).setUsage(DynamicDrawUsage)
@@ -65,7 +65,7 @@ export function escarpment(heightAt,radius=112){
   // Rows above the refinement window are a fixed prefix in both buffers.
   // Save their last edge for stitching and leave the prefix resident after
   // each attribute has actually reached the renderer.
-  const margin=half-40
+  const margin=half-52
   let prefix,positionStart=0,indexStart=0
   positions.onUpload(()=>{if(prefix)positionStart=prefix.verts*3})
   indices.onUpload(()=>{if(prefix)indexStart=prefix.count})

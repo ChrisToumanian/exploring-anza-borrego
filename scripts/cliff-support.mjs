@@ -49,7 +49,7 @@ function broadSide(x,z){
   return n
 }
 function collapse(x,r){
-  for(const [step,a,b] of [[.25,5,7.9],[.5,8.3,12],[1,13,18]])
+  for(const [step,a,b] of [[.25,5,7.9],[.5,10,15.75],[1,18.5,24.5]])
     x-=(x-step*Math.floor(x/step))*smooth(a,b,r)
   return .25*x
 }

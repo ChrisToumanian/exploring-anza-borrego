@@ -27,40 +27,50 @@ test('the three detail bands move toward a common northeast post',()=>{
   assert.ok(shader.includes('q+=(f*toward-position.xz)*gridStep;'))
 })
 
-// Wall 2 has steep cells in every detail band. Keep the centre fixed at
-// the instant the mesh origin changes. A hidden diagonal swap still moves
-// the interpolated height inside a non-planar quad with identical corners.
-test('all surviving wall 2 triangles match across X, Z and simultaneous half-metre snaps',t=>{
-  const s=inspectionStart('wall2')
-  const x=Math.round(s.x*2)*.5,z=Math.round(s.z*2)*.5
+const file=name=>readFileSync(new URL('../public/land/'+name,import.meta.url))
+function gorgeAt(z){
   const layer=Math.floor((z+4608)/1536)
-  const posts=unpack(inflateSync(readFileSync(new URL('../public/land/gorge'+layer+'.bin',import.meta.url))),gorgeSide)
-  const update=escarpment((a,b)=>posts[(b+4608-1536*layer)*2*gorgeSide+(a-31872)*2])
+  const posts=unpack(inflateSync(file('gorge'+layer+'.bin')),gorgeSide)
+  return (a,b)=>posts[(b+4608-1536*layer)*2*gorgeSide+(a-31872)*2]
+}
+
+// Hold the continuous centre fixed while the CPU anchor shifts. A hidden
+// diagonal swap moves the interpolated height even if all corners match.
+function checkShifts(x,z,cx,cz,shifts,height=gorgeAt(z)){
+  const update=escarpment(height)
+  const ids=new Map()
   function triangles(dx,dz){
     const g=update(x+dx,z+dz),p=g.attributes.position,idx=g.index.array
     const n=g.userData.vertices
-    const xs=new Float32Array(n),zs=new Float32Array(n),keys=new Float64Array(n)
+    const xs=new Float32Array(n),zs=new Float32Array(n),keys=new Uint32Array(n)
     for(let i=0;i<n;i++){
       const u=-p.getX(i),v=p.getZ(i)
-      const r=Math.max(Math.abs(dx-.25*Math.floor(u)),Math.abs(dz+.25*Math.floor(v)))
+      const r=Math.max(Math.abs(dx-cx-.25*Math.floor(u)),Math.abs(dz-cz+.25*Math.floor(v)))
       xs[i]=Math.fround(x+dx-fold(u,r))-x
       zs[i]=Math.fround(z+dz+fold(v,r))-z
-      // At this location both world coordinates are float32 multiples
-      // of 1/4096 m. The 56 m patch fits in 18 bits per axis.
-      keys[i]=(xs[i]+30)*4096*262144+(zs[i]+30)*4096
+      // These float32 coordinates are multiples of 1/16384 m. Give each
+      // distinct projected point one shared ID across all mesh anchors.
+      const key=(xs[i]+30)*16384*1048576+(zs[i]+30)*16384
+      let id=ids.get(key)
+      if(id===undefined){id=ids.size;ids.set(key,id)}
+      keys[i]=id
     }
     const faces=new Set()
     for(let k=0;k<g.drawRange.count;k+=3){
       const i=idx[k],j=idx[k+1],l=idx[k+2]
-      const a=keys[i],b=keys[j],c=keys[l]
+      let a=keys[i],b=keys[j],c=keys[l]
       if(a===b||b===c||a===c)continue // fully collapsed
       const det=(zs[j]-zs[i])*(xs[l]-xs[i])-(xs[j]-xs[i])*(zs[l]-zs[i])
       if(!(det>=0))assert.fail('inverted facet after morph')
-      // X rounds to 3.9 mm here while Z rounds to .24 mm. Collinear
-      // points can survive briefly as they converge toward a lattice post.
       // Exclude only the moving outer strip, beyond the last refinement.
-      if(Math.max(Math.abs(xs[i]+xs[j]+xs[l]),Math.abs(zs[i]+zs[j]+zs[l]))>=3*21)continue
-      const key=a<b&&a<c?a+','+b+','+c:b<c?b+','+c+','+a:c+','+a+','+b
+      if(Math.max(Math.abs(xs[i]+xs[j]+xs[l]),Math.abs(zs[i]+zs[j]+zs[l]))>=3*26)continue
+      // Canonical cyclic order. Integer keys avoid allocating and comparing
+      // a million strings. Reserve 19 bits for the first point and 17 per
+      // offset to its neighbours in row-major order.
+      if(b<a&&b<c){const tmp=a;a=b;b=c;c=tmp}
+      else if(c<a&&c<b){const tmp=a;a=c;c=b;b=tmp}
+      if(a>=524288||b-a>=131072||c-a>=131072)assert.fail('unexpected projected vertex or ID overflow')
+      const key=(a*131072+(b-a))*131072+(c-a)
       if(faces.has(key))assert.fail('duplicate triangle')
       faces.add(key)
     }
@@ -68,10 +78,40 @@ test('all surviving wall 2 triangles match across X, Z and simultaneous half-met
   }
   const base=triangles(0,0)
   assert.ok(base.size>2*(42/.25)**2,'expected refinement within the overlap')
-  for(const [dx,dz] of [[-.5,0],[0,-.5],[-.5,-.5]]){
+  for(const [dx,dz] of shifts){
     const prior=triangles(dx,dz)
-    assert.equal(prior.size,base.size)
+    assert.equal(prior.size,base.size,'projected face count at '+[dx,dz])
     for(const key of prior)if(!base.has(key))assert.fail('changed diagonal at '+[dx,dz])
   }
-  t.diagnostic(base.size+' shared projected triangles, including transition fans')
+  return base.size
+}
+
+test('all surviving wall 2 triangles match across X, Z and simultaneous half-metre snaps',t=>{
+  const s=inspectionStart('wall2')
+  const n=checkShifts(Math.round(s.x*2)*.5,Math.round(s.z*2)*.5,0,0,[[-.5,0],[0,-.5],[-.5,-.5]])
+  t.diagnostic(n+' shared projected triangles, including transition fans')
+})
+
+test('a Z snap at the west plates preserves triangles promoted by a steep outer cell',t=>{
+  // Freeze this actual platesWest anchor independently of the camera preset.
+  // The cell at the outer limit can promote two neighbours. Before a Z snap
+  // the 26 m window ends 0.5 m sooner, so topology can change at +24.5 m.
+  // A 25 m fade endpoint left 13 extra points near (-13, +24.5) here.
+  const n=checkShifts(32610,-1425,.5-1/256,0,[[0,-.5]])
+  t.diagnostic(n+' shared projected triangles at a near-corner phase')
+})
+
+test('an X snap on a regional sandstone page keeps the same projected rock surface',t=>{
+  // Bilinearly sample one regional tile at half-metre intervals, as in land.js.
+  const s=inspectionStart('sandstone')
+  const x=Math.round(s.x*2)*.5,z=Math.round(s.z*2)*.5
+  const [i,j,k]=JSON.parse(file('index.json')).find(([a,b])=>a===Math.floor(x/2048)&&b===Math.floor(z/2048))
+  const side=2048/k+1,posts=unpack(inflateSync(file(i+'_'+j+'.bin')),side)
+  function height(a,b){
+    const u=(a-i*2048)/k,v=(b-j*2048)/k,l=Math.floor(u),m=Math.floor(v)
+    const r=l+m*side,f=u-l,g=v-m
+    return (posts[r]*(1-f)+posts[r+1]*f)*(1-g)+(posts[r+side]*(1-f)+posts[r+side+1]*f)*g
+  }
+  const n=checkShifts(x,z,0,.5-1/256,[[-.5,0]],height)
+  t.diagnostic(n+' shared projected triangles on a '+k+' m DEM')
 })

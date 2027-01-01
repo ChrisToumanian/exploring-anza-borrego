@@ -1,4 +1,4 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,Matrix3,Matrix4,RepeatWrapping} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,Matrix3,Matrix4,RepeatWrapping,Vector4} from 'three'
 import {droop,radius} from './drive.js'
 
 // Tile sizes are powers of two so each interpolation includes its neighbours
@@ -46,7 +46,41 @@ const treadVaryings=`
   varying vec4 tyrePosition;
   varying vec4 tyreArc;
 `
+// The rolling radius already fixes the lowest point. Set the adjacent
+// tread blocks down onto that plane instead of lowering the hub. Work
+// in the wheel frame so the lugs rotate through the patch under steer.
+const flexVertex=`
+  int corner=int(step(0.,hub.x)+2.*step(0.,hub.z));
+  vec4 plane=tyreSeat[corner];
+  float support=plane.w;
+  float strain=clamp(1.+2.2*(hub.y-${radius}),.68,1.28);
+  vec3 upAxis=vec3(0.,1.,0.)*axleFrame*mat3(modelMatrix);
+  float r=wheelProfile.y;
+  vec3 outward=vec3(0.,position.yz/max(.01,r));
+  vec3 rearAxis=vec3(0.,-upAxis.z,upAxis.y);
+  vec3 bedAxis=normalize(upAxis-plane.y*rearAxis);
+  float floorHeight=plane.z+plane.x*position.x+plane.y*dot(position,rearAxis);
+  float arcHeight=max(0.,dot(position,bedAxis)+r);
+  float patchWeight=support*(1.-smoothstep(.0055*strain,.024*strain,arcHeight));
+  float shoulder=.0019+.0015*smoothstep(.065,.115,abs(position.x));
+  float drop=patchWeight*smoothstep(.268,.362,r)*min(arcHeight+shoulder,max(0.,h+${radius}-floorHeight));
+
+  // The cheek is widest at 293 mm radius, between the rigid bead and
+  // the shoulder. Apply its slope to the lighting normal as it flexes.
+  float q=clamp((r-.293)/.076,-1.,1.);
+  float flex=.0054*strain*support*(1.-smoothstep(.004,.065,arcHeight));
+  float swell=flex*(1.-q*q)*(1.-q*q);
+  vec3 tyreShift=vec3(sign(position.x)*swell,0.,0.)-upAxis*drop;
+  float slope=4.*q*(1.-q*q)*flex/.076;
+  float flatPad=patchWeight*smoothstep(.381,.389,r)*smoothstep(.63,.94,dot(normal,outward));
+  objectNormal=normalize(objectNormal+slope*abs(objectNormal.x)*outward-flatPad*(outward+bedAxis));
+  #ifdef USE_TANGENT
+    objectTangent-=objectNormal*dot(objectNormal,objectTangent);
+  #endif
+  wheelProfile.w=loaded*(1.-smoothstep(.004,.098,h+${radius}-drop));
+`
 const treadVertex=`
+  transformed+=tyreShift;
   vec2 radial=normalize(position.yz);
   float pattern=.37*step(0.,hub.x)+.63*step(0.,hub.z);
   tyrePosition=vec4(position.yz,pattern,sign(hub.x));
@@ -132,6 +166,7 @@ const treadNormal=`
 // which end faces the road outside and how far the spring has extended.
 export function wheelLighting(root){
   const frame={value:new Matrix3()},origin={value:root.position}
+  const seat=Array.from({length:4},()=>new Vector4(0,0,0,0))
   const rotation=new Matrix4()
   function update(){
     frame.value.setFromMatrix4(rotation.makeRotationFromQuaternion(root.quaternion)).transpose()
@@ -141,14 +176,14 @@ export function wheelLighting(root){
     shader.uniforms.axleOrigin=origin
     const varying='varying vec4 wheelProfile;\n'
     shader.vertexShader=varying+'uniform mat3 axleFrame; uniform vec3 axleOrigin;\n'+
-      shader.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
+      shader.vertexShader.replace('#include <beginnormal_vertex>',`
         vec3 hub=axleFrame*(modelMatrix[3].xyz-axleOrigin);
         float h=(axleFrame*(mat3(modelMatrix)*position)).y;
         float well=smoothstep(.37,.75,hub.y+h);
         float loaded=smoothstep(${radius-droop},${radius-droop+.035},hub.y);
         float foot=loaded*(1.-smoothstep(.004,.098,h+${radius}));
         wheelProfile=vec4(position.x*sign(hub.x),length(position.yz),well,foot);
+        #include <beginnormal_vertex>
       `)
     shader.fragmentShader=varying+shader.fragmentShader
   }
@@ -164,8 +199,10 @@ export function wheelLighting(root){
     m.onBeforeCompile=shader=>{
       prepare(shader)
       shader.uniforms.rubberGrain={value:grain}
-      shader.vertexShader=treadVaryings+shader.vertexShader.replace('#include <morphtarget_vertex>',
-        treadVertex+'\n#include <morphtarget_vertex>')
+      shader.uniforms.tyreSeat={value:seat}
+      shader.vertexShader=treadVaryings+'uniform vec4 tyreSeat[4];\n'+shader.vertexShader
+        .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n'+flexVertex)
+        .replace('#include <morphtarget_vertex>',treadVertex+'\n#include <morphtarget_vertex>')
       shader.fragmentShader=treadVaryings+treadHelpers+shader.fragmentShader
       shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',treadColour)
       .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+treadNormal)
@@ -190,13 +227,31 @@ export function wheelLighting(root){
   function alloy(shader){
     prepare(shader)
     shader.fragmentShader=shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // On the supplied casting, the dish is about 50 mm behind the
+        // rolled bead lip. Brake dust stays in the dish and bolt recesses.
+        float face=smoothstep(.042,.080,wheelProfile.x);
+        float ring=wheelProfile.y;
+        float lip=face*smoothstep(.203,.216,ring);
+        float dish=face*(1.-smoothstep(.082,.121,wheelProfile.x))
+                         *smoothstep(.130,.168,ring)*(1.-smoothstep(.183,.200,ring));
+        float bolt=face*(1.-smoothstep(.128,.136,wheelProfile.x))*(1.-smoothstep(.087,.099,ring));
+        float oxide=.145*dish+.095*bolt;
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.112,.076,.053),oxide);
+      `)
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        metalnessFactor*=1.-oxide;
+      `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
         // The axle-facing lip at -14 cm sits beneath the vehicle. Only
         // the spokes and outer rim at +11 to +14 cm see the open sky.
         float rimExposure=mix(.15,1.,smoothstep(-.035,.113,wheelProfile.x));
         rimExposure*=1.-mix(.42,.18,rimExposure)*wheelProfile.z;
-        roughnessFactor+=(1.-rimExposure)*.29;
+        rimExposure*=1.-.20*dish-.19*bolt;
+        roughnessFactor+=(1.-rimExposure)*.29+.61*oxide-.052*lip;
       `)
       .replace('#include <aomap_fragment>',`
         #include <aomap_fragment>
@@ -205,5 +260,5 @@ export function wheelLighting(root){
           saturate(dot(geometryNormal,geometryViewDir)),rimExposure,material.roughness);
       `)
   }
-  return {update,rubber,alloy}
+  return {update,rubber,alloy,seat}
 }

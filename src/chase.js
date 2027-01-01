@@ -6,7 +6,7 @@ export function chase(camera,s,heightAt,wallDistance) {
   let angle=s.heading,look=opening.look??0,pitch=opening.pitch??.274
   let distance=opening.distance??9.15,zoom=distance,framing=opening.framing??0
   let eye=s.y, pause=0, reach=Infinity
-  return (dt,c)=>{
+  return (dt,c,present=true)=>{
     if(c.looking)pause=2.15
     if(c.looking||abs(s.speed)>.1)framing*=exp(-dt*4)
     pause-=dt
@@ -21,6 +21,9 @@ export function chase(camera,s,heightAt,wallDistance) {
     }
     angle+=(s.heading-angle)*(1-exp(-dt*6.8))
     eye+=(s.y-eye)*(1-exp(-dt*11))
+    // Keep follow timers and filters current while parked. Avoid repeating
+    // the terrain and overhang sweeps for a frame that will not be drawn.
+    if(!present)return
     // As the line of sight rises, bring the camera to the back of the
     // vehicle. Aim independently of boom height to keep the lens above ground.
     const raise=smooth(clamp((.205-pitch)/1.23,0,1))

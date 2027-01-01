@@ -14,6 +14,7 @@ const stops={
   wall3:{x:32886.960,z:-2476.008,heading:-2.75980}, // left, middle reach
   west:{x:32731.2,z:-2113.4,heading:-2.82,view:{look:1.43,pitch:-.144,distance:10.6}},
   wall4:{x:32659.088,z:-1870.349,heading: 2.95640}, // right, before the fold
+  narrowsBank:{x:32662.4,z:-1872,heading:2.9564,view:{look:1.3,pitch:-.18,distance:8.6}},
   slab:{x:32596.84,z:-1421.46,heading:-1.68,view:{look:1.46,pitch:.023,distance:8.35,framing:-.303}},
   westBend:{x:32610.74,z:-1401.76,heading:-.617,view:{look:.289,pitch:-.242,distance:12.36}},
   ridgeRun:{x:32335.24,z:-992.25,heading:3.32,view:{look:-1.31,pitch:.025,distance:7.1}},
@@ -30,8 +31,13 @@ const stops={
   tower:{x:32606.4,z:-1404.8,heading:-.63,view:{look:.47,pitch:-.17,distance:11.65,framing:-.12}},
   closeTower:{x:32603,z:-1441,heading:-1.01,view:{look:1.23,pitch:-.19,distance:10.7}},
   ledges:{x:32581.4,z:-1429.3,heading:1.80,view:{look:-.69,pitch:-.265,distance:10.6}},
+  // Two angles on the same outcrop immediately east of the tower.
+  platesWest:{x:32609.8,z:-1425.2,heading:1.92,view:{look:-1.08,pitch:-.34,distance:8.45}},
+  platesSouth:{x:32619.5,z:-1422.1,heading:1.66,view:{look:-1.55,pitch:-.355,distance:8.6}},
   recess:{x:32694.45,z:-1219.42,heading:-2.43860},
   lip:{x:32690.65,z:-1210.81,heading:-2.50},
+  tyre:{x:32690.65,z:-1210.81,heading:-2.50,view:{look:.93,pitch:.032,distance:4.33,framing:-.17}},
+  broadside:{x:32690.65,z:-1210.81,heading:-2.50,view:{look:1.52,pitch:.032,distance:4.33,framing:-.32}},
   wall5:{x:32700.496,z:-1226.536,heading:-2.43860}  // right, past the fold
 }
 

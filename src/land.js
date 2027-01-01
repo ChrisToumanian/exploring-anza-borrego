@@ -93,7 +93,7 @@ async function materials(){
   return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
 
-export async function createLand(scene,start,renderer,progress) {
+export async function createLand(scene,start,renderer,progress,chaseEye) {
   const decode=decoder()
   const roads=trails()
   roads.update(start.x,start.z)
@@ -105,6 +105,8 @@ export async function createLand(scene,start,renderer,progress) {
   canvas.width=canvas.height=512
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   const uniforms={
+    // Use one clearance envelope for the main pass and every reflection.
+    chaseEye:{value:chaseEye??new THREE.Vector3()},
     sunlight:{value:1},
     bendProjection:{value:bendProjection},
     bendEye:{value:bendEye.clone().sub(new THREE.Vector3(32768,128,-2048))},
@@ -245,5 +247,7 @@ export async function createLand(scene,start,renderer,progress) {
   }
   return {heightAt,surfaceAt,screeAt,ledgeAt:rings.ledgeAt,wallDistance:rings.wallDistance,
     get shelter(){return uniforms.shelfShade.value},
+    get survey(){return uniforms.surveyFade.value===1?uniforms.cliffVoxels.value:null},
+    get surveyFading(){const f=uniforms.surveyFade.value;return f>0&&f<1},
     rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
 }

@@ -364,6 +364,7 @@ export function wake(scene,heightAt,pavement=()=>0) {
       opacity.setX(i,p.life*p.life*p.intensity*Math.min(1,age*23))
     }
     cloud.visible=visible
-    pos.needsUpdate=size.needsUpdate=opacity.needsUpdate=eddy.needsUpdate=true
+    if(visible)pos.needsUpdate=size.needsUpdate=opacity.needsUpdate=eddy.needsUpdate=true
+    return visible
   }
 }

@@ -29,9 +29,9 @@ function bodyEnamel(m,scan){
         vec3 panelN=inverseTransformDirection(geometryNormal,viewMatrix);
         // The ground fills more of the hemisphere near the sill and the
         // upper shoulders pick up more sky, even on a broad flat door.
-        float lift=(smoothstep(.48,1.80,bodyPoint.y)-.5)*(1.-abs(panelN.y));
-        vec3 bounce=textureLod(surroundings,panelN+vec3(0.,.86*lift,0.),5.75).rgb;
-        irradiance=mix(irradiance,PI*min(probeOr(bounce,irradiance/PI),vec3(.94)),.23);
+        float lift=(smoothstep(.59,1.41,bodyPoint.y)-.5)*(1.-abs(panelN.y));
+        vec3 bounce=textureLod(surroundings,panelN+vec3(0.,1.14*lift,0.),5.30).rgb;
+        irradiance=mix(irradiance,PI*min(probeOr(bounce,irradiance/PI),vec3(.94)),.29);
         vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         // Keep the broad reflection centred under the varnish at close
         // walls. Reuse the same depth correction, fading it out in dust.
@@ -57,8 +57,15 @@ function bodyEnamel(m,scan){
         float gutter=1.-smoothstep(.005,.067,abs(py-1.79));
         float spare=length(bodyPoint.xy-vec2(.083,1.174));
         float carrier=smoothstep(1.71,1.80,pz)*(1.-smoothstep(.35,.49,spare));
-        float lowPanel=(1.-smoothstep(.50,1.55,py))*(1.-smoothstep(.04,.68,panelN.y));
-        float exposure=clamp(1.-sidePanel*(.24*joint+.14*gutter)-.29*carrier-.145*lowPanel,.54,1.);
+        // The 125 mm handle sits 34 mm proud of the door. Resolve the
+        // soft contact with the paint and the arch flare under the wing.
+        vec2 grip=vec2(max(abs(pz-.2035)-.050,0.),py-1.014);
+        float handle=1.-smoothstep(.008,.055,length(grip));
+        vec2 flare=abs(vec2(abs(pz)-1.189,py-.392))/vec2(.513,.616);
+        float archShade=1.-smoothstep(.96,1.43,dot(flare*flare,flare));
+        float lowPanel=(1.-smoothstep(.56,1.19,py))*(1.-smoothstep(.04,.68,panelN.y));
+        float exposure=clamp(1.-sidePanel*(.24*joint+.17*gutter+.31*handle+.24*archShade)
+          -.29*carrier-.246*lowPanel,.47,1.);
         reflectedLight.indirectDiffuse*=exposure;
         float panelNV=saturate(dot(geometryNormal,geometryViewDir));
         reflectedLight.indirectSpecular*=computeSpecularOcclusion(panelNV,exposure,material.roughness);
@@ -301,9 +308,10 @@ function suspension(mesh,front) {
 // The solver samples four wheel centres. At render time seat each rounded
 // tread on the actual incline and any exposed stones between samples. Only
 // the hub, its attached caliper and the spring travel change.
-function tyreSupport(root,hubs,heightAt) {
+function tyreSupport(root,hubs,heightAt,seat) {
   const point=new T.Vector3(),other=new T.Vector3(),pose=new T.Matrix4(),stone=new T.Matrix4()
   const inverse=hubs.map(()=>new T.Matrix4()),travel=[0,0,0,0]
+  const bed=new Float64Array(9)
   const tread=[]
   for(const x of [-.11,0,.11])for(const z of [-.18,-.09,0,.09,.18]){
     const r=x?radius-.003:radius
@@ -318,14 +326,29 @@ function tyreSupport(root,hubs,heightAt) {
       pose.multiplyMatrices(root.matrix,hub.matrix)
       inverse[i].copy(pose).invert()
       let lift=-Infinity
+      let k=0
       for(const sample of tread){
         point.copy(sample).applyMatrix4(pose)
         const rise=heightAt(point.x,point.z)-point.y-sink[i]
+        // Estimate the plane under the footprint using the existing nine
+        // centre probes. Their offsets follow the rounded tread, so remove
+        // that arc before comparing them with the seated hub.
+        if(Math.abs(sample.z)<=.09)bed[k++]=offsets[i]+rise*pose.elements[5]+sample.y+radius
         // Leave walls above the axle to the collision solver.
         if(rise<radius)lift=Math.max(lift,rise)
       }
       // Project the vertical terrain error onto the local suspension axis.
       travel[i]=offsets[i]+(Number.isFinite(lift)?lift*pose.elements[5]:0)
+      // Fit a small contact plane in the steered hub frame. Bias it to
+      // the high side so the casing cannot flatten through raised ground.
+      const dx=(bed[7]-bed[1])/.22,dz=(bed[5]-bed[3])/.18
+      let low=Infinity,high=-Infinity
+      for(let j=0;j<9;j++){
+        const height=bed[j]-.11*(Math.floor(j/3)-1)*dx-.09*(j%3-1)*dz
+        low=Math.min(low,height)
+        high=Math.max(high,height)
+      }
+      if(Number.isFinite(high-low))seat[i].set(dx,dz,high,1-T.MathUtils.smoothstep(high-low,.002,.012))
     }
     // Each desert batch stores world-space transforms. Cull on the packed
     // translations before touching the nearby triangles.
@@ -358,6 +381,12 @@ function tyreSupport(root,hubs,heightAt) {
     for(let i=0;i<4;i++){
       travel[i]=clamp(travel[i],-droop,compression)
       hubs[i].hub.position.y=radius+travel[i]
+      // An isolated stone, a ledge or a hanging wheel cannot support a
+      // flat patch. Fade the casing flex without changing physical travel.
+      const loaded=T.MathUtils.smoothstep(travel[i],-droop,-.065)
+      const patch=seat[i]
+      patch.z-=travel[i]
+      patch.w*=loaded*(1-T.MathUtils.smoothstep(Math.abs(patch.z),.010,.032))
     }
     return travel
   }
@@ -450,7 +479,7 @@ export function rigDefender(scene,heightAt,scan) {
   if(triangles!==125008||hubs.some(w=>w.spin.children.length!==2)||springs.length!==4)
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
-  const support=tyreSupport(root,hubs,heightAt)
+  const support=tyreSupport(root,hubs,heightAt,wheelLight.seat)
   function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure,sink,airborne}){
     wheelLight.update()
     brake.value=pressure
@@ -463,6 +492,7 @@ export function rigDefender(scene,heightAt,scan) {
       hub.rotation.y=-Math.atan2(lateral,forward)
       spin.rotation.x=(spin.rotation.x-dt*wheelSpeed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
+    for(const patch of wheelLight.seat)patch.set(0,0,0,0)
     const travel=heightAt&&sink&&!airborne?support(offsets,sink):offsets
     for(const spring of springs)spring(travel)
   }

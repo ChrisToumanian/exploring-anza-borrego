@@ -22,6 +22,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     shader.vertexShader=`
       attribute float cavity;
       uniform highp sampler2D washDatum;
+      uniform vec3 chaseEye;
       uniform vec2 rockCorner;
       varying vec2 vChannel, vScree;
       uniform highp sampler3D shelfShade;
@@ -52,7 +53,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
         vec2 phase = abs(p-center)/gridStep;
         float edge = smoothstep(82.,109.,max(phase.x,phase.y));
-        if(gridStep<.26)edge=smoothstep(122.,157.,max(phase.x,phase.y));
+        if(gridStep<.26)edge=smoothstep(130.,157.,max(phase.x,phase.y));
         // Morph odd vertices onto the neighbouring even lattice. At the rim
         // every remaining sample is an exact vertex of the parent grid.
         vec2 q = p - mod(position.xz,2.) * edge * gridStep;
@@ -66,8 +67,10 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vec2 delta=abs((modelMatrix[3].xz-center)+floor(f)*toward*gridStep);
           float radius=max(delta.x,delta.y);
           f-=mod(f,.25)*smoothstep(5.,7.9,radius);
-          f-=mod(f,.50)*smoothstep(8.3,12.,radius);
-          f-=mod(f,1.)*smoothstep(13.,18.,radius);
+          // Leave the last half-metre clear before the CPU can
+          // remove a level. Keep the spacing estimate below in sync.
+          f-=mod(f,.50)*smoothstep(10.,15.75,radius);
+          f-=mod(f,1.)*smoothstep(18.5,24.5,radius);
           q+=(f*toward-position.xz)*gridStep;
         }
         // Local shelf meshes and the DEM share one shader. The former
@@ -86,7 +89,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vLight.y=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
         }
         vStone=vGround-wallOrigin;
-        vFaceData=vec4(vStone,0.);
+        vExposed=0.;
         vChannel=vec2(0.);
         vScree=vec2(0.);
         if(dist<485.){
@@ -186,8 +189,9 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           // A near-vertical face can rise metres over a few vertices.
           // Let pixel shading handle features below the local mesh spacing.
           // Use only world distance for coincident vertices on adjacent rings.
-          float spacing=.03125*(1.+smoothstep(5.,8.,dist)+2.*smoothstep(8.,12.,dist)
-                    +4.*smoothstep(13.,18.,dist)+8.*smoothstep(30.,39.,dist)+16.*smoothstep(42.,54.,dist));
+          float radial=max(abs(q.x-center.x),abs(q.y-center.y));
+          float spacing=.03125*(1.+smoothstep(5.,7.9,radial)+2.*smoothstep(10.,15.75,radial)
+                    +4.*smoothstep(18.5,24.5,radial)+8.*smoothstep(32.5,39.25,radial)+16.*smoothstep(42.,54.,radial));
           float fineWeight=upper?1.:1.-smoothstep(.12,.58,spacing/max(.025,objectNormal.y));
           float signal=clamp(cut.x*(.40+.61*fineWeight)+stoneFace*(1.1+3.22*fineWeight)+resolved*fineWeight*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
           float sigma=min(.045,.055*length(objectNormal.xz));
@@ -203,13 +207,20 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           exposed*=mix(1.,smoothstep(1.1,3.7,r.y-vChannel.x),vChannel.y);
           if(upper)exposed=1.-smoothstep(.38,.89,objectNormal.y);
           exposed*=outcrop*(1.-smoothstep(74.,109.,dist));
-          vFaceData=vec4(r,exposed);
+          vExposed=exposed;
           vec3 blockOffset=vec3(0.);
           if(!upper&&exposed>.001){
             // Follow the 2.86 m baseline for coherent blocks. A short
             // stencil can rotate abruptly in tight joints along the wall.
             vec3 outward=normalize(vec3(strike.x,2.86,strike.y));
             float regular=smoothstep(.29,.81,dot(outward,objectNormal));
+            // Where the face is steep, let resistant beds slide out
+            // along the local dip. Avoid lifting a joint through the
+            // bed above it when the normal of the scarp turns upward.
+            float toSouth=r.z-17264.;
+            float tilt=.708*sinNombreBank(r.xz)*pow(1.+.000121*toSouth*toSouth,-1.5);
+            float riseAlong=dot(outward.xz,vec2(.151,.026+tilt));
+            outward.y=mix(outward.y,riseAlong,.87*(1.-smoothstep(.36,.71,objectNormal.y)));
             // Estimate which half-metre cells actually received the
             // 4, 8 or 16 subdivisions in escarpment(). This keeps the
             // narrowest cuts out of triangles spanning several metres.
@@ -218,14 +229,34 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
                          -.03125*smoothstep(3.,3.6,grade);
             float span3d=max(spacing,pitch)/max(.06,objectNormal.y);
             float support=1.-smoothstep(.38,2.14,span3d);
-            float strength=exposed*regular*(.37+.63*support)
-                 *(1.-smoothstep(.16,.81,confidence))*(1.-smoothstep(42.,76.,dist));
+            // A return inside a metre-scale survey cell anchors the
+            // broad plane. There is still room for a shallow worn edge
+            // within it. Preserve the detached overhangs themselves.
+            float strength=exposed*regular*(.44+.56*support)
+                 *(1.-.65*smoothstep(.16,.81,confidence))*(1.-smoothstep(42.,76.,dist));
             float width=clamp(span3d*.21,.06,.31);
             // Leave the clearance envelope of the original rock intact
             // around the driver and the lens. Never displace scan meshes.
-            float room=smoothstep(2.45,4.75,dist)*smoothstep(.44,1.58,distance(cameraPosition,vGround));
-            float relief=strataField(r,width).x+.085*stoneFace*support;
-            blockOffset=outward*strength*(.14+.86*room)*clamp(relief,-.33,.29);
+            float room=smoothstep(2.45,4.75,dist)*smoothstep(.44,1.58,distance(chaseEye,vGround));
+            float relief=strataField(r,width).x+.061*stoneFace*support;
+            // A dark fissure in the calibrated east view can guide a
+            // shallow recess. Confidence and sampling pitch limit what
+            // a single sight line can contribute to the surveyed plane.
+            vec3 towerQ=r-vec3(-163.,20.,603.);
+            if(dot(towerQ,towerQ)<4624.&&support>.01){
+              vec3 sampleRock=towerSample(r,objectNormal,max(.075,span3d*1.13),0.);
+              float trust=sampleRock.z*support*smoothstep(-16.,-12.,towerQ.y);
+              trust*=smoothstep(-30.,-10.,towerQ.x+.17*towerQ.z);
+              float recess=clamp((sampleRock.x-.5)*.65,-.18,.11)
+                         -.074*(1.-smoothstep(.24,.45,sampleRock.x));
+              relief=mix(relief,relief*.33+recess,trust);
+              // Move into a photographed recess along its source ray.
+              // It then occludes in profile without bending the trace
+              // into a sawtooth along the adaptive mesh diagonals.
+              vec3 toEye=normalize(towerEye-r);
+              outward=normalize(mix(outward,toEye,trust*smoothstep(.36,.76,dot(outward,toEye))));
+            }
+            blockOffset=outward*strength*room*clamp(relief,-.39,.43);
           }
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=(objectNormal*(laser+fine+gap)+blockOffset)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);

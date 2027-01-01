@@ -8,6 +8,7 @@ import {createLand} from './land.js'
 import {controls} from './controls.js'
 import {driver} from './drive.js'
 import {driveLoop} from './drive-loop.js'
+import {sceneRedraw} from './redraw.js'
 import {light} from './light.js'
 import {chase} from './chase.js'
 import {wake} from './wake.js'
@@ -38,7 +39,9 @@ if(import.meta.env.DEV) {
 }
 export async function run(progress){
   const canvas=document.getElementById('world')
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
+  const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
+  const still=import.meta.env.DEV&&profile&&new URLSearchParams(location.search).has('still')
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:still,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=THREE.PCFShadowMap
   renderer.toneMapping=THREE.ACESFilmicToneMapping
@@ -58,15 +61,15 @@ export async function run(progress){
   resize()
   addEventListener('resize',resize)
   const film=createFilm(renderer,camera)
-  const input=controls(canvas)
-  const engine=driveSound()
+  const input=still?()=>({throttle:0,reverse:0,brake:0,steer:0,yaw:0,pitch:0,zoom:0,looking:false,pause:false}):controls(canvas)
+  const engine=still?()=>{}:driveSound()
   // The terrain and both panoramas load concurrently. Weight the phases
   // independently of completion order and reserve the end for rendering.
   let terrain=0,sky=0
   const landscape=()=>progress(.08+.40*terrain+.14*sky)
   landscape()
   const [land,illuminate]=await Promise.all([
-    createLand(scene,start,renderer,f=>{terrain=f;landscape()}),
+    createLand(scene,start,renderer,f=>{terrain=f;landscape()},camera.position),
     light(scene,renderer,f=>{sky=f;landscape()})
   ])
   progress(.65)
@@ -84,14 +87,14 @@ export async function run(progress){
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
-  let shelter=land.shelter
+  const redraw=sceneRedraw(scene,land,camera,reflect)
   const sim=driver(start,heightAt,surfaceAt,land.soilAt,land.pavement)
   const s=sim.state
   const follow=chase(camera,s,ground,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
   const dust=wake(scene,ground,land.pavement)
   const points=landmarks(scene,land.heightAt)
-  const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
   let launch,accumulator=0,ready=false,frames=0,since=performance.now()
+  let observations=0,submissions=0,period=0
   const instruments=createInstruments(land.heightAt)
   const motor=dieselDrive()
   let time=0,paused=false
@@ -125,7 +128,6 @@ export async function run(progress){
         if(!full)launch=undefined
       }
     }
-    resized=false
     accumulator+=dt
     while(accumulator>=fixed) {
       sim.step(fixed,c)
@@ -134,24 +136,33 @@ export async function run(progress){
     }
     const changed=land.update(s.x,s.z,dt)
     if(changed)desert.invalidate()
-    if(changed||shelter!==land.shelter){
-      shelter=land.shelter
-      reflect.invalidate()
-    }
     updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
-    rover.root.position.set(s.x,s.y,s.z)
-    rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
-    rover.update({...s,dt})
-    contact()
-    follow(dt,c)
-    land.light(illuminate(s,land.heightAt))
-    dust(dt,s)
+    const particles=dust(dt,s)
     points(s.x,s.z)
     time+=dt
     const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
     if(!paused)engine(s,c,land.pavement(s.x,s.z),rpm)
     instruments.update(dt,s,gear,rpm)
+    const present=redraw(now,s,c,particles,changed,resized||!ready||still)
+    if(import.meta.env.DEV&&profile&&!still&&ready){
+      if(!period)period=now
+      observations++
+      if(present)submissions++
+      if(now-period>=4000){
+        console.debug('Scene',observations,'input polls',submissions,'draws in',Math.round(now-period),'ms')
+        observations=submissions=0
+        period=now
+      }
+    }
+    resized=false
+    follow(dt,c,present)
+    if(!present)return
+    rover.root.position.set(s.x,s.y,s.z)
+    rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
+    rover.update({...s,dt})
+    contact()
+    land.light(illuminate(s,land.heightAt))
     reflect()
     const stats=film(scene)
     if(profile && ++frames===240) {
@@ -171,19 +182,30 @@ export async function run(progress){
   while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
   // Reproducible local comparisons. Settle the suspension and let the
   // streamed shelf and reflection cube finish before freezing the view.
-  if(import.meta.env.DEV&&profile&&new URLSearchParams(location.search).has('still')){
+  if(still){
     for(let i=0;i<32;i++){
       await new Promise(resolve=>setTimeout(resolve,90))
       draw(performance.now(),1/12)
     }
+    let pending=false
+    function reframe(){
+      if(pending||document.hidden)return
+      pending=true
+      requestAnimationFrame(now=>{pending=false;draw(now,0)})
+    }
+    addEventListener('resize',reframe)
+    document.addEventListener('visibilitychange',reframe)
+    reframe()
     document.body.dataset.still='ready'
     return
   }
   const loop=driveLoop(draw,()=>document.hidden)
   document.addEventListener('visibilitychange',()=>{
+    resized=true
     accumulator=0
     launch=undefined
     loop.reset()
+    if(import.meta.env.DEV)observations=submissions=period=0
   })
   renderer.setAnimationLoop(loop.frame)
 }

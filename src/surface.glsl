@@ -137,8 +137,6 @@ vec4 lowRock(vec3 p,float relative,float footprint,vec3 speck,vec3 scratches){
 }
 // Blend the registered traces into the east bank. Occluded rock and
 // surfaces grazing the original lens keep their own physical bedding.
-uniform vec3 towerEye;
-uniform mat3 towerProjection;
 vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout float cutDepth,
                 inout vec3 photoSlope,inout float coverage){
     vec3 q=vStone-vec3(-163.,20.,603.);
@@ -181,29 +179,11 @@ vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     float bridge=clamp(1.+edgeTone-1.27*joint+1.75*fragment,.35,1.69);
     band=mix(band,bridge+.70*(band-1.),.78*local);
     cutDepth=mix(cutDepth,.73*cutDepth+.56*edgeTone+.90*fragment-.81*joint,local);
-    vec3 ray=vStone-towerEye;
-    vec3 frame=towerProjection*ray;
-    if(frame.z<=20.)return tint;
-    vec2 uv0=frame.xy/frame.z;
-    float u=(uv0.x-228.)/372.;
-    vec2 p=vec2((1.55-.55*u)*u*1536.,uv0.y*(1856./330.));
-    if(u<=0.||u>=1.)return tint;
-    vec2 edge=min(p,vec2(1536.,1856.)-p);
-    float facing=dot(N,-normalize(ray));
-    // At grazing incidence the source may cover metres of wall in a
-    // few texels. Let the local bedding carry those faces around corners.
-    float influence=rock*smoothstep(.14,.59,facing)*smoothstep(.0,155.,min(edge.x,edge.y)+36.*chip.r);
-    influence*=1.-smoothstep(140.,333.,d);
-    if(influence<=0.||min(edge.x,edge.y)<0.)return tint;
-    float level=clamp(log2(max(1.,pixelSize*2720./frame.z)),0.,4.);
-    // Each half extends 32 texels beyond the middle row. The strip
-    // overlap keeps the same mip footprint on both sides of the join.
-    vec2 uv=p;
-    if(p.y>=928.)uv+=vec2(1536.,-896.);
-    vec3 m=textureLod(rockFields,vec3(uv.x/3072.,1.-uv.y/960.,2.),level).rgb;
-    float distanceError=abs(m.b*64.+20.-frame.z);
-    coverage=influence*smoothstep(.03,.54,m.g)*(1.-smoothstep(.59,1.64,distanceError));
-    float detail=clamp(.999+2.17*(m.r-.5),.26,1.68);
+    vec3 m=towerSample(vStone,N,pixelSize,chip.r);
+    coverage=rock*m.b*(1.-smoothstep(140.,333.,d));
+    // Compress deep seams gradually, retaining rock grain in shadow.
+    float deltaLight=m.r-.5;
+    float detail=.999+2.3*deltaLight*inversesqrt(1.+5.8*deltaLight*deltaLight);
     float stain=(m.g-.71)*smoothstep(.25,.65,m.g);
     tint*=mix(vec3(1.),vec3(1.+.31*stain,1.-.18*stain,1.-.32*stain),coverage);
     band=mix(band,detail,.955*coverage);
@@ -449,7 +429,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             float chipsTone=dot(chips,vec3(.77,.41,.64));
             float grain=dot(abrasion,vec3(.24,.29,.16));
             float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
-            float highBank=vFaceData.w;
+            float highBank=vExposed;
             cutDepth=cut.x*visible*(1.+.66*highBank);
             float ledge=clamp(1.082+1.13*edge+.23*cut.z+.21*cut.w-.58*cut.y+.34*chipsTone+.24*grain,.27,1.65);
             ledge*=1.+highBank*clamp(.18*cut.z+.21*cut.w-.32*cut.y,-.4,.24);
@@ -568,19 +548,24 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     land*=mix(vec3(1.),vec3(.865,.743,.627),shoulderRock);
     // Change the strength of the material on the same physical rock,
     // without introducing a second transparent mesh at the margin.
-    float natural=vFaceData.w*(1.-smoothstep(.11,.88,registered))
+    float natural=vExposed*(1.-smoothstep(.11,.88,registered))
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
     float carved=0.;
     if(natural>.001){
         float mip=clamp(log2(max(1.,54.*sqrt(footprint*pixelSize))),.12,4.2);
-        vec2 platesHere=fractureSignal(vFaceData.xyz,vAxis,mip);
+        vec4 joints;
+        // Slice the displaced surface with continuous world-space beds.
+        // Interpolating the old height through a projected joint produces
+        // little stair steps on the longest faces.
+        vec3 beds=strataField(vStone,min(.28,footprint),joints);
+        vec2 platesHere=fractureSignal(vStone,vAxis,mip,joints);
         float fracture=clamp(platesHere.x,-.39,.3);
-        vec3 beds=strataField(vFaceData.xyz,min(.28,footprint));
         float projected=1.+(2.11+shoulderRock*(.22+.53*smoothstep(.025,.18,-fracture)))*fracture;
-        float ledge=clamp(1.-.66*beds.y+.33*beds.x,.3,1.18);
+        float ledge=clamp(1.-.76*beds.y+.62*beds.x,.26,1.22);
         band=mix(band,(projected+.38*(band-1.))*ledge,natural*.94);
         land*=1.+vec3(.056,-.023,-.083)*beds.z*natural;
-        carved=natural*beds.x;
+        // Differentiate the rock shape, never the edge of a photo mask.
+        carved=beds.x;
         float patina=platesHere.y*natural;
         land*=vec3(1.+.28*patina,1.-.15*patina,1.-.37*patina);
         cutDepth=mix(cutDepth,cutDepth*.44+fracture*2.,natural);
@@ -637,7 +622,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Shading follows the same signed height used for displacement,
     // including lips which are too small to resolve between vertices.
     vec3 ledgeSlope=(dFdx(carved)*S+dFdy(carved)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=.88*ledgeSlope*inversesqrt(1.+.94*dot(ledgeSlope,ledgeSlope));
+    layerSlope+=natural*ledgeSlope*inversesqrt(1.+.82*dot(ledgeSlope,ledgeSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     // Preserve the local aerial tone before adding the cracked aggregate.

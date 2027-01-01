@@ -1,19 +1,67 @@
 uniform highp sampler2DArray rockFields;
-varying vec4 vFaceData;
+varying float vExposed;
+uniform vec3 towerEye;
+uniform mat3 towerProjection;
+// The depth test and recesses share one calibrated camera. Sample along
+// its rays so projecting the final face preserves the original trace.
+vec3 towerSample(vec3 base,vec3 N,float metres,float irregularity){
+    vec3 ray=base-towerEye;
+    vec3 frame=towerProjection*ray;
+    if(frame.z<=20.||frame.z>84.)return vec3(.5,.71,0.);
+    vec2 uv0=frame.xy/frame.z;
+    float u=(uv0.x-228.)/372.;
+    if(u<=0.||u>=1.)return vec3(.5,.71,0.);
+    vec2 p=vec2((1.55-.55*u)*u*1536.,uv0.y*(1856./330.));
+    vec2 margin=min(p,vec2(1536.,1856.)-p);
+    float edge=min(margin.x,margin.y);
+    // At grazing incidence a few pixels can span metres of rock.
+    float facing=dot(N,-normalize(ray));
+    float weight=smoothstep(.22,.65,facing)*smoothstep(0.,155.,edge+36.*irregularity);
+    if(weight<=0.||edge<0.)return vec3(.5,.71,0.);
+    float level=clamp(log2(max(1.,metres*2720./frame.z)),0.,4.);
+    // 64 repeated rows straddle this join. Mips stay inside the overlap.
+    if(p.y>=928.)p+=vec2(1536.,-896.);
+    vec3 m=textureLod(rockFields,vec3(p.x/3072.,1.-p.y/960.,2.),level).rgb;
+    float error=abs(m.b*64.+20.-frame.z);
+    weight*=smoothstep(.03,.54,m.g)*(1.-smoothstep(.59,1.64,error));
+    return vec3(m.rg,weight);
+}
 vec3 washHash(vec2 cell){
     vec3 h=fract(cell.xyx*vec3(.1031,.1030,.0973));
     h+=dot(h,h.yxz+33.33);
     return fract((h.xxy+h.yxx)*h.zyx)-.5;
 }
+// Keep photographed and measured rock unchanged throughout Fish Creek.
+float regionalBank(vec3 p){
+    vec2 edge=min(p.xz-vec2(-896.,-2560.),vec2(640.,2048.)-p.xz);
+    return 1.-smoothstep(-160.,147.,min(edge.x,edge.y));
+}
+// Around the 42 degree strike/dip symbol on USGS OFR 79-754 plate 1.
+// The neighbouring symbols dip north 34 and 36 degrees. Retain local
+// undulations. Saturate the vertical offset before fading the dip so
+// a distant border cannot shear hundreds of metres of intervening beds.
+float sinNombreBank(vec2 p){
+    return 1.-smoothstep(125.,890.,length(p-vec2(-3631.,17264.)));
+}
+float bedDatum(vec3 q,float region,vec3 drift,vec3 chip){
+    float y=q.y-.151*q.x-.026*q.z
+        +(1.2+4.8*region)*drift.x+.119*chip.g+.044*chip.r;
+    float south=q.z-16661.;
+    float tilt=.708*south*inversesqrt(1.+.000121*south*south);
+    return y-sinNombreBank(q.xz+vec2(-163.,603.))*(tilt+2.55*drift.x);
+}
 // Alternate three full-width strips of shelves with interior fragments
 // of the DSC_3918 atlas. Keep the camera depth channel for
 // the single real camera registration at the tower. Reversing along
 // strike preserves the vertical order of resistant and eroded layers.
-vec2 platePatch(vec2 cell,vec2 lattice,float level){
+vec2 platePatch(vec2 cell,vec2 lattice,float level,float regional){
     vec3 sel=washHash(cell+vec2(-83.,117.));
     vec3 seed=washHash(cell+vec2(33.,-8.));
     vec2 off=mat2(1.,0.,.5,.8660254)*(lattice-cell);
-    off*=inversesqrt(1.+3.3*max(0.,dot(off,off)-.28));
+    // Preserve the source crop, but ease into its edge gradually offsite.
+    // A clamped radius can pull one dark pixel into a long straight cut.
+    float rr=dot(off,off);
+    off*=mix(inversesqrt(1.+3.3*max(0.,rr-.28)),1.15*inversesqrt(1.+3.50*rr),regional);
     // Atlas rows run downward, with the upper beds at smaller indices.
     off*=vec2(seed.z<0.?-1.:1.,-1.);
     bool tower=sel.z>-.075;
@@ -45,7 +93,7 @@ vec2 platePatch(vec2 cell,vec2 lattice,float level){
 }
 // Overlapping triangular patches avoid a repeated rectangular section.
 // Favour the centre of each patch to keep a single set of joints.
-vec2 plates(vec2 loc,float level){
+vec2 plates(vec2 loc,float level,float regional){
     vec2 g=mat2(1.,0.,-.57735027,1.15470054)*(loc*vec2(.147,.22));
     vec2 cell=floor(g),f=fract(g);
     float flip=step(1.,f.x+f.y);
@@ -53,33 +101,53 @@ vec2 plates(vec2 loc,float level){
     vec3 w=max(vec3(1.-pair.x-pair.y,pair),vec3(0.));
     w=w*w*w;
     w*=inversesqrt(dot(w,w));
-    return w.x*platePatch(cell+flip,g,level)
-          +w.y*platePatch(cell+vec2(1.,0.),g,level)
-          +w.z*platePatch(cell+vec2(0.,1.),g,level);
+    return w.x*platePatch(cell+flip,g,level,regional)
+          +w.y*platePatch(cell+vec2(1.,0.),g,level,regional)
+          +w.z*platePatch(cell+vec2(0.,1.),g,level,regional);
 }
-vec2 fractureSignal(vec3 p,float axis,float level){
+vec2 fractureSignal(vec3 p,float axis,float level,vec4 joints){
     // Use the bed inclination measured on the east wall. Away from
     // Split Mountain the local dip changes over tens of metres.
     vec3 q=p-vec3(-163.,20.,603.);
     vec3 undulation=warpRock(q.xz*.037);
     vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
     float regional=smoothstep(16.,96.,length(q.xz));
-    float y=q.y-.151*q.x-.026*q.z
-      +(1.2+4.8*regional)*undulation.x+.119*chip.g+.044*chip.r;
+    float y=bedDatum(q,regional,undulation,chip);
+    // Apply the same edge treatment along Fish Creek away from
+    // the two registered photographic exposures and their shoulders.
+    float field=max(regionalBank(p),.76*smoothstep(57.,167.,length(q.xz)));
     vec2 z=vec2(0.),x=vec2(0.);
     float t=smoothstep(.12,.88,axis);
-    if(t<1.)z=plates(vec2(q.z+.46*chip.x+.71*undulation.z,y),level);
-    if(t>0.)x=plates(vec2(q.x+.34*chip.z+.91*undulation.y,y)+vec2(6.3,8.7),level);
-    return mix(z,x,t)*inversesqrt(t*t+(1.-t)*(1.-t));
+    if(t<1.)z=plates(vec2(q.z+.46*chip.x+.71*undulation.z,y),level,field);
+    if(t>0.)x=plates(vec2(q.x+.34*chip.z+.91*undulation.y,y)+vec2(6.3,8.7),level,field);
+    vec2 rock=mix(z,x,t)*inversesqrt(t*t+(1.-t)*(1.-t));
+    if(field<=0.)return rock;
+    // Registered geometry already provides contact shadows and relief.
+    // Restrict the photographic fracture contrast to intact block faces.
+    // Side distance changes when a new bed begins. Core tends to zero
+    // before that change, and before a neighbouring block takes over.
+    float bed=min(joints.x,joints.y);
+    float interior=joints.w*smoothstep(.01,.18,bed)*smoothstep(.01,.14,joints.z);
+    float lens=smoothstep(-.33,.39,chip.z+.53*undulation.y);
+    float sampleRock=rock.x*inversesqrt(1.+17.*rock.x*rock.x);
+    float body=sampleRock*(.16+interior*(.48+.34*lens));
+    // A weak lens of silt pinches out along the lower part of a bed.
+    // Different bed thicknesses make a soft transition in the matrix,
+    // away from both bounding planes. No dark lines at arbitrary offsets.
+    float f=joints.x/max(.1,joints.x+joints.y);
+    float silt=(1.-lens)*(1.-smoothstep(.04,.38,abs(f-.28-.25*chip.y)));
+    body+=interior*(.035*silt+.019*chip.r-.012);
+    return mix(rock,vec2(body,rock.y*(.56+.37*interior)-.028*interior*silt),field);
+}
+vec2 fractureSignal(vec3 p,float axis,float level){
+    return fractureSignal(p,axis,level,vec4(1.));
 }
 // Beyond the mapped units, carry over the mechanics of weathering.
 // Estimate mixtures from slope, elevation and nearby debris,
 // not from a repeated outcrop. No measured fold or sight line moves.
 vec3 bankMixture(vec3 p,vec3 normal,float talus,float d){
     vec3 mapped=facies(p);
-    vec2 edge=min(p.xz-vec2(-896.,-2560.),vec2(640.,2048.)-p.xz);
-    float region=(1.-smoothstep(-160.,147.,min(edge.x,edge.y)))
-        *(1.-smoothstep(107.,222.,d));
+    float region=regionalBank(p)*(1.-smoothstep(107.,222.,d));
     if(region<=.001)return mapped;
     vec3 belt=warpRock(vec2(.0061*p.x+.003*p.z,.0074*p.z-.0041*p.x));
     vec3 regionGrain=warpRock(vec2(.033*p.x+.027*p.z,p.y*.054+.016*p.z));
@@ -92,6 +160,13 @@ vec3 bankMixture(vec3 p,vec3 normal,float talus,float d){
     float packedGrains=(.14+.69*gravel)*(1.-.53*angular);
     float porous=(.22+.70*(1.-breaks))*(.61+.39*cliff);
     vec3 field=vec3(packedGrains,angular,porous);
+    // The north-dipping sedimentary section is overlain by coarse,
+    // flatter mesa deposits. A broad change in grain rather than a
+    // surveyed formation boundary. World heights here are 228-273 m.
+    float cap=smoothstep(118.,141.,p.y+5.*belt.b+2.4*regionGrain.y);
+    vec3 sand=vec3(.12+.26*gravel,.10+.14*breaks,.66+.22*cliff);
+    vec3 mesa=vec3(.62+.25*gravel,.18+.16*breaks,.19+.12*cliff);
+    field=mix(field,mix(sand,mesa,cap),sinNombreBank(p.xz));
     field.x=mix(field.x,.78,talus*.72);
     return mix(mapped,field,region);
 }
@@ -141,7 +216,7 @@ vec3 conglomerate(vec3 p,float axis,vec3 drift,float level){
 }
 // At a pale sand bed's lower contact a soft layer recesses, leaving
 // a projecting rim. Joint direction changes gently over a few metres.
-vec4 brokenSandstone(vec3 p,float pixel){
+vec4 localSandstone(vec3 p,float pixel){
     float y=p.y+.149*p.x+.061*p.z;
     float along=dot(p.xz,vec2(.82,.573));
     vec3 bend=warpRock(vec2(along*.083,y*.101)+p.z*.024);
@@ -163,4 +238,30 @@ vec4 brokenSandstone(vec3 p,float pixel){
     float cav=smoothstep(.015,.46,lip)*smoothstep(-.067,.32,warp.y+.56*bend.b+.17*layers.x);
     cav*=1.-smoothstep(.057,.19,pixel);
     return vec4(uplift,division,cav,warp.b);
+}
+// On regional cliffs the major contacts and joints already live in
+// strataField. Only sandy indentations survive between them. The same
+// datum steers both this secondary displacement and its shading.
+vec4 sandyLenses(vec3 p,float pixel){
+    vec3 q=p-vec3(-163.,20.,603.);
+    vec3 drift=warpRock(q.xz*.037);
+    vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
+    float y=bedDatum(q,1.,drift,chip);
+    float along=.66*q.x+.75*q.z;
+    vec3 lens=warpRock(vec2(.189*along,.94*y)+.44*chip.rg);
+    vec3 grit=warpRock(vec2(.78*q.x-1.33*q.z,3.48*y)+.36*lens.zx);
+    float soft=smoothstep(-.32,.34,lens.y+.41*chip.x+.33*grit.y);
+    float pore=0.;
+    if(pixel<.16){
+        vec3 scallop=warpRock(vec2(along*2.63,5.36*y)+.44*grit.yx);
+        pore=smoothstep(.086,.50,scallop.x+.51*grit.z)*soft*(1.-smoothstep(.04,.16,pixel));
+    }
+    return vec4(.12*lens.x+.072*grit.b,.108*soft*soft,.63*pore,.73*lens.z);
+}
+vec4 brokenSandstone(vec3 p,float pixel){
+    float field=regionalBank(p);
+    if(field<=0.)return localSandstone(p,pixel);
+    vec4 sand=sandyLenses(p,pixel);
+    if(field>=1.)return sand;
+    return mix(localSandstone(p,pixel),sand,field);
 }
