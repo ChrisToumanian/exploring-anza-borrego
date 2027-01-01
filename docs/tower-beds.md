@@ -89,3 +89,23 @@ Sustained horizontal rims survive according to an erosion field shared by the ne
 Run `node scripts/regional-check.mjs` for six pairs of local tangents at three resolutions. Optionally supply paths to the old and new strata.glsl files. On the west wall, sampling the detailed shader 30 cm to either side of a joint gave median differences of 10.32 cm before and 13.19 cm after. Across entire beds the equivalent difference fell from 22.78 to 15.25 cm. These are relative heights in the procedural field before the strength and support masks. They do not measure in-game terrain elevation or LiDAR accuracy.
 
 Run `node scripts/fold-partings.mjs --east docs/screenshots/west-angles.jpg` for a screen-space check of the same 1701 × 1097 Chrome view. At the foot of the west wall, 15 of 31 overlapping strips previously showed at least three narrow equally spaced lines, now one. Four-line runs went from four to zero. Vertical contrast stayed close to 5.0. These strips are correlated. The metric is sensitive to the framing, scale, lighting and compression.
+
+## Shading the broken edges
+
+The [latest oblique frame](screenshots/west-shelves.jpg) shows how the new crevice shading follows the existing block shapes. The narrow aperture fades out at 10 cm per pixel. The upper side of an exposed lip receives more diffuse sky light. A short secondary split can leave an angular chip on one side of a longer joint. Both pieces of a segmented crack hash the same integer endpoint before the fractional seed is added, avoiding occasional jumps at bends. Fine grain varies by rock strength and returns on chipped surfaces. [Sandstone Canyon](screenshots/sandstone-shelves.jpg) uses the same method.
+
+The west wall receives a warm component of indirect light from the direction of the exposed wash. It applies across the procedural terrain and the reconstructed return, tapering on the reliable photographic surface. This is an estimate of the reflected colour at the fixed time of day. It preserves direct lighting from the sun and headlights.
+
+Run these checks from the repository root. The Python tools need NumPy, SciPy and Pillow. The image comparisons require the same 1701 × 1097 oblique camera and use overlapping samples from a single view.
+
+```sh
+node scripts/edge-width.mjs
+node scripts/edge-phase.mjs
+node scripts/fold-partings.mjs docs/screenshots/west-shelves.jpg
+python scripts/face-detail.py docs/screenshots/west-shelves.jpg
+python scripts/fold-warmth.py docs/screenshots/west-shelves.jpg
+```
+
+- The aperture correction left 25,344 sampled vertex evaluations and 11,520 distant samples unchanged. Reducing the extra notch depth after the first trial brought the 99th percentile of the paired derivative difference at Wind Caves down from 30.9 to 23.9 degrees. Narrow chips may still shimmer when seen very close.
+- The lower west panel has two of 31 strips with a short run of three similar lines, down from 15 before the change to the fractures. No four-line runs remained in these strips.
+- In the earlier and final side views the red minus blue difference divided by luma rose from 0.275 to 0.456 at the lower join. The neighbouring photographic edge measured 0.505. The upper join remains brighter and cooler. The shaded field still has fewer short chipped planes and longer grooves than the photography.

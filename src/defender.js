@@ -143,20 +143,26 @@ function blackPlastic(m,rough){
   m.specularIntensity=rough?.79:.88
   m.roughness=rough?.57:.37
   const reflect=trimReflection(m,.45)
-  m.customProgramCacheKey=()=>rough?'defender-arch-dust':'defender-smooth-trim'
+  m.customProgramCacheKey=()=>rough?'defender-arch-dust':'defender-wheel-liner'
   m.onBeforeCompile=shader=>{
     reflect(shader)
-    if(!rough)return
-    // Only the exposed arch lips collect dust. Mirrors, window trim and
-    // the grille share this material.
-    const varying='varying float archDeposit;\n'
-    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
-      #include <begin_vertex>
+    // Rough plastic is shared with the grille, mirrors and window trim.
+    // The smooth parts (153 and 164) are exclusively the well liners.
+    // Carry dust onto the faces exposed to the 300 mm wide tread.
+    const dust=rough?`
       float edge=smoothstep(.811,.884,abs(position.x));
       float archRadius=length(vec2(abs(position.z)-1.189,position.y-.392));
       archDeposit=edge*(1.-smoothstep(.69,.79,archRadius))
         *(.028+.068*(1.-smoothstep(.56,1.17,position.y)));
-    `)
+    `:`
+      vec3 toWheel=vec3(sign(position.x)*.741,.392,sign(position.z)*1.189)-position;
+      float exposed=smoothstep(.18,.94,dot(normal,normalize(toWheel)));
+      float spray=1.-smoothstep(.12,.28,abs(toWheel.x));
+      archDeposit=.095*spray*exposed;
+    `
+    const varying='varying float archDeposit;\n'
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n'+dust)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),archDeposit);

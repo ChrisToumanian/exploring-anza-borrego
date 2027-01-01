@@ -214,6 +214,8 @@ export function foldMaterial(fields,omitPhoto=false){
       .replace('#include <opaque_fragment>',`
         float sky=dot(rockN,normalize(vec3(.31,.83,.43)));
         vec3 bounced=rockBounce(rockN,1.,outgoingLight,diffuseColor.rgb);
+        vec3 fill=rockBounce(rockN,1.,reflectedLight.indirectDiffuse,diffuseColor.rgb);
+        bounced+=fill*(washReturn(rockN,blend*nearFold(vStone))-1.);
         outgoingLight=bounced*mix(.91,.98+.135*sky,contact)*mix(1.,vColor.g,.79-.58*contact);
         outgoingLight*=mix(1.,vColor.b,blend*mix(.38,.93,wrap)*(1.-smoothstep(.028,.095,footprint)));
         #include <opaque_fragment>

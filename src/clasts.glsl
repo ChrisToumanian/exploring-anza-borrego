@@ -172,8 +172,11 @@ vec3 shelfBreak(vec3 p,vec4 joints,vec4 limits,float pixel){
     float stick=.41+.47*tip.z;
     float phase=u/stick+.7*seed.z;
     float segment=floor(phase),s=fract(phase);
-    vec3 a=stoneHash(limits.z+199.291+segment);
-    vec3 b=stoneHash(limits.z+200.291+segment);
+    // Form a common integer key before adding the fractional seed.
+    // Rounding the two offsets separately can split a shared endpoint.
+    float node=limits.z+segment;
+    vec3 a=stoneHash(node+199.291);
+    vec3 b=stoneHash((node+1.)+199.291);
     // Offset changes at each bend. Both segments meet at one point.
     float rake=(tip.y-.5)*(across?1.12:1.27);
     float vein=(.16+.52*seed.z)*span+rake*(u-.81);
@@ -192,9 +195,19 @@ vec3 shelfBreak(vec3 p,vec4 joints,vec4 limits,float pixel){
     float lost=1.-smoothstep(.004,.076+pixel,abs(d+.059));
     lost*=smoothstep(.01,.46,chip.r+.51*chip.g+.43*mix(a.y,b.y,s)-.2);
     float back=(1.-smoothstep(.026,.147+pixel,abs(d)))*(1.-smoothstep(-.067,.021,d));
-    float height=.036*lip-.068*groove-.072*lost-.064*back;
-    float shade=.92*groove+.37*back+.46*lost-.26*lip;
-    return support*strength*vec3(height,shade,lip-.39*back);
+    // A triangular flake can split off along a short splay. Its acute
+    // end rejoins the same fracture. The broken edge is picked out by
+    // the open sky, while its opposing face stays in the recess.
+    float rakeOff=u-(.26+.72*tip.y);
+    float section=(.22+.61*tip.x)*rakeOff;
+    float branch=1.-smoothstep(.38,.78+.42*seed.z,rakeOff);
+    branch*=smoothstep(.0,.26,rakeOff)*smoothstep(.26,.71,tip.z+.16*chip.g);
+    float gap=d+section+.038*chip.g;
+    float fork=(1.-smoothstep(.0,.68*taper+.81*pixel,abs(gap)))*branch;
+    float shard=smoothstep(.0,.035+pixel,gap)*(1.-smoothstep(-.10,-.007,d))*branch;
+    float height=.043*lip-.053*groove-.072*lost-.064*back+.078*shard-.044*fork;
+    float shade=1.06*groove+.42*back+.46*lost-.33*lip+.94*fork-.28*shard;
+    return support*strength*vec3(height,shade,lip-.39*back+.76*shard);
 }
 // Beyond the mapped units, carry over the mechanics of weathering.
 // Estimate mixtures from slope, elevation and nearby debris,

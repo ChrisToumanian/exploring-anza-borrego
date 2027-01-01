@@ -327,7 +327,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
     shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+surface+'\n'+shader.fragmentShader
-      .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
+      .replace('#include <map_fragment>', 'vec3 roughNormal,ledgeSky; diffuseColor.rgb=sediment(roughNormal,ledgeSky,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
       // spending a seventeenth texture unit on prefiltered environment maps.
@@ -346,7 +346,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,surfaceUnit(vSlope,roughNormal).y);
         vec3 ambient=rockBounce(roughNormal,wall,reflectedLight.indirectDiffuse,diffuseColor.rgb);
-        outgoingLight=ambient*vLight.y*skylight+reflectedLight.directDiffuse+totalEmissiveRadiance;
+        outgoingLight=ambient*vLight.y*skylight*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')

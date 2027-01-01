@@ -134,7 +134,9 @@ const treadColour=`
   // The inward cheek has a nearly uniform 0.21 baked shadow even as
   // the tyre rotates into the light reflected by the wash. Keep half
   // its optical density below the axle, clear of the contact patch.
-  float washSide=(1.-smoothstep(-.130,-.085,axial))*(1.-shoulder)
+  // The rounded inner shoulder still faces open ground at 354 mm.
+  // Fade into the lug roots instead of leaving a dark ring below them.
+  float washSide=(1.-smoothstep(-.130,-.085,axial))*(1.-smoothstep(.354,.384,r))
                 *(1.-wheelProfile.z)*(1.-wheelProfile.w);
   diffuseColor.rgb*=mix(1.,inversesqrt(max(.16,relief)),washSide);
   float footprint=fwidth(r);

@@ -281,7 +281,8 @@ vec3 surfaceUnit(vec3 v,vec3 fallback){
     if(len2<1.e-23||floatBitsToUint(len2)>=0x7f800000u)return fallback;
     return v*inversesqrt(len2);
 }
-vec3 sediment(out vec3 N,vec3 eyePosition) {
+vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
+    ledgeSky=vec3(1.);
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
     // Estimate a pixel's world size without the slope discontinuity
     // between adjoining triangles. Remove perspective foreshortening
@@ -569,7 +570,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // without introducing a second transparent mesh at the margin.
     float natural=vExposed*(1.-smoothstep(.11,.88,registered))
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
-    float carved=0.,intact=0.;
+    float carved=0.,intact=0.,polish=0.;
     if(natural>.001){
         float mip=clamp(log2(max(.1,54.*sqrt(footprint*pixelSize))),-2.,4.2);
         vec4 joints,limits;
@@ -582,6 +583,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         beds.y=clamp(beds.y+splitFace.y,0.,1.);
         beds.z-=.24*splitFace.z;
         intact=beds.w*natural;
+        // Preserve mineral grains on exfoliating stone. The resistant
+        // interiors are smoother than the chipped faces either side.
+        polish=.74*intact*smoothstep(.16,.69,beds.w+.38*wear.g)
+               *smoothstep(14.,38.,length(returnQ.xz))*(1.-smoothstep(.10,.39,beds.y));
         vec2 platesHere=fractureSignal(vStone,vAxis,mip,joints);
         float fracture=clamp(platesHere.x,-.39,.3);
         float projected=1.+(2.11+shoulderRock*(.22+.53*smoothstep(.025,.18,-fracture)))*fracture;
@@ -590,6 +595,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         float scar=smoothstep(.056,.22,abs(fracture));
         projected=mix(projected,1.,beds.w*(.62-.34*scar));
         float ledge=clamp(1.-.76*beds.y+.62*beds.x,.26,1.22);
+        ledge*=1.-.33*smoothstep(.52,1.,beds.y)*smoothstep(16.,42.,length(returnQ.xz));
+        ledge*=1.+.54*splitFace.z;
         band=mix(band,(projected+mix(.36,.10,beds.w)*(band-1.))*ledge,natural*.94);
         float buffWall=(1.-smoothstep(18.,32.,returnQ.y))*(1.-smoothstep(20.,46.,length(returnQ.xz)));
         land*=1.+natural*(.018+.076*buffWall+.135*nearFold(vStone));
@@ -667,8 +674,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     land*=mix(1.,clamp(detail,.286,1.85),.69+micro*.28);
     // Surface grit belongs on top of the completed face. Keeping it
     // outside the height derivative prevents hot pixels at grazing light.
-    land*=clamp(1.+fines*wall*1.48,.82,1.18);
-    land*=1.+natural*(1.-bare*intact)*clamp(flakeDust*(2.35-.76*intact),-.25,.24);
+    land*=clamp(1.+fines*wall*1.48*(1.-.48*polish),.82,1.18);
+    land*=1.+natural*(1.-bare*intact)*(1.-.56*polish)*clamp(flakeDust*(2.35-.76*intact),-.25,.24);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
     land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up
@@ -815,14 +822,26 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         topo=surfaceUnit(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength),topo);
         land*=1.+.13*survey.w*strength;
     }
-    rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished)*(1.-.5*intact);
+    rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished)*(1.-.5*intact)*(1.-.33*polish);
     N=surfaceUnit(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro,topo);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);
     land*=mix(vec3(1.),vec3(1.06,1.002,.948),buff*wall);
     float lime=clamp(.24+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
     float value=dot(land,vec3(.27,.59,.14));
-    land=mix(land,value*vec3(1.12,1.04,.94),wall*lime);
+    // The buff member surrounding the folded rock has a warmer mineral
+    // colour. Retain its luminance variation right up to the outcrop.
+    vec3 matrix=mix(vec3(1.12,1.04,.94),vec3(1.21,1.013,.817),buff);
+    land=mix(land,value*matrix,wall*lime);
+    // For fine shelves under an occluding cliff the sky covers a larger
+    // solid angle over the upper lip than under it. Use the signed
+    // gradient of the ledge alone to avoid boosting surface grain.
+    float opening=dot(topo*dot(topo,ledgeSlope)-ledgeSlope,vec3(.12,.963,.239));
+    float orientation=opening*inversesqrt(.72+opening*opening);
+    float profile=natural*(1.-.65*intact)*(1.-smoothstep(.025,.11,footprint))
+               *smoothstep(16.,42.,length(returnQ.xz));
+    ledgeSky=washReturn(N,wall*buff*(1.-registered));
+    ledgeSky*=1.+profile*orientation*(.285+.146*orientation);
     float haze=smoothstep(2800.,3500.,d);
     N=surfaceUnit(mix(N,baseN,haze),baseN);
     return mix(land,distant,haze);

@@ -95,9 +95,17 @@ float nearFold(vec3 p){
     vec3 rel=p-vec3(-195.3,6.8,625.2);
     float station=dot(rel.xz,vec2(.6068,.7949));
     float depth=dot(rel.xz,vec2(.7949,-.6068));
-    vec3 variation=warpRock(vec2(station*.093,rel.y*.123));
     float r=length(vec3(station,depth*2.,rel.y*1.16));
+    if(r>=35.21)return 0.;
+    vec3 variation=warpRock(vec2(station*.093,rel.y*.123));
     return 1.-smoothstep(9.,32.,r+variation.x*4.8+variation.z*1.62);
+}
+// Light returned from the buff wash below the anticline. The model
+// approximates the colour of the facing bank and sunlit sand. Apply to
+// diffuse fill only, on the inferred rock on both sides of the join.
+vec3 washReturn(vec3 n,float weight){
+    float view=smoothstep(.16,.98,dot(n,normalize(vec3(.8,-.45,-.40))));
+    return 1.+weight*view*vec3(.139,-.018,-.255);
 }
 vec3 rockBounce(vec3 n,float wall,vec3 light,vec3 pigment){
     float facing=dot(n,normalize(vec3(-.63,.54,.54)));

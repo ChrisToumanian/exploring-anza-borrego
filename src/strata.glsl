@@ -215,7 +215,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints,out ve
     // joint and a bed. Keep both cuts in that block's own coordinate frame
     // so the broken face persists as the view moves around the outcrop.
     float rind=0.;
-    if(width<.26&&outcrop>.001){
+    if(width<.26&&outcrop>0.){
         vec3 fault=stoneHash(cell+seed+237.1);
         float u=fault.z<.5?left:right;
         float v=a.x<.59?base:top;
@@ -275,6 +275,24 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints,out ve
     float bell=smoothstep(0.,.45+.35*width,bed);
     float rounded=broad+(.105+.039*shelf)*(nose-under)+bell*(stack+(.86+.21*outcrop)*fissure*stepBack*reveal);
     height=mix(height,rounded,broadWeight);
+    // Beneath a broken edge the last few centimetres see little sky.
+    // Collapse to the broad profile as the aperture falls below a pixel.
+    // A thin band on the high side breaks into the neighbouring face.
+    if(width<.10&&outcrop>0.){
+        float splitWidth=.027+.026*smoothstep(-.3,.42,.63*wear.x+.85*split.y+.49*chip.b);
+        float penumbra=splitWidth+.87*width;
+        float aperture=(1.-smoothstep(.022,.10,width))*outcrop*splitWidth/(splitWidth+.39*width);
+        float cleft=joint*(1.-smoothstep(.003,penumbra,side));
+        float bedding=seam*(1.-smoothstep(.002,penumbra,bed));
+        float hollow=cleft+bedding;
+        float toe=1.-smoothstep(.0,penumbra+.027,abs(top-.074));
+        float cornerLight=smoothstep(.02,.14,side)*(1.-smoothstep(.15,.25,side));
+        float tip=smoothstep(-.26,.18,stepBack+.27*wear.g+.19*split.z);
+        float shelfLight=toe*cave*smoothstep(.0,.095,top);
+        float bright=shelfLight+cornerLight*exposed*fissure*tip;
+        height+=aperture*(.046*bright-.043*hollow);
+        occlusion+=aperture*(.80*hollow-.21*joint-.13*seam-.20*bright);
+    }
     float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core-.57*rind;
     // Neighbouring beds alternate plain durable slabs and thinner,
     // friable cuts. A bare face is allowed its own unbroken interior.

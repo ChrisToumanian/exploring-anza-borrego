@@ -54,3 +54,9 @@ The four reflection samples on top of the bonnet now overlap on flat parts of th
 With the original GLB at rest on level ground, the inward sidewall has the same baked shadow value of 0.208 above and below the hub. Only 6% of the upper sample's cosine-weighted rays reach the ground, against 56% lower down. The [ray check](../tests/defender-inner.test.js) uses 64 directions per sample and tests intersections with the assembled model.
 
 At the exposed lower cheek the material keeps half the baked optical density and removes the second approximation of axle shading. It tapers at the tread, wheel arch and contact patch. Look through the back axle to the [far tyre on the left](screenshots/west-angles.jpg). The earlier whole-body black flash could not be reproduced. This fix concerns a separate persistent dark patch on the tyre.
+
+## Wheel liners and tyre shoulders
+
+Only the inside plastic liners, parts 153 and 164, pick up a thin layer of pale wash dust on faces toward the tread. The [liner test](../tests/defender-liners.test.js) checks the mesh IDs, surface orientation and clearance of the spray calculation. In the [side view](screenshots/west-shelves.jpg), median display luminance in the two liners rose from 2–3 to about 8 out of 255. The inner rubber correction now continues around the shoulder, rolling off between 354 and 384 mm from the axle. The grooves next to the tread stay dark.
+
+Compare the same original model in [shade](screenshots/sandstone-shelves.jpg) and [sunlight](screenshots/defender-sunset.jpg). The glass, exposed trim, roof and painted panels kept their previous finishes. The [powertrain checks](powertrain.md) still give a 14.18 s sprint to 60 mph and 87.4 mph on level pavement. These are simulated results using the period 300Tdi comparison.

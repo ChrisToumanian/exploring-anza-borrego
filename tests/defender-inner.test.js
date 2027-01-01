@@ -15,10 +15,10 @@ root.updateMatrixWorld(true)
 const bounds=[]
 root.traverse(m=>{if(m.isMesh)bounds.push([m,new Box3().setFromObject(m)])})
 const ray=new Raycaster()
-function cheek(hub,y){
+function cheek(hub,y,z=0){
   const tyre=hub.children[0].children[0]
   const side=Math.sign(hub.position.x)
-  const origin=hub.position.clone().add(new Vector3(-side*.35,y,0))
+  const origin=hub.position.clone().add(new Vector3(-side*.35,y,z))
   ray.set(origin,new Vector3(side,0,0))
   const [hit]=ray.intersectObject(tyre,false)
   const {a,b,c}=hit.face,colour=tyre.geometry.attributes.color
@@ -52,18 +52,25 @@ test('the GLB bakes equal darkness onto inner tyre faces with very different acc
   assert.ok(down>.42&&up<.19)
   assert.ok(Math.abs(lower.relief-upper.relief)<.01)
   assert.ok(lower.relief>.18&&lower.relief<.24)
+  // The shoulder rolls toward the tread but still sees wash light.
+  const shoulder=cheek(hub,-.270,.238)
+  assert.ok(seesWash(shoulder)>.42)
+  assert.ok(Math.abs(lower.relief-shoulder.relief)<.03)
 })
 
 test('only lower inner sidewalls relax the baked shadow, away from tread blocks and contact',()=>{
   const s=MathUtils.smoothstep
-  const mask=(x,r,well=0,contact=0)=>(1-s(x,-.130,-.085))*(1-s(r,.296,.358))*(1-well)*(1-contact)
+  const mask=(x,r,well=0,contact=0)=>(1-s(x,-.130,-.085))*(1-s(r,.354,.384))*(1-well)*(1-contact)
   for(const name of ['FL','FR','RL','RR']){
     const hub=root.getObjectByName(name)
     const {point,relief}=cheek(hub,-.294)
     const inward=(point.x-hub.position.x)*Math.sign(hub.position.x)
     assert.equal(mask(inward,.294),1)
     assert.equal(mask(-inward,.294),0)
-    assert.equal(mask(inward,.367),0)
+    assert.equal(mask(inward,.354),1)
+    assert.ok(mask(inward,.367)>.5&&mask(inward,.367)<.65)
+    assert.equal(mask(inward,.384),0)
+    assert.equal(mask(-inward,.354),0)
     assert.equal(mask(inward,.294,1),0)
     assert.equal(mask(inward,.294,0,1),0)
     const gain=1/Math.sqrt(Math.max(.16,relief))
@@ -71,7 +78,7 @@ test('only lower inner sidewalls relax the baked shadow, away from tread blocks 
     const shader={...ShaderLib.physical,uniforms:{}}
     hub.children[0].children[0].material.onBeforeCompile(shader)
     const code=shader.fragmentShader
-    assert.match(code,/washSide=.*axial\)\).*\(1\.-shoulder\)\s*\*\(1\.-wheelProfile\.z\)\*\(1\.-wheelProfile\.w\)/)
+    assert.match(code,/washSide=.*axial\)\).*smoothstep\(\.354,\.384,r\)\)\s*\*\(1\.-wheelProfile\.z\)\*\(1\.-wheelProfile\.w\)/)
     assert.match(code,/inversesqrt\(max\(\.16,relief\)\),washSide/)
     assert.match(code,/access=mix\(access,1\.,washSide\);\s*float rubberAO=/)
   }

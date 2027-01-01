@@ -64,8 +64,13 @@ function scalarField(src){
 
 // Mirror the vector setup of strataField and bedDatum at these Fish Creek
 // sites. Neither test enters the separately tilted Sin Nombre formation.
-export function strataSampler(path='src/strata.glsl'){
-  const scalar=scalarField(readFileSync(path,'utf8'))
+export function strataSampler(path='src/strata.glsl',{omitAperture=false}={}){
+  const source=readFileSync(path,'utf8')
+  // Run the same field with the subpixel edge correction disabled.
+  // The baseline still includes the mesh-scale ledges and erosion.
+  const src=omitAperture?source.replace('if(width<.10&&outcrop>0.)','if(false)'):source
+  if(omitAperture)assert.notEqual(src,source,'missing aperture profile')
+  const scalar=scalarField(src)
   return function column(X,Z,width=.042,blend=0){
     const x=X-32605,z=Z+1445
     const region=smoothstep(16,96,hypot(x,z)),drift=warp(.037*x,.037*z)
