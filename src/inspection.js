@@ -8,6 +8,7 @@ const stops={
   cap:{x:32878.5,z:-3231.2,heading:2.523}, // high step on the inside of the curve
   buttress:{x:32894.60,z:-3215.63,heading:2.208}, // buttress as the wash turns east
   wall2:{x:33158.759,z:-2955.867,heading:-2.52152}, // left, eastern bend
+  turn:{x:33154.05,z:-2962,heading:-2.76,view:{look:-1.25,pitch:-.21,distance:8.8}},
   elephantNorth:{x:32881.38,z:-2604,heading:2.94,view:{look:-1.19,pitch:-.17,distance:9.6}},
   elephant:{x:32895.83,z:-2516.1,heading:-2.791}, // left, Elephant Trees east wall
   gravel:{x:32884.75,z:-2473.36,heading:-2.79}, // left, southern exposure

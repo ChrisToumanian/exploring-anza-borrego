@@ -50,11 +50,29 @@ float bedDatum(vec3 q,float region,vec3 drift,vec3 chip){
     float tilt=.708*south*inversesqrt(1.+.000121*south*south);
     return y-sinNombreBank(q.xz+vec2(-163.,603.))*(tilt+2.55*drift.x);
 }
+// A derivative of bilinear rock height has a jump at each texel.
+// At close range filter the magnified channel with a cubic B-spline.
+// Pair adjacent taps, allowing hardware interpolation inside each pair.
+vec3 smoothCrust(vec3 uv){
+    const vec2 dims=vec2(3072.,960.);
+    vec2 pixel=uv.xy*dims-.5;
+    vec2 f=fract(pixel),g=1.-f;
+    vec2 outerL=g*g*g/6.,outerR=f*f*f/6.;
+    vec2 a=(4.+f*f*(3.*f-6.))/6.+outerL;
+    vec2 b=1.-a;
+    vec2 p0=(floor(pixel)+.5-outerL/a)/dims;
+    vec2 p1=(floor(pixel)+1.5+outerR/b)/dims;
+    vec3 top=mix(textureLod(rockFields,vec3(p0,uv.z),0.).rgb,
+                 textureLod(rockFields,vec3(p1.x,p0.y,uv.z),0.).rgb,b.x);
+    vec3 bottom=mix(textureLod(rockFields,vec3(p0.x,p1.y,uv.z),0.).rgb,
+                    textureLod(rockFields,vec3(p1,uv.z),0.).rgb,b.x);
+    return mix(top,bottom,b.y);
+}
 // Alternate three full-width strips of shelves with interior fragments
 // of the DSC_3918 atlas. Keep the camera depth channel for
 // the single real camera registration at the tower. Reversing along
 // strike preserves the vertical order of resistant and eroded layers.
-vec2 platePatch(vec2 cell,vec2 lattice,float level,float regional){
+vec2 platePatch(vec2 cell,vec2 lattice,float level,float regional,float coverage){
     vec3 sel=washHash(cell+vec2(-83.,117.));
     vec3 seed=washHash(cell+vec2(33.,-8.));
     vec2 off=mat2(1.,0.,.5,.8660254)*(lattice-cell);
@@ -79,7 +97,10 @@ vec2 platePatch(vec2 cell,vec2 lattice,float level,float regional){
         at.y+=off.x*(sel.y<-.16?82.:sel.y<.21?110.:294.);
     }
     vec3 uv=vec3(at.x/3072.,1.-at.y/960.,tower?2.:1.);
-    vec3 raw=textureLod(rockFields,uv,level+(tower?0.:.73)).rgb;
+    vec3 raw;
+    if(coverage<1.)raw=textureLod(rockFields,uv,level+(tower?0.:.73)).rgb;
+    else raw=vec3(0.);
+    if(coverage>0.)raw=mix(raw,smoothCrust(uv),coverage);
     vec2 rock;
     if(tower)rock=(raw.rg-vec2(.5,.71))*smoothstep(.19,.50,raw.g);
     else{
@@ -101,9 +122,11 @@ vec2 plates(vec2 loc,float level,float regional){
     vec3 w=max(vec3(1.-pair.x-pair.y,pair),vec3(0.));
     w=w*w*w;
     w*=inversesqrt(dot(w,w));
-    return w.x*platePatch(cell+flip,g,level,regional)
-          +w.y*platePatch(cell+vec2(1.,0.),g,level,regional)
-          +w.z*platePatch(cell+vec2(0.,1.),g,level,regional);
+    float coverage=1.-smoothstep(-1.36,-.30,level);
+    level=max(.12,level);
+    return w.x*platePatch(cell+flip,g,level,regional,coverage)
+          +w.y*platePatch(cell+vec2(1.,0.),g,level,regional,coverage)
+          +w.z*platePatch(cell+vec2(0.,1.),g,level,regional,coverage);
 }
 vec2 fractureSignal(vec3 p,float axis,float level,vec4 joints){
     // Use the bed inclination measured on the east wall. Away from

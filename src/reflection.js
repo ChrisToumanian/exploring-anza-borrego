@@ -28,6 +28,9 @@ export const parallaxGLSL=`
   uniform vec3 reflectionOrigin;
   float probeRange(vec3 ray){
     float d=textureLod(surroundingsDepth,ray,0.).r;
+    // Unusable depth is a distant surface, never a parallax offset.
+    // The unsigned comparison rejects negative, NaN and infinite depth.
+    if(floatBitsToUint(d)>0x3f800000u)return ${far}.;
     vec3 a=abs(ray);
     return ${near}/((1.-d*${1-near/far})*max(max(a.x,a.y),a.z));
   }
@@ -46,6 +49,27 @@ export const parallaxGLSL=`
     weight*=1.-smoothstep(.14,.42,abs(other-r)/r);
     weight*=1.-smoothstep(2.7,5.5,length(offset));
     return normalize(ray+shift*weight);
+  }
+`
+
+// Positive distance into the pane in metres and relative height. The two
+// side openings also locate the seals on the painted window surrounds.
+export const paneEdges=`
+  vec2 paneRect(vec2 local,vec2 halfSize,float radius){
+    vec2 q=abs(local)-halfSize+radius;
+    float inside=radius-length(max(q,vec2(0.)))-min(0.,max(q.x,q.y));
+    return vec2(inside,clamp(.5+.5*local.y/halfSize.y,0.,1.));
+  }
+  vec2 sideOpening(vec3 p){
+    // Both lower seals climb slightly toward the rear of the vehicle.
+    if(p.z>.48){
+      float y=p.y-.014*(p.z-1.132);
+      return paneRect(vec2(p.z-1.132,y-1.541),vec2(.523,.204),.049);
+    }
+    float y=p.y-.011*(p.z+.046);
+    vec2 door=paneRect(vec2(p.z+.046,y-1.525),vec2(.371,.216),.039);
+    door.x=min(door.x,.90*(p.z+.417-.476*max(0.,p.y-1.349)));
+    return door;
   }
 `
 
@@ -68,21 +92,19 @@ export function tintedGlass() {
     fragmentShader:`
       #include <common>
       ${parallaxGLSL}
+      ${paneEdges}
       varying vec3 paneNormal,paneEye,panePoint;
-      // The four main apertures have different head and sill heights. Fade
-      // the light scattered in the film where the seals and roof shade it.
-      float filmAccess(vec3 p) {
-        float side=smoothstep(.69,.71,abs(p.x));
-        float rear=step(1.75,p.z);
-        float cargo=step(.48,p.z);
-        float head=mix(1.822,1.747,side);
-        float sill=mix(mix(1.441,1.366,rear),mix(1.276,1.331,cargo),side);
-        float end=mix(mix(.702,.388,rear)-abs(p.x),
-                      mix(.371-abs(p.z+.046),.524-abs(p.z-1.132),cargo),side);
-        float openPane=smoothstep(.003,.085,min(end,p.y-sill))
-                     *smoothstep(.004,.156,head-p.y);
-        // Smaller panes in the sides of the roof and behind the pillars.
-        return .19+.81*openPane;
+      vec2 opening(vec3 p){
+        if(p.y>1.835){
+          if(p.z<.60)return paneRect(p.xz-vec2(0.,.294),vec2(.341,.188),.037);
+          return paneRect(vec2(p.z-1.128,p.y-1.899-.018*(p.z-1.128)),vec2(.421,.050),.050);
+        }
+        if(p.z>1.78){
+          if(abs(p.x)>.45)return paneRect(vec2(abs(p.x)-.604,p.y-1.558),vec2(.095,.184),.042);
+          return paneRect(p.xy-vec2(0.,1.598),vec2(.388,.232),.045);
+        }
+        if(abs(p.x)<.705)return paneRect(p.xy-vec2(0.,1.632),vec2(.702,.191),.036);
+        return sideOpening(p);
       }
       void main() {
         vec3 v=normalize(paneEye),n=normalize(paneNormal);
@@ -96,16 +118,29 @@ export function tintedGlass() {
         vec2 amp=(a-b)/(a+b);
         float F=.5*dot(amp,amp);
         vec3 throughPane=pow(vec3(.42,.55,.59),vec3(1./t));
-        vec3 twice=throughPane*throughPane;
+        // Most of the tint sits toward the cabin. The second highlight
+        // travels through a thinner effective absorber than cabin light.
+        // Both returns remain bounded by the two clear air/glass faces.
+        vec3 twice=sqrt(throughPane);
         vec3 reflectance=F+F*(1.-F)*(1.-F)*twice/(1.-F*F*twice);
         // Keep filtering tied to the pane's normals, independent of depth steps.
         vec3 reflected=textureGrad(surroundings,nearReflection(ray,paneEye),dFdx(ray),dFdy(ray)).rgb;
-        // Low frequency skylight behind the specular reflection. Keep the
-        // exterior opaque, with the strongest tint across the shaded edges.
-        vec3 broad=probeOr(textureLod(surroundings,vec3(ray.x,.56+.39*ray.y,ray.z),5.4).rgb,
+        vec2 aperture=opening(panePoint);
+        // A 25 mm overlap behind the outer cargo pane is already in
+        // the GLB. It blocks cabin light but leaves the front reflection.
+        float pixel=max(.001,fwidth(panePoint.z));
+        float rail=saturate((.0125+.5*pixel-abs(panePoint.z-1.1115))/pixel)
+                  *min(1.,.025/pixel)*(1.-step(1.76,panePoint.y));
+        float access=(.14+.86*smoothstep(.002,.067,aperture.x))*(1.-.82*rail);
+        // Keep the sharper reflected cliffs over a soft, tinted interior
+        // contribution. The glass near the roof picks up more overhead sky.
+        float upper=smoothstep(.10,.84,aperture.y);
+        vec3 field=vec3(ray.x,max(.12,.27+.39*ray.y+.56*upper),ray.z);
+        vec3 broad=probeOr(textureLod(surroundings,field,4.65).rgb,
                            vec3(.18,.205,.24));
-        float daylight=dot(broad,vec3(.24,.68,.08));
-        vec3 scatter=throughPane*filmAccess(panePoint)*(.011+.032*daylight/(daylight+.34));
+        float daylight=max(0.,dot(broad,vec3(.24,.68,.08)));
+        vec3 fill=mix(vec3(daylight),max(broad,vec3(0.)),.50)/(.31+daylight);
+        vec3 scatter=throughPane*access*(.008+(.029+.038*upper)*min(fill,vec3(1.)));
         vec3 glass=mix(vec3(.006,.008,.009)+scatter,probeOr(reflected,broad),reflectance);
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>

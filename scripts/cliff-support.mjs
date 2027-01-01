@@ -20,7 +20,7 @@ const steps=new Map(JSON.parse(file('index.json')).map(([i,j,cell])=>[i+'_'+j,ce
 const pages=new Map(),gorge=new Float32Array(3*gorgeSide*gorgeSide)
 for(let i=0;i<3;i++)gorge.set(unpack(inflate('gorge'+i),gorgeSide),i*gorgeSide*gorgeSide)
 const blocks=[]
-for(const name of ['north','elephant-north','elephant','west','tower','nose','shelves','lower-reach','talus']){
+for(const name of ['north','turn','elephant-north','elephant','west','tower','nose','shelves','lower-reach','talus']){
   const bytes=inflate('cliffs/'+name)
   const set=readShelves(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),bytes.readInt32LE(4))
   applyFloor(gorge,set.floor)

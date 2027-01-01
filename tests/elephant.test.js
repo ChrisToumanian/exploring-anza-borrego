@@ -124,5 +124,5 @@ test('a late overhang response cannot switch a nearer bank to distant shading',a
   assert.equal(uniforms.shelfShade.value,shade)
   assert.equal(restored,1026)
   assert.ok(banks.ledgeAt(32541.676,-1579.110)>130)
-  assert.deepEqual([...callbacks.keys()].sort(),['elephant','elephant-north','lower-reach','nose','shelves','talus','tower','west'])
+  assert.deepEqual([...callbacks.keys()].sort(),['elephant','elephant-north','lower-reach','nose','shelves','talus','tower','turn','west'])
 })

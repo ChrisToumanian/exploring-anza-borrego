@@ -127,6 +127,7 @@ const sites=[
   {file:'land/cliffs/west.bin',x:32712,z:-2120,width:66,count:1,prefetch:694},
   {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2,prefetch:694,
     adjacent:{file:'land/cliffs/elephant-north.bin',x:32903,z:-2599,count:1}},
+  {file:'land/cliffs/turn.bin',x:33166,z:-2949,width:66,count:1,prefetch:694},
   {file:'land/cliffs/north.bin',x:32872,z:-3264,width:128,count:3,prefetch:694}
 ]
 export function shelves(scene,material,restoreFloor,uniforms){

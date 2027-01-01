@@ -447,7 +447,6 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                 vec3 bz=textureLod(rockFields,vec3(uvz,1.),fineLOD+2.25).rgb;
                 vec3 bx=textureLod(rockFields,vec3(uvx,1.),fineLOD+2.25).rgb;
                 fines=dot(mix(az-bz,ax-bx,axis),vec3(.71,.55,.46))*pores;
-                ledge*=clamp(1.+fines*1.82,.71,1.23);
             }
             if(ceiling>.001){
                 vec2 st=roof*vec2(.095,.24);
@@ -552,12 +551,12 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
     float carved=0.;
     if(natural>.001){
-        float mip=clamp(log2(max(1.,54.*sqrt(footprint*pixelSize))),.12,4.2);
+        float mip=clamp(log2(max(.1,54.*sqrt(footprint*pixelSize))),-2.,4.2);
         vec4 joints;
         // Slice the displaced surface with continuous world-space beds.
         // Interpolating the old height through a projected joint produces
         // little stair steps on the longest faces.
-        vec3 beds=strataField(vStone,min(.28,footprint),joints);
+        vec3 beds=strataField(vStone,min(.28,footprint),0.,joints);
         vec2 platesHere=fractureSignal(vStone,vAxis,mip,joints);
         float fracture=clamp(platesHere.x,-.39,.3);
         float projected=1.+(2.11+shoulderRock*(.22+.53*smoothstep(.025,.18,-fracture)))*fracture;
@@ -568,7 +567,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         carved=beds.x;
         float patina=platesHere.y*natural;
         land*=vec3(1.+.28*patina,1.-.15*patina,1.-.37*patina);
-        cutDepth=mix(cutDepth,cutDepth*.44+fracture*2.,natural);
+        // Broad fractures have a calibrated tonal contrast even where
+        // the source lacks enough resolution for a fine lighting normal.
+        float resolved=smoothstep(.0015,.016,sqrt(footprint*pixelSize));
+        cutDepth=mix(cutDepth,cutDepth*.44+fracture*mix(.35,1.32,resolved),natural);
         photoSlope*=1.-.45*natural;
         if(shoulderRock>.001){
             float heightBed=returnQ.y-.151*returnQ.x-.026*returnQ.z+.124*wear.x+.08*scree.g;
@@ -614,15 +616,15 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     layerSlope=mix(layerSlope,photoSlope,smoothstep(.21,.88,closeRange));
     layerSlope*=mix(.017,.059,closeRange)*inversesqrt(1.+.018*dot(layerSlope,layerSlope));
     vec3 quartz=(dFdx(fines)*S+dFdy(fines)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=.004*quartz*inversesqrt(1.+.0012*dot(quartz,quartz));
+    layerSlope+=.00155*quartz*inversesqrt(1.+.0016*dot(quartz,quartz));
     vec3 cuts=(dFdx(cutDepth)*S+dFdy(cutDepth)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=.067*cuts*inversesqrt(1.+.018*dot(cuts,cuts));
+    layerSlope+=.055*cuts*inversesqrt(1.+.039*dot(cuts,cuts));
     vec3 stoneSlope=(dFdx(clastDepth)*S+dFdy(clastDepth)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=stoneSlope*inversesqrt(1.+.75*dot(stoneSlope,stoneSlope));
+    layerSlope+=stoneSlope*inversesqrt(1.+1.64*dot(stoneSlope,stoneSlope));
     // Shading follows the same signed height used for displacement,
     // including lips which are too small to resolve between vertices.
     vec3 ledgeSlope=(dFdx(carved)*S+dFdy(carved)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=natural*ledgeSlope*inversesqrt(1.+.82*dot(ledgeSlope,ledgeSlope));
+    layerSlope+=natural*ledgeSlope*inversesqrt(1.+1.27*dot(ledgeSlope,ledgeSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     // Preserve the local aerial tone before adding the cracked aggregate.
@@ -632,6 +634,9 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     cliffDetail=mix(cliffDetail,band,.87*registered);
     float detail=mix(sandDetail,cliffDetail,steep*(.84+.16*toe));
     land*=mix(1.,clamp(detail,.286,1.85),.69+micro*.28);
+    // Surface grit belongs on top of the completed face. Keeping it
+    // outside the height derivative prevents hot pixels at grazing light.
+    land*=clamp(1.+fines*wall*1.48,.82,1.18);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
     land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up
@@ -772,6 +777,9 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         float trust=length(survey.xyz);
         float outcrop=smoothstep(9.,17.,distance(vGround,vec3(32572.7,137.,-1422.8)));
         float strength=(1.-smoothstep(.70,.95,topo.y))*outcrop;
+        // Nearby returns on the upper surface must not flip a ceiling
+        // toward the sun. Trust the local mesh where the planes disagree.
+        strength*=smoothstep(-.08,.52,dot(topo,survey.xyz)/max(.01,trust));
         topo=surfaceUnit(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength),topo);
         land*=1.+.13*survey.w*strength;
     }

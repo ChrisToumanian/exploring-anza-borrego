@@ -10,7 +10,7 @@ float stepShade(float separation,float projection){
     return .5*(1.-run*inversesqrt(run*run+rise*rise));
 }
 float bedDatum(vec3 q,float region,vec3 drift,vec3 chip);
-vec3 strataField(vec3 r,float footprint,out vec4 joints){
+vec3 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     vec3 q=r-vec3(-163.,20.,603.);
     vec3 drift=warpRock(q.xz*.037);
     vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
@@ -164,10 +164,16 @@ vec3 strataField(vec3 r,float footprint,out vec4 joints){
         height+=parting*(.050*rim-.031)-.064*crack*detail;
         occlusion+=.38*parting*(1.-rim)+.47*crack*detail;
     }
+    // Preserve bulk displacement on long triangles, but move narrow
+    // lips and cracks wholly into the continuous surface gradient.
+    float broad=.05+.178*buttress+.091*mass.x+.028*wear.y;
+    float bell=smoothstep(0.,.45+.35*width,bed);
+    float rounded=broad+.105*(nose-under)+bell*(stack+.86*fissure*stepBack*reveal);
+    height=mix(height,rounded,broadWeight);
     float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core;
     return vec3(height*inversesqrt(1.+2.48*height*height),clamp(occlusion,0.,1.),clamp(stain,-1.,1.));
 }
-vec3 strataField(vec3 r,float footprint){
+float shelfHeight(vec3 r,float span3d){
     vec4 joints;
-    return strataField(r,footprint,joints);
+    return strataField(r,clamp(.72*span3d,.11,.52),smoothstep(.08,.28,span3d),joints).x;
 }

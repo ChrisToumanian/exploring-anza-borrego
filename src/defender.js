@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {axle,width,radius,droop,compression} from './drive.js'
 import {clastBlend} from './clasts.js'
-import {tintedGlass,probeSafety} from './reflection.js'
+import {tintedGlass,probeSafety,paneEdges} from './reflection.js'
 import {wheelLighting} from './tyres.js'
 
 // The supplied Sketchfab file uses centimetre scale twice. Bake its node
@@ -22,14 +22,15 @@ function bodyEnamel(m,scan){
   m.customProgramCacheKey=()=>key+'-panels'
   m.onBeforeCompile=(shader,renderer)=>{
     prepare.call(m,shader,renderer)
-    shader.fragmentShader=shader.fragmentShader
+    shader.fragmentShader=paneEdges+shader.fragmentShader
       .replace('#include <lights_fragment_end>',`
         // A broad cubemap footprint gives each panel some of the light
         // reflected off the opposing cliff. Retain the prefiltered sky.
         vec3 panelN=inverseTransformDirection(geometryNormal,viewMatrix);
         // The ground fills more of the hemisphere near the sill and the
         // upper shoulders pick up more sky, even on a broad flat door.
-        float lift=(smoothstep(.59,1.41,bodyPoint.y)-.5)*(1.-abs(panelN.y));
+        // Keep the upper pillars directional all the way up to the roof.
+        float lift=(smoothstep(.59,1.70,bodyPoint.y)-.5)*(1.-abs(panelN.y));
         vec3 bounce=textureLod(surroundings,panelN+vec3(0.,1.14*lift,0.),5.30).rgb;
         irradiance=mix(irradiance,PI*min(probeOr(bounce,irradiance/PI),vec3(.94)),.29);
         vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
@@ -54,7 +55,15 @@ function bodyEnamel(m,scan){
         float footprint=fwidth(door);
         float joint=(1.-smoothstep(.003,.016+.4*footprint,abs(door)))*.016/(.016+footprint);
         float sidePanel=smoothstep(.68,.72,abs(bodyPoint.x));
-        float gutter=1.-smoothstep(.005,.067,abs(py-1.79));
+        float gutter=1.-smoothstep(.005,.084,abs(py-1.79-.0094*pz));
+        // The cargo gasket stands about 23 mm outside the visible glass.
+        // On the front door the wider rubber strip is confined to the sill.
+        float seal=0.;
+        if(py>1.21&&pz>-.47&&pz<1.76&&abs(bodyPoint.x)>.699){
+          float width=pz>.48?.023:.005+.022*(1.-smoothstep(1.274,1.325,py));
+          float edge=sideOpening(bodyPoint).x+width;
+          seal=smoothstep(-.047,-.002,edge);
+        }
         float spare=length(bodyPoint.xy-vec2(.083,1.174));
         float carrier=smoothstep(1.71,1.80,pz)*(1.-smoothstep(.35,.49,spare));
         // The 125 mm handle sits 34 mm proud of the door. Resolve the
@@ -64,7 +73,7 @@ function bodyEnamel(m,scan){
         vec2 flare=abs(vec2(abs(pz)-1.189,py-.392))/vec2(.513,.616);
         float archShade=1.-smoothstep(.96,1.43,dot(flare*flare,flare));
         float lowPanel=(1.-smoothstep(.56,1.19,py))*(1.-smoothstep(.04,.68,panelN.y));
-        float exposure=clamp(1.-sidePanel*(.24*joint+.17*gutter+.31*handle+.24*archShade)
+        float exposure=clamp(1.-sidePanel*(.24*joint+.17*gutter+.31*handle+.24*archShade+.18*seal)
           -.29*carrier-.246*lowPanel,.47,1.);
         reflectedLight.indirectDiffuse*=exposure;
         float panelNV=saturate(dot(geometryNormal,geometryViewDir));
@@ -137,21 +146,45 @@ function lens(material,kind,brake,reverse) {
   if(kind==='rear'){
     m.roughness=.20
     m.color.multiplyScalar(.70)
+  }else if(kind==='centre'){
+    // Face 87 is 2.1–2.3 mm behind the opaque rear glass. Keep the
+    // original trapezoid and maps, adding only transmitted brake light.
+    m.side=T.FrontSide
+    m.blending=T.AdditiveBlending
+    m.transparent=true
   }
   m.forceSinglePass=true
   const reflect=kind==='rear'?trimReflection(m,.69):null
   m.customProgramCacheKey=()=> 'lamp-'+kind
   m.onBeforeCompile=shader=>{
-    reflect?.(shader)
     Object.assign(shader.uniforms,{brake,reverse})
+    if(kind==='centre'){
+      shader.vertexShader=shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        // Place the emitting surface just above the pane for depth
+        // testing. Closer metal, terrain and the spare still occlude it.
+        transformed.z+=.0032;
+      `)
+      shader.fragmentShader='uniform float brake;\n'+shader.fragmentShader.replace('#include <opaque_fragment>',`
+        // Same cabin tint and index as tintedGlass. Keep the front-face
+        // reflection already drawn by the pane, even while braking.
+        float incidence=saturate(dot(nonPerturbedNormal,normalize(vViewPosition)));
+        float refracted=sqrt(1.-(1.-incidence*incidence)/(1.52*1.52));
+        vec3 passGlass=pow(vec3(.42,.55,.59),vec3(1./refracted));
+        float ribs=.72+.28*saturate(dot(normal,nonPerturbedNormal));
+        outgoingLight=vec3(3.3,.045,.014)*passGlass*ribs*(1.-pow(1.-incidence,5.));
+        diffuseColor.a*=brake;
+        #include <opaque_fragment>
+      `)
+      return
+    }
+    reflect?.(shader)
     if(kind==='rear')shader.uniforms.rearLenses={value:new T.Vector4(.7555,.8185,-.5303,.819)}
     shader.vertexShader='varying vec3 lamp;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nlamp=position;')
     const glow=kind==='front'?`
       float r=length(vec2(abs(lamp.x)-.544,lamp.y-.928));
       totalEmissiveRadiance+=vec3(6.7,4.37,2.07)*(1.-smoothstep(.072,.084,r))*(.67+.47*abs(normal.z));
-    `:kind==='centre'?`
-      totalEmissiveRadiance+=vec3(3.3,.045,.014)*brake;
     `:`
       // The GLB atlas puts red on the two outer lenses. The inner pair
       // are amber indicators and the single clear lens is on the left.
@@ -430,6 +463,14 @@ export function rigDefender(scene,heightAt,scan) {
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)
       if(m.name==='PlasticRoughBlack_Y_Mat1'||m.name==='PlasticSmoothBlack_Mat1')
         blackPlastic(m,m.name==='PlasticRoughBlack_Y_Mat1')
+      else if(m.name==='Rubber_Y_Mat1'){
+        // The original seal shared metallic tuning with the trim. A rough
+        // dielectric picks up a soft highlight on the rounded rubber lip.
+        m.metalness=0
+        m.ior=1.49
+        m.roughness=.57
+        m.specularIntensity=.73
+      }
       else if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
       if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46;lowerTrim(m,false)}
       if(m.name==='TyreCover_Y_Mat1')lowerTrim(m,true)

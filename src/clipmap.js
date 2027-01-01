@@ -234,11 +234,10 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             // within it. Preserve the detached overhangs themselves.
             float strength=exposed*regular*(.44+.56*support)
                  *(1.-.65*smoothstep(.16,.81,confidence))*(1.-smoothstep(42.,76.,dist));
-            float width=clamp(span3d*.21,.06,.31);
             // Leave the clearance envelope of the original rock intact
             // around the driver and the lens. Never displace scan meshes.
             float room=smoothstep(2.45,4.75,dist)*smoothstep(.44,1.58,distance(chaseEye,vGround));
-            float relief=strataField(r,width).x+.061*stoneFace*support;
+            float relief=shelfHeight(r,span3d)+.061*stoneFace*support;
             // A dark fissure in the calibrated east view can guide a
             // shallow recess. Confidence and sampling pitch limit what
             // a single sight line can contribute to the surveyed plane.
@@ -307,7 +306,12 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       // even when the vehicle crosses into the shadow of a cliff.
       .replace('#include <lights_fragment_begin>',THREE.ShaderChunk.lights_fragment_begin.replace(
         'getDirectionalLightInfo( directionalLight, directLight );',
-        'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= (.018+.982*vLight.x)/sunlight;'
+        `getDirectionalLightInfo( directionalLight, directLight );
+        // A bright facet in the normal map cannot reach the sun through
+        // the wall. Keep a soft transition on the edge of the silhouette.
+        float exposure=dot(vSlope,skySun);
+        float access=mix(1.,smoothstep(-.15,.29,exposure),1.-smoothstep(.43,.82,vSlope.y));
+        directLight.color *= (.018+.982*vLight.x*access)/sunlight;`
       ))
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,surfaceUnit(vSlope,roughNormal).y);
