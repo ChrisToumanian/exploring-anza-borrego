@@ -20,8 +20,8 @@ function fold(q,r){
   return q*.25
 }
 
-test('the three detail bands move toward a common northeast post',()=>{
-  assert.deepEqual(bands.map(b=>b[0]),[.25,.50,1])
+test('the four detail bands move toward a common northeast post',()=>{
+  assert.deepEqual(bands.map(b=>b[0]),[.125,.25,.50,1])
   assert.ok(shader.includes('vec2toward=vec2(-1.,1.);vec2f=position.xz*toward;'))
   assert.ok(shader.includes('abs((modelMatrix[3].xz-center)+floor(f)*toward*gridStep)'))
   assert.ok(shader.includes('q+=(f*toward-position.xz)*gridStep;'))
@@ -101,9 +101,9 @@ test('a Z snap at the west plates preserves triangles promoted by a steep outer 
   t.diagnostic(n+' shared projected triangles at a near-corner phase')
 })
 
-test('an X snap on a regional sandstone page keeps the same projected rock surface',t=>{
+function regionalAt(site){
   // Bilinearly sample one regional tile at half-metre intervals, as in land.js.
-  const s=inspectionStart('sandstone')
+  const s=inspectionStart(site)
   const x=Math.round(s.x*2)*.5,z=Math.round(s.z*2)*.5
   const [i,j,k]=JSON.parse(file('index.json')).find(([a,b])=>a===Math.floor(x/2048)&&b===Math.floor(z/2048))
   const side=2048/k+1,posts=unpack(inflateSync(file(i+'_'+j+'.bin')),side)
@@ -112,6 +112,45 @@ test('an X snap on a regional sandstone page keeps the same projected rock surfa
     const r=l+m*side,f=u-l,g=v-m
     return (posts[r]*(1-f)+posts[r+1]*f)*(1-g)+(posts[r+side]*(1-f)+posts[r+side+1]*f)*g
   }
+  return {height,k,x,z}
+}
+
+test('an X snap on a regional sandstone page keeps the same projected rock surface',t=>{
+  const {height,k,x,z}=regionalAt('sandstone')
   const n=checkShifts(x,z,0,.5-1/256,[[-.5,0]],height)
   t.diagnostic(n+' shared projected triangles on a '+k+' m DEM')
+})
+
+
+test('anisotropic cells keep every surviving triangle at Canyon Sin Nombre',t=>{
+  const {height,x,z}=regionalAt('sinNombre')
+  const g=escarpment(height)(x,z),p=g.attributes.position,idx=g.index.array
+  let fine=0
+  for(let k=0;k<g.drawRange.count;k+=3){
+    const a=idx[k],b=idx[k+1],c=idx[k+2]
+    const dx=Math.max(p.getX(a),p.getX(b),p.getX(c))-Math.min(p.getX(a),p.getX(b),p.getX(c))
+    const dz=Math.max(p.getZ(a),p.getZ(b),p.getZ(c))-Math.min(p.getZ(a),p.getZ(b),p.getZ(c))
+    if(dx===1/16&&dz>=1/4)fine++ // 1.5625 cm X spacing and at least 6.25 cm Z
+  }
+  assert.ok(fine>1000,'missing fine, narrow X cells on the steep west wall')
+  assert.ok(g.userData.vertices<160000,'over-refined along the shelf')
+  const n=checkShifts(x,z,0,0,[[-.5,0],[0,-.5],[-.5,-.5]],height)
+  t.diagnostic(n+' shared projected triangles across the inclined beds, '+fine+' narrow X faces')
+})
+
+test('an X snap at wall 1 has no inverted sliver at the end of the 12.5 cm collapse',()=>{
+  // At this phase the X component of a square fan can round to its target
+  // before Z, putting an edge beyond its neighbour if the diagonal is wrong.
+  checkShifts(32840.5,-3326,0,.32,[[-.5,0]])
+})
+
+test('the third neighbour promotion survives a Z snap at the buttress',()=>{
+  // Without one extra half-metre of DEM samples, the old window dropped
+  // six projected faces near 24 m before the last collapse had finished.
+  checkShifts(32894.5,-3215.5,.10,0,[[0,-.5]])
+})
+
+test('directional promotions along the ledges do not reach the outer collapse',()=>{
+  // The extra DEM row alone left twenty unmatched faces in this phase.
+  checkShifts(32581,-1429,.4,0,[[0,-.5]])
 })

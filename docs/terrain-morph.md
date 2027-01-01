@@ -2,7 +2,18 @@
 
 The inner grid follows the vehicle in half-metre increments. [The vertex shader](../src/clipmap.js) folds groups of samples onto their common northeast 25 cm post. This keeps the southwest–northeast diagonal when a transition fan becomes two regular triangles. Every sample headed to the same post uses the same fade radius so a later fade cannot separate previously coincident vertices.
 
-[The mesh builder](../src/escarpment.js) promotes immediate neighbours of steep terrain before limiting resolution by distance. Applying the limits first could remove a transition fan one cell early. The adaptive area now spans 52 m. The 16, 8 and 4 interval grids reach up to 9.5, 17 and 26 m from the grid anchor. Terrain beyond that area retains the ordinary terrain grid.
+[The mesh builder](../src/escarpment.js) reads half-metre elevation differences along both axes. Flat ground retains its 25 cm posts. On a steep face where one difference dominates, it spends more vertices in that direction, retaining wider spacing across the shelf. Both axes refine on a diagonal scarp. The finest subdivisions are interpolated from the same survey. They give the inferred shape enough vertices to bend without adding measured information.
+
+| Maximum intervals per half metre | Radius from anchor | Collapse distance from vehicle | Spacing after collapse |
+| ---: | ---: | ---: | ---: |
+| 32 | 12 m | 8.8–10.75 m | 3.125 cm |
+| 16 | 15 m | 11–13.75 m | 6.25 cm |
+| 8 | 17 m | 14–15.75 m | 12.5 cm |
+| 4 | 26 m | 18.5–24.5 m | 25 cm |
+
+Distances use the larger of the X and Z offsets. The adaptive area spans 52 m. The next 25 cm ring collapses over 32.5–39.25 m. The shader filters the displacement using the broader square grid estimate so narrow triangles alongside wide neighbours cannot grow sharp artificial ridges.
+
+Each 32-step cell can affect the last 4-step interval three neighbours away. Read half a metre of extra elevation samples, then compute four-way support for the last transition separately from the axis-specific refinements. Apply distance limits last. Otherwise a long run of one-sided promotions can change the mesh along the far side of the window. The extra row alone still left 20 mismatched faces at the ledges. Looking at vertex counts alone can miss a change of diagonal.
 
 ## CPU checks
 
@@ -11,12 +22,26 @@ Run from the repository root.
 ```sh
 node --test tests/terrain-morph.test.js tests/escarpment.test.js tests/terrain-grid.test.js
 node scripts/cliff-support.mjs --motion wall1 narrows wall2 wall3 wall4 slab wall5 lower sandstone shoulder sinNombre pinyon platesWest platesSouth ledges
+node scripts/cliff-support.mjs --coverage sinNombre narrowsBank platesWest platesSouth ledges turn
 ```
 
-At Wall 2 the test holds the vehicle fixed at a grid transition. It compares every distinct projected triangle in a 52 m square before and after moving the mesh origin along X, Z and both axes. All 233,716 matched. At platesWest, a 25 m collapse radius left 13 extra vertices in the old mesh. A half-metre snap can move two half-metre neighbour promotions into this area. The final morph must therefore complete at 26 − 0.5 − 1 = 24.5 m. The regression test checks all 151,400 surviving triangles in that view. A regional sandstone page contributes 207,978 more.
+The tests hold the vehicle fixed at a grid transition and compare every distinct projected triangle in a 52 m square before and after moving the mesh origin. All 255,588 matched at Wall 2, 153,572 at platesWest, 282,318 on a regional sandstone page and 209,012 at Canyon Sin Nombre. The Sin Nombre check also detects 8,896 finely subdivided faces with 1.5625 cm spacing on X and at least 6.25 cm on Z.
 
-The motion check samples 81 mesh origins per stop, every 0.5 m along the inspection heading from −20 m to +20 m. It uses packed heights with the shelf floor corrections. Across 1,215 samples, the cost relative to 8ed7878 was roughly 43,618 additional submitted triangles per position. The peak rose from 371,512 to 438,028 of 536,000. The largest consecutive count change fell from 7.80% to 6.73%. The synthetic 8x + 6z slope still needs the uniform fallback. No position sampled on these routes needed it.
+The motion check samples 81 mesh origins per stop, every 0.5 m along the inspection heading from −20 m to +20 m. It uses packed heights with the shelf floor corrections. Across 1,215 samples the average rose from 237,788 to 266,802 triangles submitted per position. The peak rose from 438,028 to 488,976. The largest consecutive count change fell from 6.73% to 4.84%. The synthetic 8x + 6z slope still needs the fallback.
 
-The last three fades now span 10–15.75 m, 18.5–24.5 m and 32.5–39.25 m. A separate 96 × 60 ray sample of the initial camera at each stop checked faces 24–50 m away with normal Y below 0.64, excluding rock hidden by upper meshes. Compared with the wider grid before tuning the fades, the median longest edge fell from 0.94 to 0.88 m and the 90th percentile from 2.54 to 2.40 m. This is still too coarse for accurate profiles of thin inclined layers.
+The coverage check samples the ground at 256 × 160, excluding areas hidden by detached meshes. Among steep ground pixels within 24 m, the share on triangles spanning more than 25 cm vertically fell from 52.0% to 13.3% at Sin Nombre and from 82.4% to 41.0% at the narrows bank. Some faces are much steeper. At platesSouth the figure is still 81.2%. The camera at ledges sees no eligible near terrain, so the script reports null there.
 
 These checks cover indexed geometry and projected coordinates before shader rock displacement. They include triangles which later collapse. They do not measure frame time, GPU rounding, visibility or collision response. A visual check should still include driving close to the walls during a change in detail.
+
+## Allocation
+
+Run `node scripts/cliff-budget.mjs --check` for the area at least 64 m inside the three half-metre Fish Creek pages, applying shelf floor corrections. The audit classifies strips using the same routine as the mesh. Summed-area tables estimate triangle counts at every half-metre anchor before stitching. It then rebuilds the centred mesh at each estimated maximum. The larger classification halo can slightly overestimate counts.
+
+| Distance from Fish Creek Wash or North Fork Fish Creek Wash | Peak estimate | Submitted at that anchor |
+| --- | ---: | ---: |
+| 5 m or less | 512,640 | 505,084 |
+| 12 m or less | 606,552 | 596,148 |
+| 25 m or less | 692,432 | 677,860 |
+| Entire sampled interior | 854,928 | 843,648 |
+
+There were 25,240,320 sampled anchors including inaccessible slopes. The reserved 860,000 triangles and 434,000 vertices add about 5.56 MiB each on CPU and GPU over the 536,000 and 272,000 limits. Only the populated range is drawn. The analysis excludes map borders, the original fold and other regional pages outside this height grid. See [the fitted tower](tower.md) for how independent overhanging surfaces are treated.

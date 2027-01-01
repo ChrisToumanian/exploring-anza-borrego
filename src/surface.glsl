@@ -388,7 +388,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float estimate=log2(max(1.,length(eyePosition)*.181/sqrt(max(.17,dot(V,topo)))));
     lod=clamp(lod,estimate-.38,estimate+.55);
     float band=1.,cutDepth=0.,polished=0.;
-    float fines=0.,clastDepth=0.;
+    float fines=0.,clastDepth=0.,flakeDust=0.;
     vec3 photoSlope=vec3(0.);
     float closeRange=1.-smoothstep(30.,95.,d);
     if(steep>.001){
@@ -427,6 +427,20 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             vec3 fineX=fieldRock(1.,localX*scale,xx*scale,xy*scale);
             vec3 chips=mix(fineZ,fineX,axis);
             float chipsTone=dot(chips,vec3(.77,.41,.64));
+            // High-pass the same local patch that supplies the chips.
+            // Keep its fine marks on intact blocks when the larger cuts
+            // are suppressed. Mip selection follows distance, not colour.
+            float scaleMix=smoothstep(.009,.027,footprint)*(1.-smoothstep(.065,.13,footprint));
+            if(scaleMix>.001&&vExposed>.001){
+                vec2 k=vec2(.055,.162);
+                float level=clamp(log2(max(1.,153.*sqrt(footprint*pixelSize))),.72,4.2);
+                vec2 pz=(localZ+.063*localX.yx+.17*wear.xy)*k;
+                vec2 px=(localX-.091*localZ.yx+.15*wear.yz)*k;
+                vec3 chipZ=vec3(0.),chipX=vec3(0.);
+                if(axis<1.)chipZ=textureLod(rockFields,vec3(pz,0.),level).rgb-textureLod(rockFields,vec3(pz,0.),level+1.85).rgb;
+                if(axis>0.)chipX=textureLod(rockFields,vec3(px,0.),level).rgb-textureLod(rockFields,vec3(px,0.),level+1.85).rgb;
+                flakeDust=scaleMix*dot(mix(chipZ,chipX,axis),vec3(.83,.61,.62))*inversesqrt(axis*axis+(1.-axis)*(1.-axis));
+            }
             float grain=dot(abrasion,vec3(.24,.29,.16));
             float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
             float highBank=vExposed;
@@ -549,19 +563,26 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // without introducing a second transparent mesh at the margin.
     float natural=vExposed*(1.-smoothstep(.11,.88,registered))
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
-    float carved=0.;
+    float carved=0.,intact=0.;
     if(natural>.001){
         float mip=clamp(log2(max(.1,54.*sqrt(footprint*pixelSize))),-2.,4.2);
         vec4 joints;
         // Slice the displaced surface with continuous world-space beds.
         // Interpolating the old height through a projected joint produces
         // little stair steps on the longest faces.
-        vec3 beds=strataField(vStone,min(.28,footprint),0.,joints);
+        vec4 beds=strataField(vStone,min(.28,footprint),0.,joints);
+        intact=beds.w*natural;
         vec2 platesHere=fractureSignal(vStone,vAxis,mip,joints);
         float fracture=clamp(platesHere.x,-.39,.3);
         float projected=1.+(2.11+shoulderRock*(.22+.53*smoothstep(.025,.18,-fracture)))*fracture;
+        // Large resistant panels retain chips but lose unrelated through
+        // cracks. Allow the colour to hold across a single jointed face.
+        float scar=smoothstep(.056,.22,abs(fracture));
+        projected=mix(projected,1.,beds.w*(.62-.34*scar));
         float ledge=clamp(1.-.76*beds.y+.62*beds.x,.26,1.22);
-        band=mix(band,(projected+.38*(band-1.))*ledge,natural*.94);
+        band=mix(band,(projected+mix(.36,.10,beds.w)*(band-1.))*ledge,natural*.94);
+        float buffWall=(1.-smoothstep(18.,32.,returnQ.y))*(1.-smoothstep(20.,46.,length(returnQ.xz)));
+        land*=1.+natural*(.018+.076*buffWall);
         land*=1.+vec3(.056,-.023,-.083)*beds.z*natural;
         // Differentiate the rock shape, never the edge of a photo mask.
         carved=beds.x;
@@ -570,8 +591,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         // Broad fractures have a calibrated tonal contrast even where
         // the source lacks enough resolution for a fine lighting normal.
         float resolved=smoothstep(.0015,.016,sqrt(footprint*pixelSize));
-        cutDepth=mix(cutDepth,cutDepth*.44+fracture*mix(.35,1.32,resolved),natural);
-        photoSlope*=1.-.45*natural;
+        cutDepth=mix(cutDepth,(cutDepth*.44+fracture*mix(.35,1.32,resolved))*(1.-.58*beds.w),natural);
+        photoSlope*=1.-.45*natural-.37*intact;
         if(shoulderRock>.001){
             float heightBed=returnQ.y-.151*returnQ.x-.026*returnQ.z+.124*wear.x+.08*scree.g;
             float separation=min(min(abs(heightBed+8.8),abs(heightBed+5.2)),
@@ -624,7 +645,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Shading follows the same signed height used for displacement,
     // including lips which are too small to resolve between vertices.
     vec3 ledgeSlope=(dFdx(carved)*S+dFdy(carved)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=natural*ledgeSlope*inversesqrt(1.+1.27*dot(ledgeSlope,ledgeSlope));
+    layerSlope+=natural*(1.-.41*intact)*ledgeSlope*inversesqrt(1.+1.27*dot(ledgeSlope,ledgeSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     // Preserve the local aerial tone before adding the cracked aggregate.
@@ -637,6 +658,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Surface grit belongs on top of the completed face. Keeping it
     // outside the height derivative prevents hot pixels at grazing light.
     land*=clamp(1.+fines*wall*1.48,.82,1.18);
+    land*=1.+natural*clamp(flakeDust*1.4,-.17,.17);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
     land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up
@@ -783,7 +805,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         topo=surfaceUnit(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength),topo);
         land*=1.+.13*survey.w*strength;
     }
-    rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished);
+    rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished)*(1.-.5*intact);
     N=surfaceUnit(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro,topo);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);

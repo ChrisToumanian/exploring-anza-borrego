@@ -116,6 +116,15 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     origin:{value:new THREE.Vector2()},
     roadMap:{value:roads.texture}, roadCorner:{value:roads.origin},
   }
+  // Local inspection only. Zero depth rejects the two fixed sight lines
+  // in both shader stages. Reusable rock samples and survey geometry stay.
+  if(import.meta.env.DEV){
+    const params=new URLSearchParams(location.search)
+    if(params.has('check')&&params.has('noProjection')){
+      uniforms.towerProjection.value=projector.clone().multiplyScalar(0)
+      uniforms.bendProjection.value=bendProjection.clone().multiplyScalar(0)
+    }
+  }
   const rangeWidth=4608
   const coarse=decode('ranges',rangeWidth)
   const satellite=loadImage('land/satellite.webp')

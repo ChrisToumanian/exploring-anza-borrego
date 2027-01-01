@@ -33,8 +33,17 @@ const contactGLSL = `
       vec2 turn = mix(frontAngles.xy,frontAngles.zw,side.x);
       tyre = mat2(turn.x,turn.y,-turn.y,turn.x)*tyre;
     }
-    float tread = .89*blockedSky(tyre,vec2(.136,.182),.076+gap);
-    tread *= (1.-smoothstep(.02,.34,gap))*(1.-smoothstep(.16,.43,dot(tyre,tyre)));
+    // Two sections of the GLB tyre. The low tread blocks the sky at
+    // contact and the curved shoulders shade the gravel beyond the print.
+    // The upper section can only occlude sky left open by the lower one.
+    float dTread = dot(tyre,tyre);
+    float tread = 0.;
+    if (dTread < .43 && gap < .34) {
+      float patchSky = .84*blockedSky(tyre,vec2(.123,.148),.040+gap);
+      float shoulder = .68*blockedSky(tyre,vec2(.150,.320),.170+gap);
+      tread = patchSky + (1.-patchSky)*shoulder;
+      tread *= (1.-smoothstep(.02,.34,gap))*(1.-smoothstep(.16,.43,dTread));
+    }
     float visibility = 1.-smoothstep(.23,.48,p.y);
     visibility *= (1.-smoothstep(.65,1.65,-p.y))*(1.-smoothstep(9.,16.,d2));
     return 1.-visibility*(body+(1.-body)*tread);
@@ -57,7 +66,7 @@ export function vehicleContact(scene, root) {
     if (!material) continue
     const prepare = material.onBeforeCompile
     const key = material.customProgramCacheKey()
-    material.customProgramCacheKey = () => key + '-vehicle-sky'
+    material.customProgramCacheKey = () => key + '-vehicle-sky-shoulder'
     material.onBeforeCompile = function(shader, renderer) {
       prepare.call(this,shader,renderer)
       Object.assign(shader.uniforms,uniforms)

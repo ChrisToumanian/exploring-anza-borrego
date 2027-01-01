@@ -1,7 +1,8 @@
 // In metres from wallOrigin. Spacing and inclination
 // approximate the principal edges in DSC_3918 (docs/tower-beds.md).
 // X is signed relief out of the rock, Y is occlusion in [0,1], Z is
-// warm (+) or buff (-) mineral stain. Footprint is in metres on the face.
+// warm (+) or buff (-) mineral stain. W is the surviving planar face.
+// Footprint is in metres on the face.
 // Diffuse sky obscured by a long near step. At a given distance from
 // the foot only the rock above the receiving plane blocks the horizon.
 float stepShade(float separation,float projection){
@@ -10,7 +11,7 @@ float stepShade(float separation,float projection){
     return .5*(1.-run*inversesqrt(run*run+rise*rise));
 }
 float bedDatum(vec3 q,float region,vec3 drift,vec3 chip);
-vec3 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
+vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     vec3 q=r-vec3(-163.,20.,603.);
     vec3 drift=warpRock(q.xz*.037);
     vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
@@ -171,7 +172,10 @@ vec3 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float rounded=broad+.105*(nose-under)+bell*(stack+.86*fissure*stepBack*reveal);
     height=mix(height,rounded,broadWeight);
     float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core;
-    return vec3(height*inversesqrt(1.+2.48*height*height),clamp(occlusion,0.,1.),clamp(stain,-1.,1.));
+    // Neighbouring beds alternate plain durable slabs and thinner,
+    // friable cuts. A bare face is allowed its own unbroken interior.
+    float intact=firm*reveal*(1.-broken)*(.25+.75*smoothstep(.21,.78,.63*low.z+.52*a.x+.24*strong));
+    return vec4(height*inversesqrt(1.+2.48*height*height),clamp(occlusion,0.,1.),clamp(stain,-1.,1.),intact);
 }
 float shelfHeight(vec3 r,float span3d){
     vec4 joints;

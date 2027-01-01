@@ -8,7 +8,13 @@ The original four hub heights, steering, rotation, contact solver and driver sta
 
 A CPU mirror sampled four real tyre meshes at 96 rotations per wheel. On a flat surface the median length of the band within 2 mm of the ground grew from 49 to 175 mm. Within 0.25 mm, the nominal footprint spans approximately 147 by 192 mm, including the grooves. Maximum lower cheek deflection was 5.39 mm and maximum tread shift was 11.41 mm. The sun shadow pass uses the original rubber silhouette. The nominal tread shift is smaller than a sun shadow texel. No new draws or texture reads are needed.
 
-Across 8.02 m of the corrected south approach heightfield starting at (32682.93, −1211.65), roll reached 0.162 radians and sand settlement reached 27.7 mm. The median signed clearance changed from +0.04 to −0.04 mm. Peak penetration stayed at 3.63 mm. These are mesh-to-terrain measurements from the CPU mirror, pending visual confirmation on the renderer.
+Across 8.02 m of the corrected south approach heightfield starting at (32682.93, −1211.65), roll reached 0.162 radians and sand settlement reached 27.7 mm. The median signed clearance changed from +0.04 to −0.04 mm. Peak penetration stayed at 3.63 mm. These are mesh-to-terrain measurements from the CPU mirror. Chrome checks at `?check=camber&still` and `?check=turn&still` showed an overly bright strip around the curved shoulders of the tyres.
+
+## Sky light around the tread
+
+The tyre now blocks diffuse light in two stages. A low section at 40 mm covers the footprint. A broader section at 170 mm takes out some of the remaining sky at the shoulder. Both sections follow the sprung wheel and fade out on lift. The direct lights and existing chassis shade stay unchanged. See the [rear three-quarter view](screenshots/sin-blocks.jpg).
+
+Run `node --test tests/tyre-contact.test.js tests/tyre-light.test.js`. On a flat surface, 160 cosine-weighted rays at each of 25 points around an unsteered rear tyre give a reference for the fraction of visible sky. The mean absolute difference from the estimate fell from 0.177 to 0.109. This checks occlusion by the opaque model. Bounced light, the GPU ground mesh and direct lighting all affect final pixel brightness.
 
 ## Alloy
 

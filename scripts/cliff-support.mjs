@@ -1,11 +1,13 @@
 // node scripts/cliff-support.mjs [wall1 sandstone ...]
+// node scripts/cliff-support.mjs --coverage sinNombre narrowsBank
 // Offline stress check. Use packed land, actual adaptive indices and ring morph.
 // The baseline is the bilinear DEM with the 51 cm relief stencil, or the
 // indexed shelf with its render normals. This isolates curvature and sampling
 // support BEFORE smoothCliff, survey offsets and procedural shader detail.
 import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
-import {Vector3 as V,PerspectiveCamera} from 'three'
+import {Vector3 as V,PerspectiveCamera,Matrix4} from 'three'
+import {terrainGrids} from '../src/terrain-grid.js'
 import {escarpment} from '../src/escarpment.js'
 import {inspectionStart} from '../src/inspection.js'
 import {readShelves,applyFloor,clearance} from '../src/shelves.js'
@@ -48,8 +50,12 @@ function broadSide(x,z){
   n.y=0
   return n
 }
+// Read the same four collapse bands used in the terrain vertex stage.
+const source=readFileSync(new URL('../src/clipmap.js',import.meta.url),'utf8').replace(/\s+/g,'')
+const bands=[...source.matchAll(/f-=mod\(f,([\d.]+)\)\*smoothstep\(([\d.]+),([\d.]+),radius\)/g)].map(m=>m.slice(1).map(Number))
+if(bands.length!==4)throw new Error('Check adaptive terrain fade intervals in clipmap.js')
 function collapse(x,r){
-  for(const [step,a,b] of [[.25,5,7.9],[.5,10,15.75],[1,18.5,24.5]])
+  for(const [step,a,b] of bands)
     x-=(x-step*Math.floor(x/step))*smooth(a,b,r)
   return .25*x
 }
@@ -129,6 +135,75 @@ function auditEdges({name,geo,x,z}){
   }
   return {name,open,nonManifold,within40cmOrAbove:exposed}
 }
+// Coverage measures sampling density where the wall is actually visible in
+// the opening chase view. A steep triangle's vertical span is the difference
+// between its highest and lowest vertices. Count it once per covered pixel.
+function coverage(camera,s,near,mesh,grids){
+  const w=256,h=160,{floor,min,max}=Math
+  camera.updateMatrixWorld()
+  const m=new Matrix4().multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements
+  const depth=new Float64Array(w*h),rise=depth.slice(),ny=depth.slice()
+  function draw(g,x,z,step){
+    const p=g.attributes.position,ix=g.index.array,n=g.userData.vertices??p.count
+    const u=new Float64Array(n),v=u.slice(),d=u.slice(),y=u.slice(),slope=u.slice()
+    for(let i=0;i<n;i++){
+      const a=p.getX(i),b=p.getZ(i)
+      // A zero step identifies a surveyed mesh. It occludes DEM samples
+      // without contributing its own faces to the heightfield statistics.
+      let X=x+a*(step||1),Z=z+b*(step||1)
+      if(g.userData.vertices){
+        const point=gridPoint(a,b,s,x,z).p
+        X=point.x;Z=point.z
+      }else if(step){
+        const phase=max(Math.abs(X-s.x),Math.abs(Z-s.z))/step
+        const edge=step===.25?smooth(130,157,phase):smooth(82,109,phase)
+        X-=(a&1)*edge*step
+        Z-=(b&1)*edge*step
+      }
+      X=Math.fround(X);Z=Math.fround(Z)
+      const Y=y[i]=step?height(X,Z):p.getY(i)
+      slope[i]=step?normals(X,Z,.51).y:1
+      const r=d[i]=1/(m[3]*X+m[7]*Y+m[11]*Z+m[15])
+      u[i]=(1+r*(m[0]*X+m[4]*Y+m[8]*Z+m[12]))*w*.5-.5
+      v[i]=(1+r*(m[1]*X+m[5]*Y+m[9]*Z+m[13]))*h*.5-.5
+    }
+    for(let t=0;t<min(ix.length,g.drawRange.count);t+=3){
+      const i=ix[t],j=ix[t+1],k=ix[t+2]
+      if(min(d[i],d[j],d[k])<=0)continue
+      const x0=max(0,Math.ceil(min(u[i],u[j],u[k]))),x1=min(w-1,max(u[i],u[j],u[k]))
+      const y0=max(0,Math.ceil(min(v[i],v[j],v[k]))),y1=min(h-1,max(v[i],v[j],v[k]))
+      if(x0>x1||y0>y1)continue
+      const dx=u[j]-u[i],dy=v[j]-v[i],ex=u[k]-u[i],ey=v[k]-v[i],det=dx*ey-dy*ex
+      if(step?det<1e-10:Math.abs(det)<1e-10)continue
+      for(let z=y0;z<=y1;z++)for(let x=x0;x<=x1;x++){
+        const a=((x-u[i])*ey-(z-v[i])*ex)/det,b=((z-v[i])*dx-(x-u[i])*dy)/det
+        if(a<0||b<0||a+b>1)continue
+        const p=x+z*w,r=d[i]*(1-a-b)+d[j]*a+d[k]*b
+        if(r<=depth[p])continue
+        depth[p]=r
+        rise[p]=max(y[i],y[j],y[k])-min(y[i],y[j],y[k])
+        ny[p]=(slope[i]*d[i]*(1-a-b)+slope[j]*d[j]*a+slope[k]*d[k]*b)/r
+      }
+    }
+  }
+  const x=floor(2*s.x)*.5,z=floor(2*s.z)*.5
+  for(const b of near)draw(b.geo,b.x,b.z,0)
+  draw(mesh,x,z,.25)
+  draw(grids.bank,x,z,.25)
+  for(const step of [.5,1]){
+    const i=floor(s.x/step),j=floor(s.z/step),g=step===.5?grids.shoulder:grids.coarse
+    draw(g[(i&1)+2*(j&1)],(i&~1)*step,(j&~1)*step,step)
+  }
+  const all=[],close=[],p=camera.projectionMatrix.elements
+  for(let i=0;i<depth.length;i++)if(depth[i]&&ny[i]<.64){
+    const r=Math.hypot(1,((2*(i%w)+1)/w-1)/p[0],((2*floor(i/w)+1)/h-1)/p[5])/depth[i]
+    if(r<=60)all.push(rise[i])
+    if(r<=24)close.push(rise[i])
+  }
+  const pct=(a,n=a.length)=>n?+(100*a.filter(v=>v>.25).length/n).toFixed(1):null
+  return {submitted:mesh.drawRange.count/3,pixels:all.length,p50:q(all,.5),p90:q(all,.9),
+    over25pct:pct(all),framePct:pct(all,depth.length),nearPixels:close.length,nearP90:q(close,.9),nearOver25pct:pct(close)}
+}
 const mesh=escarpment(height),requested=process.argv.slice(2),rows=[]
 if(requested[0]==='--edges'){
   console.table(blocks.map(auditEdges))
@@ -162,19 +237,29 @@ if(requested[0]==='--motion'){
   console.log({samples,triangles})
   process.exit(0)
 }
+const grids=requested[0]==='--coverage'?terrainGrids():null
+if(grids)requested.shift()
 for(const name of requested.length?requested:defaults){
   const s=inspectionStart(name)
   if(!s)throw Error('Unknown inspection '+name)
   const x=Math.floor(s.x*2)*.5,z=Math.floor(s.z*2)*.5
-  const near=blocks.filter(b=>b.geo.boundingBox.distanceToPoint(new V(x-b.x,height(x,z),z-b.z))<40)
+  const near=blocks.filter(b=>b.geo.boundingBox.distanceToPoint(new V(x-b.x,height(x,z),z-b.z))<(grids?68:40))
   const tests=near.filter(b=>!b.scree).map(b=>b.distance??=clearance(b))
-  const camera=new PerspectiveCamera(54,16/9,.14,48000)
+  const camera=new PerspectiveCamera(54,grids?16/10:16/9,.14,48000)
   const {state}=driver(s,height,()=>({track:1}))
   chase(camera,state,height,(...p)=>Math.min(...tests.map(test=>test(...p))))(1/60,{yaw:0,pitch:0,zoom:0})
+  if(grids){
+    rows.push({name,...coverage(camera,s,near,mesh(x,z),grids)})
+    continue
+  }
   const intervals=requested.length?[6,10,14,18,26]:[26]
   for(const patch of [{geo:mesh(x,z),x,z},...near])
     for(const row of analyse(patch,s,camera.position,intervals))rows.push({name,...row})
 }
-console.log('Steep facets (|ny| ≤ .64), annulus outer XZ radius, area, nearest eye-to-centroid and longest triangle edges in m.')
-console.log('Area % with >30° normal change, or projected flips at ±10/20/40 cm. wide40 uses 1.43 m DEM stencil (horizontal only on shelves).')
+if(grids){
+  console.log('Raw DEM at 256×160. Steep pixels to 60 m, vertical p50/p90 in m, percentages spanning >25 cm of steep and whole view. Near ≤24 m.')
+}else{
+  console.log('Steep facets (|ny| ≤ .64), annulus outer XZ radius, area, nearest eye-to-centroid and longest triangle edges in m.')
+  console.log('Area % with >30° normal change, or projected flips at ±10/20/40 cm. wide40 uses 1.43 m DEM stencil (horizontal only on shelves).')
+}
 console.table(rows)

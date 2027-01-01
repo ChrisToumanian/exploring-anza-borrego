@@ -66,10 +66,11 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vec2 f=position.xz*toward;
           vec2 delta=abs((modelMatrix[3].xz-center)+floor(f)*toward*gridStep);
           float radius=max(delta.x,delta.y);
-          f-=mod(f,.25)*smoothstep(5.,7.9,radius);
+          f-=mod(f,.125)*smoothstep(8.8,10.75,radius);
+          f-=mod(f,.25)*smoothstep(11.,13.75,radius);
           // Leave the last half-metre clear before the CPU can
-          // remove a level. Keep the spacing estimate below in sync.
-          f-=mod(f,.50)*smoothstep(10.,15.75,radius);
+          // remove a level. The bands below are in metres.
+          f-=mod(f,.50)*smoothstep(14.,15.75,radius);
           f-=mod(f,1.)*smoothstep(18.5,24.5,radius);
           q+=(f*toward-position.xz)*gridStep;
         }
@@ -188,7 +189,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float stoneFace=bench(rockFields,shelfUV(r),axis,weights,5.8);
           // A near-vertical face can rise metres over a few vertices.
           // Let pixel shading handle features below the local mesh spacing.
-          // Use only world distance for coincident vertices on adjacent rings.
+          // Use the older, broader support for filtering only. On a narrow
+          // rectangular cell an adjacent row can still be much coarser.
           float radial=max(abs(q.x-center.x),abs(q.y-center.y));
           float spacing=.03125*(1.+smoothstep(5.,7.9,radial)+2.*smoothstep(10.,15.75,radial)
                     +4.*smoothstep(18.5,24.5,radial)+8.*smoothstep(32.5,39.25,radial)+16.*smoothstep(42.,54.,radial));
@@ -221,9 +223,9 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             float tilt=.708*sinNombreBank(r.xz)*pow(1.+.000121*toSouth*toSouth,-1.5);
             float riseAlong=dot(outward.xz,vec2(.151,.026+tilt));
             outward.y=mix(outward.y,riseAlong,.87*(1.-smoothstep(.36,.71,objectNormal.y)));
-            // Estimate which half-metre cells actually received the
-            // 4, 8 or 16 subdivisions in escarpment(). This keeps the
-            // narrowest cuts out of triangles spanning several metres.
+            // Filter as if both axes were as coarse as a square cell.
+            // A face can have 32 subdivisions on one axis while its
+            // neighbours still need a much wider sampling footprint.
             float grade=.5*max(abs(objectNormal.x),abs(objectNormal.z))/max(.02,objectNormal.y);
             float pitch=.25-.125*smoothstep(.32,.52,grade)-.0625*smoothstep(1.1,1.48,grade)
                          -.03125*smoothstep(3.,3.6,grade);
