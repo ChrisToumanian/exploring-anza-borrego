@@ -10,7 +10,10 @@ export function readShelves(buffer,expected=4){
   const word=()=>{offset+=4;return data.getInt32(offset-4,true)}
   const version=word(),count=word()
   const changes=word()
-  if((version!==4&&version!==5)||count!==expected||count<1||count>4||changes<0||changes>8192||(expected!==4&&(changes!==0||version!==5)))throw Error('Invalid shelf header')
+  const formatOK=(version===6&&expected===3)||(version===5&&(expected===2||expected===4))||
+                 (version===4&&expected===4)
+  if(!formatOK||count!==expected||count<1||count>4||changes<0||changes>8192||(expected!==4&&changes!==0))throw Error('Invalid shelf header')
+  const scale=version===6 ? .002 : .001
   const floor=[]
   for(let i=0;i<changes;i++){
     const col=data.getUint16(offset,true),row=data.getUint16(offset+2,true)
@@ -27,7 +30,7 @@ export function readShelves(buffer,expected=4){
     if(n<3||n>65535||faces<1||faces>3*n)throw Error('Invalid shelf dimensions')
     const positions=new Float32Array(n*3)
     for(let j=0;j<n*3;j++){
-      const coord=data.getInt16(offset,true)*.001
+      const coord=data.getInt16(offset,true)*scale
       positions[j]=j%3===1?coord+y:coord
       offset+=2
     }
@@ -46,9 +49,9 @@ export function readShelves(buffer,expected=4){
     blocks.push({geo,x,y,z})
     shelter.set(new Uint8Array(buffer,offset,stride),i*stride)
     offset+=stride
-    const shade=version===5?new Uint8Array(buffer,offset,n).slice():new Uint8Array(n)
+    const shade=version>=5?new Uint8Array(buffer,offset,n).slice():new Uint8Array(n)
     geo.setAttribute('cavity',new T.BufferAttribute(shade,1,true))
-    if(version===5)offset+=n
+    if(version>=5)offset+=n
   }
   if(offset!==buffer.byteLength)throw Error('Trailing shelf data')
   return {blocks,floor,shelter}
@@ -110,11 +113,12 @@ function volume(data,side,layers){
   t.needsUpdate=true
   return t
 }
-// A single 3D texture unit serves the closest set of overhangs. The two
-// locations are over 1.3 km apart and the lighting fades within 345 m.
+// One texture unit serves the nearest cluster of overhangs. Shelf lighting
+// fades before switching to another set of rock volumes.
 const sites=[
-  {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4},
-  {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2}
+  {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4,prefetch:850},
+  {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2,prefetch:694},
+  {file:'land/cliffs/north.bin',x:32872,z:-3264,width:128,count:3,prefetch:694}
 ]
 export function shelves(scene,material,restoreFloor,uniforms){
   const origins=Array.from({length:4},()=>new T.Vector3())
@@ -151,7 +155,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
     let closest=null,best=Infinity
     for(const bank of banks){
       const d2=(x-bank.x)**2+(z-bank.z)**2
-      if(!bank.texture&&!bank.pending&&d2<850**2&&performance.now()>=bank.cooldown){
+      if(!bank.texture&&!bank.pending&&d2<bank.prefetch**2&&performance.now()>=bank.cooldown){
         bank.pending=true
         load(bank).catch(e=>{
           console.warn('Using base terrain pending another shelf request',e)

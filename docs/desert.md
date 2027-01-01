@@ -50,7 +50,15 @@ The largest blocks, up to about 1.2 m across, collect at a break in slope. Two n
 | Wash cobbles | 24 |
 | Gravel | 20 |
 
-The batches use up to 15 instanced draw calls in the main pass. The directional shadow pass adds its own draws. Ground contact patches sit on the local tangent plane, so very uneven rocks or steep banks can partially hide them.
+The batches use up to 15 instanced draw calls in the main pass. The directional shadow pass adds its own draws.
+
+## Shade along the wash
+
+The ground shader uses a hemisphere light and a warm reflection from the walls. The scrub and stones also picked up the full diffuse HDR sky, so a shaded plant could look much brighter than the ground beside it. The scatter shader now retains some HDR fill in the open and reduces it as the bank rises. The side facing the wall receives less ambient light than the side facing the wash. Stems and the inner crown have additional shading. Sunlight and the Defender's headlights keep their direct response.
+
+When a tile loads, the generator samples the elevation 8 m east, west, south and north of each plant or stone. It stores the sine of each uphill angle in a normalized byte. These four bytes travel with the instance when the visible batches change. This approximates the local skyline from the height field and can miss narrow overhangs. It requires no additional draws or textures. Changing the elevation data and calling `invalidate()` refreshes the samples.
+
+Contact patches use the ground height even when a stone's pivot lies below the surface. Under shrubs the four existing footing samples also estimate curvature. In shallow hollows the patch can rise up to 9 mm beyond its usual 6 mm offset while roots stay fixed. The plane can still clip on sharp ridges. A local check sampled eight points close to half opacity under 126 plant placements within 32 m of six wall stops. The number of patches with more than half those points buried fell from 17 to 4. This compares against the elevation grid, before fine visual displacement.
 
 ## Tire contact
 
@@ -60,6 +68,6 @@ In a development check with 1,736 wheel samples, the worst stone overlap fell fr
 
 ## Verification
 
-Run `node --test scripts/desert.test.mjs tests/desert.test.js tests/contact.test.js` to check placement after tile reloads, updated elevations, trail clearance, plant response, rock geometry and vehicle shading. The [stone tests](../tests/desert.test.js) sample five blend weights for closed seams and check both the visible and shadow shaders. The winding-wall fixture compares equal areas of exposed wash and wall foot.
+Run `node --test scripts/desert.test.mjs tests/desert.test.js tests/contact.test.js` to check placement after tile reloads, updated elevations, trail clearance, plant response, rock geometry and vehicle shading. The [scatter tests](../tests/desert.test.js) check shelter beside a rising eastern bank, patch height in shallow hollows, five stone blends for closed seams and both the visible and shadow shaders. The winding-wall fixture compares equal areas of exposed wash and wall foot. In development, compare `?check=elephant`, `?check=gravel` and `?check=recess` for foliage beside a wall, loose cobbles and the southern shelf.
 
 A local comparison at the five wall stops, the shelf lip and the fold used the half-meter gorge grid with the shelf floor corrections, a fixed soil color and an approximate Fish Creek Wash trail mask. The scenery batches at `?check=wall5` went from about 99,400 to 95,200 triangles and those at `?check=lip` went from 105,500 to 102,800. These counts exclude the terrain, vehicle and secondary passes. The live aerial color and road mask can change them.

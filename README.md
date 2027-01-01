@@ -36,6 +36,7 @@ The [close-up rock study](docs/cliff-detail.md) includes five camera positions a
 The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [shallow sand](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
 
 - [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
+- [North narrows and bend](docs/north.md), [before](docs/screenshots/west-narrows-grid.jpg) and [after](docs/screenshots/west-narrows-rock.jpg)
 - [Elephant Trees east bank](docs/elephant.md), [before](docs/screenshots/elephant-before.jpg) and [after](docs/screenshots/elephant-after.jpg)
 - [Reconstructing projecting rock layers](docs/side-fit.md), [field photo comparisons](docs/shelf-photos.md) and [the view below the shelf](docs/screenshots/survey-beds.jpg)
 - [Defender credits and preparation](docs/defender-design.md), [handling](docs/physics.md) and [engine audio](docs/sound.md)

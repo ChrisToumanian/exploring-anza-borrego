@@ -43,7 +43,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       varying float skylight;
       float shelter(vec3 point,vec3 face){
         vec2 delta=abs(point.xz-shelfZone.xy);
-        if(shelfZone.w<1. || max(delta.x,delta.y)>96.)return 1.;
+        if(shelfZone.w<1. || max(delta.x,delta.y)>136.)return 1.;
         float openSky=1.;
         for(int i=0;i<4;i++){
           if(float(i)>=shelfZone.w)break;
@@ -160,7 +160,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vGround+=offset;
           vStone+=offset;
         }
-        skylight=mix(shelter(vGround+objectNormal*.43,objectNormal),1.,smoothstep(195.,345.,dist));
+        skylight=mix(shelter(vGround+objectNormal*.43,objectNormal),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
     shader.fragmentShader='varying float skylight;\n'+cloud+stone+surface+'\n'+shader.fragmentShader

@@ -272,10 +272,10 @@ def ledge(paths,group,dem,*,side=None,lighting=True):
     print('near occlusion',np.percentile(contact,[1,50,90,99]),flush=True)
     return reduced+offset,f,changes,shade,contact
 
-def encode(v,f,contact):
-    # Millimetres relative to a per-mesh origin. The whole file is deflated.
-    center=np.round(v.mean(axis=0)).astype('<i4')
-    q=np.rint((v-center)*1000)
+def encode(v,f,contact,*,center=None,units=1000):
+    # Local offsets, at millimetre precision or 2 mm for tall faces.
+    if center is None:center=np.round(v.mean(axis=0)).astype('<i4')
+    q=np.rint((v-center)*units)
     if np.max(abs(q))>32767 or len(q)>=65536:raise ValueError('split shelf')
     # Weld vertices that coincide at millimetre precision. Distinct
     # normals at one position can pull a tiny crack open in the vertex

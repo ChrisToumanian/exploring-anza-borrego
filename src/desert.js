@@ -87,14 +87,38 @@ function distanceFade(material, center, radius, surface = '') {
         normal *= faceDirection;
       `)
     }
-    // Match the warm reflected light on the adjacent canyon walls, including
-    // sections where the direct sunlight has been occluded by an entire ridge.
-    if (surface && !material.isMeshDepthMaterial) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
-      vec3 worldN = inverseTransformDirection(normal, viewMatrix);
-      float bounce = max(0., dot(worldN, normalize(vec3(-.63, .54, .54))));
-      outgoingLight += diffuseColor.rgb * (vec3(.15,.152,.171) + vec3(.152,.103,.059) * bounce);
-      #include <opaque_fragment>
-    `)
+    if (surface && !material.isMeshDepthMaterial) {
+      // The terrain already uses hemisphere lighting in place of HDR sky
+      // irradiance. Preserve a little blue fill on exposed outer branches.
+      const leaves = surface === 'leaves'
+      const varyings = 'varying vec4 vHorizon;\n' + (leaves ? 'varying float vCrown;\n' : '')
+      shader.vertexShader = 'attribute vec4 bankHorizon;\n' + varyings + shader.vertexShader
+        .replace('#include <color_vertex>', `
+          #include <color_vertex>
+          vHorizon = bankHorizon;
+          ${leaves ? 'vCrown = position.y + .72 * length(position.xz);' : ''}
+        `)
+      shader.fragmentShader = varyings + shader.fragmentShader
+        .replace('#include <lights_fragment_maps>', `
+          #include <lights_fragment_maps>
+          float covered = dot(vHorizon, vec4(1.));
+          iblIrradiance *= max(0., .58 - .38 * covered);
+        `)
+        .replace('#include <aomap_fragment>', `
+          #include <aomap_fragment>
+          vec3 worldN = inverseTransformDirection(normal, viewMatrix);
+          vec2 bank = vHorizon.xz - vHorizon.yw;
+          float openness = 1. - min(.46, .16 * covered + .11 * dot(bank, worldN.xz));
+          ${leaves ? 'openness *= .55 + .45 * smoothstep(.01, .87, vCrown);' : ''}
+          reflectedLight.indirectDiffuse *= openness;
+          diffuseColor.rgb *= openness;
+        `)
+        .replace('#include <opaque_fragment>', `
+          float bounce = max(0., dot(worldN, normalize(vec3(-.63, .54, .54))));
+          outgoingLight += diffuseColor.rgb * (vec3(.15,.152,.171) + vec3(.152,.103,.059) * bounce);
+          #include <opaque_fragment>
+        `)
+    }
   }
   return material
 }
@@ -110,15 +134,36 @@ function batch(group, name, geo, mat, capacity, shadows = true, tinted = true) {
   if (tinted) {
     mesh.setColorAt(0, new THREE.Color())
     mesh.instanceColor.setUsage(THREE.DynamicDrawUsage)
+    geo.setAttribute('bankHorizon', new THREE.InstancedBufferAttribute(
+      new Uint8Array(capacity * 4), 4, true).setUsage(THREE.DynamicDrawUsage))
   }
   mesh.count = 0
   group.add(mesh)
   return mesh
 }
 
+// Match relief.glsl's 8 m horizon. Cache the sine of each uphill angle
+// in one byte, retaining the direction of shelter for each leaf and facet.
+function horizon(rise) {
+  return rise <= 0 ? 0 : Math.round(255 * rise / Math.sqrt(64 + rise*rise))
+}
+function skylines(entries, heightAt) {
+  const sky = new Uint8Array(entries.length * 4)
+  for (let i = 0; i < entries.length; ++i) {
+    if (!entries[i].color) continue
+    const e = entries[i].matrix.elements
+    const x = e[12], z = e[14], y = e[13] + .36 * e[5]
+    sky[4*i]   = horizon(heightAt(x+8,z)-y)
+    sky[4*i+1] = horizon(heightAt(x-8,z)-y)
+    sky[4*i+2] = horizon(heightAt(x,z+8)-y)
+    sky[4*i+3] = horizon(heightAt(x,z-8)-y)
+  }
+  return sky
+}
+
 // Cache transforms by world tile, so reversing course reproduces every rock.
 // Only a new border of tiles needs ground samples as the Jeep moves.
-function ring(radius, generate, spill = 0) {
+function ring(heightAt, radius, generate, spill = 0) {
   const cache = new Map()
   const reach = radius + 5
   const nx = Math.ceil((reach + spill) / TILE) + 1
@@ -137,18 +182,23 @@ function ring(radius, generate, spill = 0) {
           if (!tile) {
             const entries = []
             generate(i, j, entries)
-            tile = { entries }
+            tile = { entries, sky: skylines(entries, heightAt) }
             cache.set(key, tile)
           }
           tile.frame = frame
-          for (const { mesh, matrix, color } of tile.entries) {
+          for (let n = 0; n < tile.entries.length; ++n) {
+            const { mesh, matrix, color } = tile.entries[n]
             const e = matrix.elements
             const distance2 = (e[12] - x) ** 2 + (e[14] - z) ** 2
             if (distance2 > (mesh.userData.reach ?? reach) ** 2) continue
             if (mesh.count >= mesh.instanceMatrix.count) continue
             if (distance2 < 81 && mesh.userData.flex) nearby.push({ mesh, matrix, slot: mesh.count })
             mesh.setMatrixAt(mesh.count, matrix)
-            if (color) mesh.setColorAt(mesh.count, color)
+            if (color) {
+              mesh.setColorAt(mesh.count, color)
+              const sky = mesh.geometry.attributes.bankHorizon.array
+              for (let k = 0; k < 4; ++k) sky[4*mesh.count+k] = tile.sky[4*n+k]
+            }
             ++mesh.count
           }
         }
@@ -219,7 +269,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     batch(group, 'Ocotillo', ocotillos[0].canes, cane, 160),
     batch(group, 'Ocotillo • sparse', ocotillos[1].canes, cane, 160)
   ]
-  const twig = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })
+  const twig = distanceFade(new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), center, FAR, 'wood')
   const spines = ocotillos.map(({ detail }) => {
     const mesh = batch(group, 'Ocotillo • spines', detail, twig, 24, false)
     mesh.userData.reach = NEAR
@@ -267,7 +317,8 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     const dx = (a-b)/(2*e), dz = (c-d)/(2*e)
     const slope = dx*dx + dz*dz
     if (slope > limit*limit) return
-    return { y, dx, dz, slope, bend: max(Math.abs(a+b), Math.abs(c+d)) * .5 }
+    return { y, dx, dz, slope, bend: max(Math.abs(a+b), Math.abs(c+d)) * .5,
+      curve: (a+b+c+d) / (4*e*e) }
   }
 
   // Broad wavy patches break up the distribution without drawing a visible
@@ -278,7 +329,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     return clamp01(.075 + .41 * shade + pattern * .116)
   }
 
-  const plants = ring(FAR, (i, j, out) => {
+  const plants = ring(heightAt, FAR, (i, j, out) => {
     const random = randomFor(i, j, 473)
     for (let k = 0; k < 25; ++k) {
       const x = (i + ((k % 5) + random()) / 5) * TILE
@@ -306,7 +357,12 @@ export async function createDesert(scene, heightAt, surfaceAt) {
         const w = (.5 + 1.69 * size * size) * (family === 0 ? 1.15 : .88)
         const h = w * (.45 + shape * .43)
         place(out, vegetation[family], x, y, z, dir, w, h, w * (.68 + value * .39), tint)
-        contact(out, farShade, x, y, z, w * 1.51, dx, dz)
+        // A tangent can disappear into a hollow around the stem. Estimate
+        // the rise at the half-opacity radius of this patch using the same
+        // four footing samples. Keep even a large shrub within 15 mm.
+        const footprint = w * 1.51
+        const lift = min(.009, max(0, soil.curve) * (.235 * footprint) ** 2)
+        contact(out, farShade, x, y + lift, z, footprint, dx, dz)
       }
     }
   })
@@ -421,7 +477,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     }
   }
 
-  const deposits = ring(MID, (i, j, out) => {
+  const deposits = ring(heightAt, MID, (i, j, out) => {
     const settled = []
     for (let k = 0; k < 16; ++k) {
       const random = randomFor(i,j,6149+k)
@@ -463,7 +519,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     }
   }, 9)
 
-  const debris = ring(MID, (i, j, out) => {
+  const debris = ring(heightAt, MID, (i, j, out) => {
     const random = randomFor(i, j, 953)
     for (let k = 0; k < 90; ++k) {
       const x = (i + random()) * TILE, z = (j + random()) * TILE
@@ -487,12 +543,12 @@ export async function createDesert(scene, heightAt, surfaceAt) {
         if (!clearOfTrail(x, z, w)) continue
         const seat = y - min(.14*h, .002 + .21*bed.bend)
         place(out, w > .25 ? cobble[shape > .5 ? 1 : 0] : shingle, x, seat, z, dir, w, h, w * .82, rockTone(x,z,color))
-        contact(out, midShade, x, seat, z, w * 1.73, dx, dz)
+        contact(out, midShade, x, y, z, w * 1.73, dx, dz)
       }
     }
   })
 
-  const gravel = ring(NEAR, (i, j, out) => {
+  const gravel = ring(heightAt, NEAR, (i, j, out) => {
     const random = randomFor(i, j, 411)
     for (let k = 0; k < 29; ++k) {
       const cx = (i + random()) * TILE, cz = (j + random()) * TILE
@@ -537,7 +593,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       pressPlants(nearby, x, z, heading, true, clearance)
       for (const mesh of group.children) {
         mesh.visible = mesh.count > 0
-        for (const attr of [mesh.instanceMatrix, mesh.instanceColor]) {
+        for (const attr of [mesh.instanceMatrix, mesh.instanceColor, mesh.geometry.attributes.bankHorizon]) {
           if (!attr || !mesh.count) continue
           attr.clearUpdateRanges()
           attr.addUpdateRange(0, attr.itemSize * mesh.count)

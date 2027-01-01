@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {checkBurial} from './rock-checks.js'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
@@ -45,31 +46,7 @@ test('Elephant Trees preserves the open wash and both separated exposures',()=>{
 })
 
 test('all open edges of both east wall meshes are inside the elevation grid',()=>{
-  for(const {geo,x,z} of blocks){
-    const p=geo.getAttribute('position'),ix=geo.index.array,edges=new Map()
-    for(let i=0;i<ix.length;i+=3){
-      for(let j=0;j<3;j++){
-        const a=ix[i+j],b=ix[i+(j+1)%3]
-        const key=Math.min(a,b)*p.count+Math.max(a,b)
-        edges.set(key,(edges.get(key)??0)+1)
-      }
-    }
-    const a=new Vector3(),b=new Vector3(),q=new Vector3()
-    let boundary=0
-    for(const [key,count] of edges){
-      if(count===2)continue
-      assert.equal(count,1)
-      boundary++
-      a.fromBufferAttribute(p,Math.floor(key/p.count))
-      b.fromBufferAttribute(p,key%p.count)
-      const steps=Math.ceil(a.distanceTo(b)/.04)
-      for(let i=0;i<=steps;i++){
-        q.lerpVectors(a,b,i/steps)
-        assert.ok(terrain(x+q.x,z+q.z)-q.y>.55,'edge exposed at '+JSON.stringify(q))
-      }
-    }
-    assert.ok(boundary>100)
-  }
+  checkBurial(blocks,terrain)
 })
 
 test('the Defender can accelerate while the camera passes both projecting lips',()=>{

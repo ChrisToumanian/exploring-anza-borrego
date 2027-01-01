@@ -193,7 +193,7 @@ def sections(site, height, points):
     return side,back,zz,yy
 
 
-def triangulate(side,back,zz,yy,target,height):
+def triangulate(side,back,zz,yy,target,height,*,support=None):
     # Choose the shorter diagonal across each cell to follow narrow ridges.
     z,y = np.meshgrid(zz,yy,indexing='ij')
     v = np.column_stack((side.ravel(),y.ravel(),z.ravel()))
@@ -208,6 +208,7 @@ def triangulate(side,back,zz,yy,target,height):
     inside = (v[:,0]-back.ravel()>.48)&(height(v[:,0],v[:,2])>v[:,1]+1.55)
     for dz in (-.24,.24):
         inside &= height(v[:,0]-.15,v[:,2]+dz)>v[:,1]+.70
+    if support is not None:inside |= ~support.ravel()
     f = f[~np.all(inside[f],axis=1)]
     selected,indices = np.unique(f,return_inverse=True)
     offset = v[selected].mean(0)
@@ -217,7 +218,7 @@ def triangulate(side,back,zz,yy,target,height):
     return verts,faces
 
 
-def local_shade(side,zz,yy,v,f):
+def local_shade(side,zz,yy,v,f,step=STEP):
     # Cast directions in a cosine weighted hemisphere about the actual
     # simplified face. Only the added wall contributes to the near term.
     a,b,c = v[f].transpose(1,0,2)
@@ -238,7 +239,7 @@ def local_shade(side,zz,yy,v,f):
         hit = np.zeros(mask.sum())
         for length in [.09,.166,.31,.61,1.16]:
             x,y,z = (pos[mask]+ray*length).T
-            target = map_coordinates(side,[(z-zz[0])/STEP,(y-yy[0])/STEP],order=1,cval=1.e6)
+            target = map_coordinates(side,[(z-zz[0])/step,(y-yy[0])/step],order=1,cval=1.e6)
             hit = np.maximum(hit,smooth(-.02,.014,x-target)*(1.-.65*length))
         total += w
         blocked[mask] += hit*w[mask]
