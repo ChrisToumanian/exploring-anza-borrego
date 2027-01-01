@@ -1,4 +1,4 @@
-import {parallaxGLSL,reflectionUniforms} from './reflection.js'
+import {parallaxGLSL,reflectionUniforms,probeSafety} from './reflection.js'
 
 // The material atlas holds normal XY in RG and relative brightness in B.
 // Keep a single sampler for the two finishes and for the unpacked test scan.
@@ -32,7 +32,7 @@ export function finishRoof(material,gravellySand){
       #include <begin_vertex>
       roofPoint=vec4(position,max(0.,normal.y));
     `)
-    shader.fragmentShader=varying+'uniform samplerCube surroundings;\n'+finishScan(scan)+shader.fragmentShader
+    shader.fragmentShader=varying+probeSafety+'uniform samplerCube surroundings;\n'+finishScan(scan)+shader.fragmentShader
       .replace('#include <color_fragment>',`
         #include <color_fragment>
         // In the supplied mesh both gutters rise about 9 mm per metre.
@@ -68,10 +68,10 @@ export function finishRoof(material,gravellySand){
       .replace('#include <lights_fragment_end>',`
         vec3 roofN=inverseTransformDirection(geometryNormal,viewMatrix);
         vec3 roofBounce=textureLod(surroundings,roofN,5.8).rgb;
-        irradiance=mix(irradiance,PI*min(roofBounce,vec3(.88)),.23);
+        irradiance=mix(irradiance,PI*min(probeOr(roofBounce,irradiance/PI),vec3(.88)),.23);
         vec3 roofRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         float roofMip=clamp(log2(96.*material.roughness*material.roughness),2.,6.);
-        radiance=mix(radiance,textureLod(surroundings,roofRay,roofMip).rgb,.54);
+        radiance=mix(radiance,probeOr(textureLod(surroundings,roofRay,roofMip).rgb,radiance),.54);
         #include <lights_fragment_end>
       `)
       .replace('#include <aomap_fragment>',`
@@ -187,7 +187,7 @@ export function finishPaint(material, gravellySand) {
             textureGrad(surroundings,direction+spread*vec3(-1., 1.,-1.),dx,dy).rgb+
             textureGrad(surroundings,direction+spread*vec3( 1.,-1.,-1.),dx,dy).rgb);
           float localWeight=.90*(1.-smoothstep(.15,.33,blur));
-          clearcoatRadiance=mix(clearcoatRadiance,localSky,localWeight);
+          clearcoatRadiance=mix(clearcoatRadiance,probeOr(localSky,clearcoatRadiance),localWeight);
         #endif
       `)
   }

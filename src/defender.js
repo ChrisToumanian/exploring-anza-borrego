@@ -2,7 +2,7 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {axle,width,radius,droop,compression} from './drive.js'
 import {clastBlend} from './clasts.js'
-import {tintedGlass} from './reflection.js'
+import {tintedGlass,probeSafety} from './reflection.js'
 import {wheelLighting} from './tyres.js'
 
 // The supplied Sketchfab file uses centimetre scale twice. Bake its node
@@ -31,7 +31,7 @@ function bodyEnamel(m,scan){
         // upper shoulders pick up more sky, even on a broad flat door.
         float lift=(smoothstep(.48,1.80,bodyPoint.y)-.5)*(1.-abs(panelN.y));
         vec3 bounce=textureLod(surroundings,panelN+vec3(0.,.86*lift,0.),5.75).rgb;
-        irradiance=mix(irradiance,PI*min(bounce,vec3(.94)),.23);
+        irradiance=mix(irradiance,PI*min(probeOr(bounce,irradiance/PI),vec3(.94)),.23);
         vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         // Keep the broad reflection centred under the varnish at close
         // walls. Reuse the same depth correction, fading it out in dust.
@@ -39,7 +39,7 @@ function bodyEnamel(m,scan){
           panelRay=normalize(panelRay+coatShift*(1.-smoothstep(.36,.61,material.roughness)));
         #endif
         float panelMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
-        radiance=mix(radiance,textureLod(surroundings,panelRay,panelMip).rgb,.36);
+        radiance=mix(radiance,probeOr(textureLod(surroundings,panelRay,panelMip).rgb,radiance),.36);
         #include <lights_fragment_end>
       `)
       .replace('#include <aomap_fragment>',`
@@ -75,13 +75,13 @@ function trimReflection(m,strength){
   const probe=m.userData.probe={value:null}
   return shader=>{
     shader.uniforms.surroundings=probe
-    shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`
+    shader.fragmentShader=probeSafety+'uniform samplerCube surroundings;\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`
       #include <lights_fragment_maps>
       #ifdef RE_IndirectSpecular
         vec3 trimRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         float trimMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
         vec3 trimSky=textureLod(surroundings,trimRay,trimMip).rgb;
-        radiance=mix(radiance,trimSky,${strength}*(1.-smoothstep(.48,.84,material.roughness)));
+        radiance=mix(radiance,probeOr(trimSky,radiance),${strength}*(1.-smoothstep(.48,.84,material.roughness)));
       #endif
     `)
   }
@@ -245,7 +245,7 @@ function reflectedMetal(m,wheel) {
   m.customProgramCacheKey=()=>wheel?'cast-alloy':'side-mirror'
   m.onBeforeCompile=shader=>{
     shader.uniforms.surroundings=probe
-    shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader
+    shader.fragmentShader=probeSafety+'uniform samplerCube surroundings;\n'+shader.fragmentShader
     if(wheel)wheel.alloy(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',`
       #include <lights_fragment_maps>
@@ -253,7 +253,7 @@ function reflectedMetal(m,wheel) {
         vec3 localRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         float mip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
         vec3 field=textureLod(surroundings,localRay,mip).rgb;
-        radiance=mix(radiance,field,${wheel?'.56':'1.'});
+        radiance=mix(radiance,probeOr(field,radiance),${wheel?'.56':'1.'});
       #endif
     `)
   }

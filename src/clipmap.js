@@ -1,6 +1,8 @@
+import {terrainGrids,R} from './terrain-grid.js'
 import * as THREE from 'three'
 import {shelves} from './shelves.js'
 import {escarpment} from './escarpment.js'
+import strata from './strata.glsl?raw'
 import clasts from './clasts.glsl?raw'
 import stone from './bedrock.glsl?raw'
 import {sunset} from './light.js'
@@ -9,28 +11,9 @@ import soil from './soil.glsl?raw'
 import cloud from './cliff-volume.glsl?raw'
 import surface from './surface.glsl?raw'
 
-// The inner opening follows the finer ring, which can sit one grid step
-// east or south of the coarser grid. Four index buffers cover all phases.
-const R=112
-function grid(hole) {
-  const positions=[], indices=[]
-  const side=2*R+1
-  for(let z=-R;z<=R;z++)for(let x=-R;x<=R;x++) {
-    positions.push(x,0,z)
-    if(x===R||z===R)continue
-    const dx=x-(hole&1), dz=z-(hole>>1)
-    if(dx>=-R/2&&dx<R/2&&dz>=-R/2&&dz<R/2)continue
-    const a=(z+R)*side+R+x
-    indices.push(a,a+side,a+1, a+1,a+side,a+side+1)
-  }
-  const geo=new THREE.BufferGeometry()
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
-  geo.setIndex(indices)
-  return geo
-}
 export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   const inner=escarpment(heightAt,R)
-  const geometry=[0,1,2,3].map(grid)
+  const {coarse,shoulder,bank}=terrainGrids()
   const material=new THREE.MeshLambertMaterial({dithering:true})
   material.customProgramCacheKey=()=> 'fish-creek-land'
   material.onBeforeCompile=shader=>{
@@ -63,12 +46,13 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         }
         return mix(1.,max(.28,openSky),shelfStrength);
       }
-    `+cloud+stone+clasts+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    `+cloud+stone+strata+clasts+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
         vec2 phase = abs(p-center)/gridStep;
         float edge = smoothstep(82.,109.,max(phase.x,phase.y));
+        if(gridStep<.26)edge=smoothstep(122.,157.,max(phase.x,phase.y));
         // Morph odd vertices onto the neighbouring even lattice. At the rim
         // every remaining sample is an exact vertex of the parent grid.
         vec2 q = p - mod(position.xz,2.) * edge * gridStep;
@@ -199,7 +183,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           // Let pixel shading handle features below the local mesh spacing.
           // Use only world distance for coincident vertices on adjacent rings.
           float spacing=.03125*(1.+smoothstep(5.,8.,dist)+2.*smoothstep(8.,12.,dist)
-                    +4.*smoothstep(13.,18.,dist)+8.*smoothstep(19.,26.,dist)+16.*smoothstep(39.,50.,dist));
+                    +4.*smoothstep(13.,18.,dist)+8.*smoothstep(30.,39.,dist)+16.*smoothstep(42.,54.,dist));
           float fineWeight=upper?1.:1.-smoothstep(.12,.58,spacing/max(.025,objectNormal.y));
           float signal=clamp(cut.x*(.40+.61*fineWeight)+stoneFace*(1.1+3.22*fineWeight)+resolved*fineWeight*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
           float sigma=min(.045,.055*length(objectNormal.xz));
@@ -216,19 +200,31 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           if(upper)exposed=1.-smoothstep(.38,.89,objectNormal.y);
           exposed*=outcrop*(1.-smoothstep(74.,109.,dist));
           vFaceData=vec4(r,exposed);
-          if(!upper){
-            float high=vChannel.y*smoothstep(3.,6.,r.y-vChannel.x);
-            float strength=exposed*(1.-smoothstep(.14,.78,confidence))*(1.-smoothstep(32.,75.,dist));
-            float scale=mix(.48,1.,high);
-            float joints=.052*cut.x+.113*cut.w-.054*cut.y;
-            if(strength>.005){
-              float pattern=fractureSignal(r,axis,3.65).x;
-              joints+=.54*pattern;
-            }
-            fine+=strength*scale*clamp(joints,-.15,.14)*(.57+.43*fineWeight);
+          vec3 blockOffset=vec3(0.);
+          if(!upper&&exposed>.001){
+            // Follow the 2.86 m baseline for coherent blocks. A short
+            // stencil can rotate abruptly in tight joints along the wall.
+            vec3 outward=normalize(vec3(strike.x,2.86,strike.y));
+            float regular=smoothstep(.29,.81,dot(outward,objectNormal));
+            // Estimate which half-metre cells actually received the
+            // 4, 8 or 16 subdivisions in escarpment(). This keeps the
+            // narrowest cuts out of triangles spanning several metres.
+            float grade=.5*max(abs(objectNormal.x),abs(objectNormal.z))/max(.02,objectNormal.y);
+            float pitch=.25-.125*smoothstep(.32,.52,grade)-.0625*smoothstep(1.1,1.48,grade)
+                         -.03125*smoothstep(3.,3.6,grade);
+            float span3d=max(spacing,pitch)/max(.06,objectNormal.y);
+            float support=1.-smoothstep(.38,2.14,span3d);
+            float strength=exposed*regular*(.37+.63*support)
+                 *(1.-smoothstep(.16,.81,confidence))*(1.-smoothstep(42.,76.,dist));
+            float width=clamp(span3d*.21,.06,.31);
+            // Leave the clearance envelope of the original rock intact
+            // around the driver and the lens. Never displace scan meshes.
+            float room=smoothstep(2.45,4.75,dist)*smoothstep(.44,1.58,distance(cameraPosition,vGround));
+            float relief=strataField(r,width).x+.085*stoneFace*support;
+            blockOffset=outward*strength*(.14+.86*room)*clamp(relief,-.33,.29);
           }
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
-          vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
+          vec3 offset=(objectNormal*(laser+fine+gap)+blockOffset)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);
           // Extend the low bed into the blind strip above the sand,
           // leaving the tyre surface and scanned projections in place.
@@ -266,7 +262,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader='varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+clasts+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
@@ -298,7 +294,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   }
   const rings=[]
   for(let s=.25;s<=256;s*=2) {
-    const mesh=new THREE.Mesh(geometry[0],material)
+    const mesh=new THREE.Mesh(coarse[0],material)
     mesh.name='Ground '+s+'m'
     mesh.scale.setScalar(s)
     mesh.frustumCulled=false
@@ -308,14 +304,25 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     rings.push(mesh)
   }
   const ledges=shelves(scene,material,restoreFloor,uniforms)
+  // Extend the quarter-metre mesh to the far side of a typical wash.
+  // Keep this part static. The adaptive centre never has to stream the
+  // extra 104,448 triangles when following the vehicle.
+  const extensionMesh=new THREE.Mesh(bank,material)
+  extensionMesh.name='Ground far bank'
+  extensionMesh.scale.setScalar(.25)
+  extensionMesh.frustumCulled=false
+  extensionMesh.receiveShadow=true
+  scene.add(extensionMesh)
   function update(x,z,revision){
     ledges.update(x,z)
     for(let i=0;i<rings.length;i++){
       const mesh=rings[i],s=mesh.scale.x
       const ix=Math.floor(x/s),iz=Math.floor(z/s)
       mesh.position.set((ix&~1)*s,0,(iz&~1)*s)
-      mesh.geometry=i?geometry[(ix&1)+2*(iz&1)]:inner(mesh.position.x,mesh.position.z,revision)
+      const phase=(ix&1)+2*(iz&1)
+      mesh.geometry=i===1?shoulder[phase]:i?coarse[phase]:inner(mesh.position.x,mesh.position.z,revision)
     }
+    extensionMesh.position.copy(rings[0].position)
   }
   return {update,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
 }

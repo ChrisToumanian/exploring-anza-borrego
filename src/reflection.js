@@ -9,9 +9,20 @@ export function reflectionUniforms(){
   }
 }
 
+// A single invalid half-float can propagate through a whole mip chain.
+// Test the sampled RGB before any blend (even a zero weight propagates
+// NaN). Preserve every finite HDR value, including real black shadows.
+export const probeSafety=`
+  vec3 probeOr(vec3 hdr,vec3 fallback){
+    uvec3 bits=floatBitsToUint(abs(hdr));
+    return any(greaterThanEqual(bits,uvec3(0x7f800000u)))?fallback:hdr;
+  }
+`
+
 // The colour and depth are from the same six perspective views. Depth is
 // measured along each face's dominant axis, not along the reflected ray.
 export const parallaxGLSL=`
+  ${probeSafety}
   uniform samplerCube surroundings;
   uniform highp samplerCube surroundingsDepth;
   uniform vec3 reflectionOrigin;
@@ -91,10 +102,11 @@ export function tintedGlass() {
         vec3 reflected=textureGrad(surroundings,nearReflection(ray,paneEye),dFdx(ray),dFdy(ray)).rgb;
         // Low frequency skylight behind the specular reflection. Keep the
         // exterior opaque, with the strongest tint across the shaded edges.
-        vec3 broad=textureLod(surroundings,vec3(ray.x,.56+.39*ray.y,ray.z),5.4).rgb;
+        vec3 broad=probeOr(textureLod(surroundings,vec3(ray.x,.56+.39*ray.y,ray.z),5.4).rgb,
+                           vec3(.18,.205,.24));
         float daylight=dot(broad,vec3(.24,.68,.08));
         vec3 scatter=throughPane*filmAccess(panePoint)*(.011+.032*daylight/(daylight+.34));
-        vec3 glass=mix(vec3(.006,.008,.009)+scatter,reflected,reflectance);
+        vec3 glass=mix(vec3(.006,.008,.009)+scatter,probeOr(reflected,broad),reflectance);
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

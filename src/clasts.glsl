@@ -14,7 +14,8 @@ vec2 platePatch(vec2 cell,vec2 lattice,float level){
     vec3 seed=washHash(cell+vec2(33.,-8.));
     vec2 off=mat2(1.,0.,.5,.8660254)*(lattice-cell);
     off*=inversesqrt(1.+3.3*max(0.,dot(off,off)-.28));
-    off.x*=seed.z<0.?-1.:1.;
+    // Atlas rows run downward, with the upper beds at smaller indices.
+    off*=vec2(seed.z<0.?-1.:1.,-1.);
     bool tower=sel.z>-.075;
     vec2 at;
     if(tower){
@@ -22,11 +23,12 @@ vec2 platePatch(vec2 cell,vec2 lattice,float level){
             (sel.y<0.?vec2(620.,705.):vec2(1090.,566.)):
             (sel.y<0.?vec2(2060.,355.):vec2(2548.,272.));
         at=centre+vec2(301.,161.)*seed.xy+vec2(385.,228.)*off*(.95+.39*sel.y);
-        at.y-=off.x*(65.+53.*seed.x);
+        float dip=sel.x<0.?(sel.y<0.?.24:.54):(sel.y<0.?.27:.24);
+        at.y-=off.x*(.95+.39*sel.y)*385.*dip;
     }else{
         at=vec2(1536.,480.)+vec2(2048.,327.)*seed.xy+vec2(720.,397.)*off;
         // Remove most of the source dip before projecting onto a new bed.
-        at.y+=off.x*(sel.y<-.16?68.:sel.y<.21?110.:229.);
+        at.y+=off.x*(sel.y<-.16?82.:sel.y<.21?110.:294.);
     }
     vec3 uv=vec3(at.x/3072.,1.-at.y/960.,tower?2.:1.);
     vec3 raw=textureLod(rockFields,uv,level+(tower?0.:.73)).rgb;

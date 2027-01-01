@@ -555,20 +555,45 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float registered=0.;
     land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
     land*=bendDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
+    // The east shoulder continues the warmer rock exposed on the tower.
+    vec3 returnQ=vStone-vec3(-163.,20.,603.);
+    vec2 returnAxis=mat2(.75,-.66,.66,.75)*returnQ.xz;
+    float returnRange=returnAxis.x+2.3*wear.b;
+    float shoulderRock=smoothstep(9.,24.,returnRange)*(1.-smoothstep(42.,67.,returnRange))
+        *(1.-smoothstep(9.,23.,abs(returnAxis.y)+2.3*wear.r))
+        *smoothstep(-15.,-10.,returnQ.y+wear.r)*smoothstep(.17,.59,1.-topo.y)
+        *(1.-smoothstep(98.,190.,d))*(1.-smoothstep(0.,.86,registered));
+    land*=mix(vec3(1.),vec3(.89,.79,.69),shoulderRock);
     // Change the strength of the material on the same physical rock,
     // without introducing a second transparent mesh at the margin.
     float natural=vFaceData.w*(1.-smoothstep(.02,.77,registered))
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
+    float carved=0.;
     if(natural>.001){
         float mip=clamp(log2(max(1.,54.*sqrt(footprint*pixelSize))),.12,4.2);
         vec2 platesHere=fractureSignal(vFaceData.xyz,vAxis,mip);
         float fracture=clamp(platesHere.x,-.39,.3);
-        float projected=1.+2.02*fracture;
-        band=mix(band,projected+.39*(band-1.),natural*.92);
+        vec3 beds=strataField(vFaceData.xyz,min(.28,footprint));
+        float projected=1.+(2.11+shoulderRock*(.22+.53*smoothstep(.025,.18,-fracture)))*fracture;
+        float ledge=clamp(1.-.66*beds.y+.33*beds.x,.3,1.18);
+        band=mix(band,(projected+.38*(band-1.))*ledge,natural*.94);
+        land*=1.+vec3(.056,-.023,-.083)*beds.z*natural;
+        carved=natural*beds.x;
         float patina=platesHere.y*natural;
         land*=vec3(1.+.28*patina,1.-.15*patina,1.-.37*patina);
         cutDepth=mix(cutDepth,cutDepth*.44+fracture*2.,natural);
         photoSlope*=1.-.45*natural;
+        if(shoulderRock>.001){
+            float heightBed=returnQ.y-.151*returnQ.x-.026*returnQ.z+.124*wear.x+.08*scree.g;
+            float separation=min(min(abs(heightBed+8.8),abs(heightBed+5.2)),
+                                 min(abs(heightBed+1.1),abs(heightBed-5.5)));
+            float edge=.07+min(.18,footprint);
+            float seam=(1.-smoothstep(.0,edge,separation))*.07/edge;
+            float streak=smoothstep(-.28,.29,wear.y+1.16*scree.r-.38*scuff.g);
+            float recess=natural*shoulderRock*seam*(.24+.76*streak);
+            band*=1.-.62*recess;
+            cutDepth-=.25*recess;
+        }
     }
     // Concentrate fallen fragments in the concave pockets fed by an
     // uphill scarp. Match the same 4 m support field used by the CPU.
@@ -607,6 +632,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     layerSlope+=.067*cuts*inversesqrt(1.+.018*dot(cuts,cuts));
     vec3 stoneSlope=(dFdx(clastDepth)*S+dFdy(clastDepth)*T)*sign(det)/max(1.e-7,abs(det));
     layerSlope+=stoneSlope*inversesqrt(1.+.75*dot(stoneSlope,stoneSlope));
+    // Shading follows the same signed height used for displacement,
+    // including lips which are too small to resolve between vertices.
+    vec3 ledgeSlope=(dFdx(carved)*S+dFdy(carved)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope+=.88*ledgeSlope*inversesqrt(1.+.94*dot(ledgeSlope,ledgeSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     // Preserve the local aerial tone before adding the cracked aggregate.
