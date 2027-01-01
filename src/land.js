@@ -3,12 +3,15 @@ import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
 import {regionalRock} from './regional.js'
 import {addScree,screeData} from './scree.js'
+import {loadSunlight} from './sunlight.js'
 import {washDatum} from './wash.js'
 import {trails} from './trails.js'
 import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
+import {horizonSize} from './salton.js'
 import {eye,projector,bendEye,bendProjection} from './tower.js'
 import {applyFloor} from './shelves.js'
+import {windCaves} from './wind-caves.js'
 import {loadGroup} from './load-group.js'
 
 const base=import.meta.env.BASE_URL
@@ -107,7 +110,6 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   const uniforms={
     // Use one clearance envelope for the main pass and every reflection.
     chaseEye:{value:chaseEye??new THREE.Vector3()},
-    sunlight:{value:1},
     bendProjection:{value:bendProjection},
     bendEye:{value:bendEye.clone().sub(new THREE.Vector3(32768,128,-2048))},
     towerProjection:{value:projector},
@@ -127,6 +129,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   }
   const rangeWidth=4608
   const coarse=decode('ranges',rangeWidth)
+  const horizon=decode('salton',horizonSize)
   const satellite=loadImage('land/satellite.webp')
   const maps=materials()
   const screeMap=screeData(base).catch(e=>{console.warn('Scree layer unavailable',e);return null})
@@ -141,7 +144,17 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   uniforms.localDEM={value:atlas}
   uniforms.layers={value:layers}
   uniforms.intervals={value:intervals}
-  const blank=grid(new Float32Array(4),2)
+  // A quartet of separate texture samplers would exceed the 16 units
+  // available on some devices. Match the DEM layers by tile parity.
+  const imagery=new THREE.DataArrayTexture(new Uint8Array(4*size*size*4),size,size,4)
+  imagery.magFilter=THREE.LinearFilter
+  imagery.minFilter=THREE.LinearMipmapLinearFilter
+  imagery.generateMipmaps=true
+  imagery.anisotropy=4
+  uniforms.imagery={value:imagery}
+  const copy=document.createElement('canvas')
+  copy.width=copy.height=size
+  const ortho=copy.getContext('2d',{willReadFrequently:true})
   let tileX, tileZ, revision=0, timer=0
   function fetchTile(i,j) {
     const key=i+'_'+j
@@ -152,7 +165,6 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
       ctx.drawImage(image.image,0,0,512,512)
       const pixels=ctx.getImageData(0,0,512,512).data
       tiles.set(key,{i,j,data,n,k,image,pixels})
-      renderer.initTexture(image)
     }).finally(()=>loading.delete(key))
     loading.set(key,pending)
     return pending
@@ -177,8 +189,11 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
           resident[slot]=t
           atlas.addLayerUpdate(slot)
           atlas.needsUpdate=true
+          ortho.drawImage(t.image.image,0,0,size,size)
+          imagery.image.data.set(ortho.getImageData(0,0,size,size).data,slot*size*size*4)
+          imagery.addLayerUpdate(slot)
+          imagery.needsUpdate=true
         }
-        ;(uniforms['a'+a]??={}).value=t?.image??blank
       })
       revision++
       for(const [key,t] of tiles){
@@ -191,9 +206,10 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   }
   tileX=round(start.x/size)-1
   tileZ=round(start.z/size)-1
-  const [rangeData,sat,detail,loose]=await loadGroup([
-    coarse,satellite,maps,screeMap,setTiles(tileX,tileZ),...corridor
+  const [rangeData,sat,detail,loose,sun,distant]=await loadGroup([
+    coarse,satellite,maps,screeMap,loadSunlight(base),horizon,setTiles(tileX,tileZ),...corridor
   ],progress)
+  uniforms.sunAtlas={value:sun}
   const datum=washDatum(gorge)
   if(loose)addScree(datum,loose)
   const deposits=regionalRock(heightAt,datum,!!loose)
@@ -202,16 +218,22 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   uniforms.rockCorner={value:deposits.origin}
   uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
+  uniforms.horizon={value:grid(distant,horizonSize)}
   uniforms.satellite={value:sat}
   Object.assign(uniforms,detail)
   const cliffs=cliffVolume(uniforms)
   cliffs(start.x,start.z,0)
-  const rings=clipmap(scene,uniforms,heightAt,floor=>{
+  function restoreFloor(floor){
     applyFloor(gorge,floor)
     uniforms.corridor.value.addLayerUpdate(2)
     uniforms.corridor.value.needsUpdate=true
     revision++
-  })
+  }
+  const rings=clipmap(scene,uniforms,heightAt,restoreFloor)
+  const caves=windCaves(scene,detail.aggregateFields,restoreFloor)
+  await caves.update(start.x,start.z)
+  const visibleHeight=(x,z)=>Math.max(heightAt(x,z),caves.heightAt(x,z))
+  const wallDistance=(x,y,z)=>Math.min(rings.wallDistance(x,y,z),caves.wallDistance(x,y,z))
   const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
   function heightAt(x,z) {
     const t=locate(x,z)
@@ -247,6 +269,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
       tileX=i;tileZ=j
       setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
     }
+    caves.update(x,z)
     deposits.update(x,z,revision)
     cliffs(x,z,dt)
     rings.update(x,z,revision)
@@ -254,9 +277,13 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     seen=revision
     return changed
   }
-  return {heightAt,surfaceAt,screeAt,ledgeAt:rings.ledgeAt,wallDistance:rings.wallDistance,
+  function setQuality(level){
+    rings.setQuality(level)
+    caves.setQuality(level)
+  }
+  return {heightAt:visibleHeight,surfaceAt,screeAt,setQuality,ledgeAt:rings.ledgeAt,wallDistance,
     get shelter(){return uniforms.shelfShade.value},
     get survey(){return uniforms.surveyFade.value===1?uniforms.cliffVoxels.value:null},
     get surveyFading(){const f=uniforms.surveyFade.value;return f>0&&f<1},
-    rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
+    rockFields:detail.rockFields,soilAt:createSoil(visibleHeight,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update}
 }

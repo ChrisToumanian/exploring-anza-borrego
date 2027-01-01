@@ -6,7 +6,9 @@ import {createDefender} from './defender.js'
 import {createDesert} from './desert.js'
 import {createLand} from './land.js'
 import {controls} from './controls.js'
+import {pauseMenu,presets,applyQuality} from './graphics.js'
 import {driver} from './drive.js'
+import {findRecovery,footingScore} from './recovery.js'
 import {driveLoop} from './drive-loop.js'
 import {sceneRedraw} from './redraw.js'
 import {light} from './light.js'
@@ -18,7 +20,7 @@ import {driveSound} from './sound.js'
 import {startAtFold} from './fold-data.js'
 import {fold} from './fold.js'
 import {foldMaterial} from './fold-material.js'
-import {inspectionStart} from './inspection.js'
+import {inspectionStart,fieldCamera} from './inspection.js'
 import {tiltedSlab} from './slab.js'
 import {landmarks} from './landmarks.js'
 import {loadGroup} from './load-group.js'
@@ -50,18 +52,17 @@ export async function run(progress){
   const scene=new THREE.Scene()
   scene.fog=new THREE.FogExp2(0xc9afac,.00047)
   const camera=new THREE.PerspectiveCamera(54,1,.14,48000)
+  const menu=pauseMenu(document.getElementById('paused'))
+  let level=menu.level
   let resized=true
   function resize(){
     resized=true
-    camera.aspect=innerWidth/innerHeight
-    camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(3800000/(innerWidth*innerHeight))))
-    renderer.setSize(innerWidth,innerHeight,false)
+    menu.resize(renderer,camera,window,level)
   }
   resize()
   addEventListener('resize',resize)
   const film=createFilm(renderer,camera)
-  const input=still?()=>({throttle:0,reverse:0,brake:0,steer:0,yaw:0,pitch:0,zoom:0,looking:false,pause:false}):controls(canvas)
+  const input=still?()=>({throttle:0,reverse:0,brake:0,steer:0,yaw:0,pitch:0,zoom:0,looking:false,pause:false}):controls(canvas,menu)
   const engine=still?()=>{}:driveSound()
   // The terrain and both panoramas load concurrently. Weight the phases
   // independently of completion order and reserve the end for rendering.
@@ -70,7 +71,7 @@ export async function run(progress){
   landscape()
   const [land,illuminate]=await Promise.all([
     createLand(scene,start,renderer,f=>{terrain=f;landscape()},camera.position),
-    light(scene,renderer,f=>{sky=f;landscape()})
+    light(scene,renderer,f=>{sky=f;landscape()},level)
   ])
   progress(.65)
   const {surfaceAt}=land
@@ -88,10 +89,32 @@ export async function run(progress){
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
+  applyQuality(level,scene,land,desert)
   const redraw=sceneRedraw(scene,land,camera,reflect)
   const sim=driver(start,heightAt,surfaceAt,land.soilAt,land.pavement)
   const s=sim.state
-  const follow=chase(camera,s,ground,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
+  const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z))
+  let follow=chase(camera,s,ground,distanceToRock)
+  function recoverVehicle(){
+    const rejected=[]
+    for(let attempt=0;attempt<4;attempt++){
+      const pose=findRecovery(s,heightAt,distanceToRock,rejected)
+      if(!pose)break
+      // Farther candidates may have been outside the tyre collision cache.
+      desert.update(pose.x,pose.z,pose.heading)
+      if(!Number.isFinite(footingScore(pose,heightAt,distanceToRock))){
+        rejected.push(pose)
+        continue
+      }
+      sim.reset(pose)
+      s.anticline=false
+      s.view=undefined
+      follow=chase(camera,s,ground,distanceToRock)
+      return true
+    }
+    desert.update(s.x,s.z,s.heading,s.clearance)
+    return false
+  }
   const dust=wake(scene,ground,land.pavement)
   const points=landmarks(scene,land.heightAt)
   let launch,accumulator=0,ready=false,frames=0,since=performance.now()
@@ -99,19 +122,62 @@ export async function run(progress){
   const instruments=createInstruments(land.heightAt)
   const motor=dieselDrive()
   let time=0,paused=false
+  let switching=false,resumePending=false
+  async function prepareSelectedLevel(){
+    switching=true
+    menu.preparing(true)
+    // Let the browser paint feedback before allocating the HDR targets.
+    await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))
+    try{
+      const next=menu.level
+      await illuminate.setQuality(next)
+      const terrainChanged=(level===0)!==(next===0)
+      level=next
+      resize()
+      applyQuality(level,scene,land,desert)
+      if(terrainChanged)await warmUp()
+      reflect.invalidate()
+      resumePending=true
+    }catch(error){
+      console.error(error)
+      document.getElementById('recovery-message').textContent='Could not prepare graphics. Try a lower setting.'
+    }finally{
+      menu.preparing(false)
+      switching=false
+    }
+  }
   const fixed=1/120
   function draw(now,dt) {
-    if(document.hidden)return
+    if(document.hidden||switching)return
     const c=input(dt)
+    if(resumePending){
+      resumePending=false
+      c.pause=true
+      dt=0
+    }
+    if(paused&&c.reset&&menu.recover(recoverVehicle)){
+      // Show the safe pose before advancing the simulation again.
+      c.pause=true
+      dt=0
+      resized=true
+      reflect.invalidate()
+    }
+    // During a drag the menu previews the resolution without redrawing
+    // the world. Pay for only the final selection, never the intervening stops.
+    if(paused&&c.pause&&level!==menu.level){
+      prepareSelectedLevel()
+      return
+    }
     if(c.pause){
       launch=undefined
       paused=!paused
       instruments.pause(paused)
+      menu.pause(paused,c.menuAxis)
       if(paused)engine.mute()
       accumulator=0
     }
     if(paused&&ready){
-      if(resized)film(scene)
+      if(resized)film(scene,presets[level])
       resized=false
       return
     }
@@ -158,14 +224,17 @@ export async function run(progress){
     }
     resized=false
     follow(dt,c,present)
+    if(import.meta.env.DEV&&still&&fieldCamera(camera,new URLSearchParams(location.search).get('check'))){
+      rover.root.visible=false
+    }
     if(!present)return
     rover.root.position.set(s.x,s.y,s.z)
     rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
     rover.update({...s,dt})
     contact()
-    land.light(illuminate(s,land.heightAt))
-    reflect()
-    const stats=film(scene)
+    illuminate(s,land.heightAt)
+    reflect(presets[level].cadence)
+    const stats=film(scene,presets[level])
     if(profile && ++frames===240) {
       console.debug(Math.round(240000/(now-since))+' fps',Math.round(s.x),Math.round(s.z))
       since=now
@@ -177,7 +246,22 @@ export async function run(progress){
       console.info('Fish Creek Wash ready',stats.calls,'draw calls',stats.triangles,'triangles')
     }
   }
-  progress(.90)
+  // The initial reflection sweep and film pass use linear render targets.
+  // Warm the same shader variants without holding the UI on a synchronous
+  // first draw while the driver compiles the terrain program.
+  async function warmUp(){
+    const target=new THREE.WebGLRenderTarget(1,1)
+    renderer.setRenderTarget(target)
+    try{
+      await renderer.compileAsync(scene,camera)
+    }finally{
+      renderer.setRenderTarget(null)
+      target.dispose()
+    }
+  }
+  progress(.90,'Preparing graphics')
+  await warmUp()
+  progress(.97,'Rendering')
   // Keep startup errors on the loading screen through the first visible
   // frame, including the initial reflection capture and terrain upload.
   while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)

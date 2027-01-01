@@ -23,19 +23,32 @@ function ramp(x,lo,hi) {
 }
 
 export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
-  const s={...start,speed:0,steer:0,brake:0,pitch:0,roll:0,y:0,offsets:[0,0,0,0],grade:0,rough:0,
-    sink:[0,0,0,0],softness:0,slip:0,wheelSpeed:0,airborne:false,airTime:0,verticalSpeed:0,clearance:0,landing:0}
-  const power=powertrain(s,radius)
+  const s={...start,offsets:[0,0,0,0],sink:[0,0,0,0]}
+  const seats=[0,0,0,0],fall=[0,0,0,0]
+  let power
   let wheels=[0,0,0,0],next=[0,0,0,0],crossGrade=0
-  let vr=0, vp=0, accel=0, yawRate=0, previousGround=0, flightScale=1
-  let pressure=0, shiftTime=0, shiftDir=0, driveDir=0, wheelSpin=0, spin=0
+  let vr,vp,accel,yawRate,previousGround,flightScale
+  let pressure,shiftTime,shiftDir,driveDir,wheelSpin,spin
   function contacts(out,x,z,dx,dz){
     for(let i=0;i<4;i++){
       const r=(i%2-.5)*width, f=(i<2?.5:-.5)*axle
       out[i]=heightAt(x+dx*f-dz*r,z+dz*f+dx*r)
     }
   }
-  contacts(wheels,s.x,s.z,sin(s.heading),-cos(s.heading))
+  function reset({x,z,heading}){
+    // The camera, tyres and effects keep references to this state and its arrays.
+    Object.assign(s,{x,z,heading,speed:0,steer:0,brake:0,softness:0,slip:0,wheelSpeed:0,
+      airborne:false,airTime:0,verticalSpeed:0,clearance:0,landing:0})
+    s.sink.fill(0)
+    s.offsets.fill(0)
+    vr=vp=accel=yawRate=previousGround=0
+    flightScale=1
+    pressure=shiftTime=shiftDir=driveDir=wheelSpin=spin=0
+    power=powertrain(s,radius)
+    contacts(wheels,x,z,sin(heading),-cos(heading))
+    stance(0)
+    return s
+  }
   function hitsWall(x,z,dx,dz,travel,oldHeading){
     // Reject the proposed pose before a wheel on a cliff can jack up the
     // whole suspension. Include the sweep of the outer wheel when turning.
@@ -53,11 +66,27 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const roll=s.airborne?tan(s.roll):side
     const base=s.airborne?s.y:y
     for(const [f,r,limit] of guards){
-      const h=heightAt(x+dx*f-dz*r,z+dz*f+dx*r)
+      const gx=x+dx*f-dz*r,gz=z+dz*f+dx*r
+      const h=heightAt(gx,gz)
       if(h<=base+f*pitch+r*roll+limit)continue
-      // If already touching a bank, allow movement away from it.
       const u=sin(oldHeading),v=-cos(oldHeading)
-      if(h>heightAt(s.x+u*f-v*r,s.z+v*f+u*r)+1e-7)return true
+      const px=s.x+u*f-v*r,pz=s.z+v*f+u*r
+      const climb=h-heightAt(px,pz)
+      if(climb<=1e-7)continue
+      // A dropping axle lowers the fitted plane under the sill. The lip it
+      // just left may still slope gently uphill under a shoulder or bumper.
+      // Reject steep entries, including the outer corner's sweep in a turn.
+      if(s.airborne||climb>.72*hypot(gx-px,gz-pz))return true
+      const dir=sign((gx-px)*dx+(gz-pz)*dz)
+      const high=max(fl,fr,rl,rr)
+      if(dir*grade<-.075 && h<=high+.15)continue
+      // Once the last tyre has dropped, only the trailing bodywork can
+      // still overlap the shelf. Confirm it continues behind the probe
+      // and drops away within the rear overhang plus one tyre radius.
+      if(f*dir<0 && h>high &&
+        h-heightAt(px-dx*dir*radius,pz-dz*dir*radius)<.20 &&
+        h-heightAt(gx+dx*dir*1.4,gz+dz*dir*1.4)>.20)continue
+      return true
     }
     return false
   }
@@ -103,14 +132,31 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     s.grade=grade
     s.rough=abs(fl+rr-fr-rl)*.5
     if(soilAt&&!s.airborne)settle(dt)
-    const [sinkFL,sinkFR,sinkRL,sinkRR]=s.sink
-    const y=(fl+fr+rl+rr-sinkFL-sinkFR-sinkRL-sinkRR)*.25
-    const bedGrade=grade-(sinkFL+sinkFR-sinkRL-sinkRR)*.5/axle
-    const bedSide=side-(sinkFR+sinkRR-sinkFL-sinkRL)*.5/width
+    // At crawl speed a sharp step can remove a spring's support in one
+    // tick. Let that corner fall under gravity instead of snapping the
+    // body down. Actual tyre gaps and collision still use measured ground.
+    const speed=abs(s.speed)
+    let dropping=false
+    for(let i=0;i<4;i++){
+      const floor=wheels[i]-s.sink[i]
+      if(dt && (fall[i] || !s.airborne && speed<8 && seats[i]-floor>compression)){
+        seats[i]-=(fall[i]+gravity*.5*dt)*dt
+        if(seats[i]>floor){
+          fall[i]+=gravity*dt
+          dropping=true
+          continue
+        }
+      }
+      seats[i]=floor
+      fall[i]=0
+    }
+    const [fLeft,fRight,rLeft,rRight]=seats
+    const y=(fLeft+fRight+rLeft+rRight)*.25
+    const bedGrade=(fLeft+fRight-rLeft-rRight)*.5/axle
+    const bedSide=(fRight+rRight-fLeft-rLeft)*.5/width
     const pitch=atan2(bedGrade,1)+accel*.0025
     const roll=atan2(bedSide,hypot(1,bedGrade))+yawRate*s.speed*.004
     if(!dt) {s.pitch=pitch;s.roll=roll;s.y=y}
-    const speed=abs(s.speed)
     const groundRate=dt?clamp((y-previousGround)/dt,-speed*.6,speed*.6):0
     previousGround=y
     s.landing=max(0,s.landing-dt*3.3)
@@ -180,19 +226,19 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       s.airborne=false
       s.airTime=0
       if(soilAt)settle(0)
-    } else if(!s.airborne && speed>=8 && gap>.03 && !s.landing) {
+    } else if(!s.airborne && (speed>=8||dropping) && gap>.03 && !s.landing) {
       s.airborne=true
       if(s.softness)spin=0 // Don't replay the launch pedal on touchdown.
       s.softness=0
       s.sink.fill(0)
-      flightScale=Math.sqrt(max(.64,1-(s.verticalSpeed/speed)**2))
+      flightScale=speed<8?1:Math.sqrt(max(.64,1-(s.verticalSpeed/speed)**2))
       vp=clamp((s.pitch-oldPitch)/dt,-1.6,1.6)
       vr=clamp(vr,-.23,.23)
       yawRate=0
     }
     s.clearance=max(0,gap)
   }
-  stance(0)
+  reset(start)
   function terrainLoad(speed,track){
     let rough=s.rough,packed=0
     if(pavementAt){
@@ -341,5 +387,5 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     s.slip=abs(wheelSpin)
     s.wheelSpeed=v+wheelSpin*7.35
   }
-  return {state:s,step}
+  return {state:s,step,reset}
 }

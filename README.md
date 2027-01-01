@@ -26,6 +26,12 @@ Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds shi
 | Look around | Drag in the direction you want to look | Right stick |
 | Move camera closer or farther | Mouse wheel | Left or right bumper |
 | Pause, see controls and resume | Escape | Start / Menu |
+| Graphics quality while paused | Slider, ← → or Home and End | D-pad or left stick |
+| Reset vehicle while paused | Reset vehicle button or R | Top face button, Y on Xbox |
+
+Drag the slider or click Low, Medium, High or Maximum. The resolution previews immediately and the selected preset applies on resume. The browser saves the selection. [Start directly on Low](http://127.0.0.1:5178/?quality=low) to reduce the initial sky download, effects and terrain detail. This link overrides the saved setting on each load. A first shader compilation can take considerably longer than a repeat visit. The reset searches for an open patch near the Defender, checks tyre contact, body clearance and room to move, then resumes at rest. It leaves the game paused if no safe ground is found.
+
+Drive at the [Wind Caves](http://127.0.0.1:5178/?check=caves), look across at [Elephant Knees](http://127.0.0.1:5178/?check=knees), or try the [high ridge facing the Salton Sea](http://127.0.0.1:5178/?check=salton). The original start at the anticline is unchanged. See the [Wind Caves field notes](docs/wind-caves.md), [Elephant Knees survey](docs/knees.md), [fixed sunlight](docs/sunlight.md) and [Salton Sea data](docs/salton.md).
 
 The north-up map covers 3.5 × 2.16 km and highlights the nearest trail in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin. [View the controls overlay](docs/screenshots/controls.jpg).
 

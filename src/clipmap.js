@@ -1,11 +1,15 @@
-import {terrainGrids,R} from './terrain-grid.js'
+import {terrainGrids,compactGrids,R} from './terrain-grid.js'
 import * as THREE from 'three'
 import {shelves} from './shelves.js'
+import {elephantKnees} from './knees.js'
+import kneesMask from './knees.glsl?raw'
 import {escarpment} from './escarpment.js'
 import strata from './strata.glsl?raw'
 import clasts from './clasts.glsl?raw'
 import stone from './bedrock.glsl?raw'
-import {sunset} from './light.js'
+import {sunset,terrainSun} from './light.js'
+import {curvature,horizonMaterial,valleyAir} from './salton.js'
+import sunlight from './sunlight.glsl?raw'
 import heights from './relief.glsl?raw'
 import soil from './soil.glsl?raw'
 import cloud from './cliff-volume.glsl?raw'
@@ -15,13 +19,16 @@ const cliffVaryings='varying float vExposed,vRise,vAxis;\n'
 export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   const inner=escarpment(heightAt,R)
   const {coarse,shoulder,bank}=terrainGrids()
+  const gridRadius=uniforms.gridRadius={value:R}
   const material=new THREE.MeshLambertMaterial({dithering:true})
   material.customProgramCacheKey=()=> 'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
+    shader.uniforms.terrainSun={value:terrainSun}
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=cliffVaryings+`
+    shader.vertexShader=cliffVaryings+curvature+`
       attribute float cavity;
+      uniform float gridRadius;
       uniform highp sampler2D washDatum;
       uniform vec3 chaseEye;
       uniform vec2 rockCorner;
@@ -48,12 +55,12 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         }
         return mix(1.,max(.28,openSky),shelfStrength);
       }
-    `+cloud+stone+strata+clasts+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    `+cloud+stone+strata+clasts+heights+kneesMask+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
         vec2 phase = abs(p-center)/gridStep;
-        float edge = smoothstep(82.,109.,max(phase.x,phase.y));
+        float edge = smoothstep(gridRadius*(82./112.),gridRadius-3.,max(phase.x,phase.y));
         if(gridStep<.26)edge=smoothstep(130.,157.,max(phase.x,phase.y));
         // Morph odd vertices onto the neighbouring even lattice. At the rim
         // every remaining sample is an exact vertex of the parent grid.
@@ -80,15 +87,16 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         bool upper=position.y>0.;
         if(upper)q=p;
         float dist=distance(q,center);
-        float altitude=elevation(q);
+        float altitude=elevation(q)-planetDrop(dist);
         if(upper)altitude=mix(position.y,min(position.y,altitude-4.),smoothstep(380.,600.,dist));
-        vGround = vec3(q.x,altitude,q.y);
         vec3 objectNormal = relief(q,altitude,gridStep,edge);
+        altitude-=kneesDrop(q);
+        vGround = vec3(q.x,altitude,q.y);
         if(upper){
           objectNormal=normalize(normal);
           // Baked visibility reaches inside narrow joints below the
           // resolution of the broader sky visibility volume.
-          vLight.y=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
+          vAmbient=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
         }
         vStone=vGround-wallOrigin;
         vExposed=0.;
@@ -109,6 +117,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         vAxis=smoothstep(.22,.78,abs(objectNormal.z));
         vSlope=objectNormal;
         vSand=upper?0.:deposit(q,altitude,objectNormal);
+        #ifndef LOW_TERRAIN
         if(objectNormal.y<.942&&dist<112.){
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
           float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
@@ -126,7 +135,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             objectNormal=normalize(mix(objectNormal,fineN,floorWeight));
             vSlope=objectNormal;
             // Keep sky occlusion and lose the spurious second cavity.
-            vLight.y=mix(vLight.y,max(vLight.y,.824),floorWeight);
+            vAmbient=mix(vAmbient,max(vAmbient,.824),floorWeight);
           }
           float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
@@ -139,7 +148,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             // deep cavity at the foot of a near-vertical bank. Use the
             // broader sky estimate under the projecting rock instead.
             float sheer=(1.-smoothstep(.14,.46,objectNormal.y))*smoothstep(.50,1.31,vRise);
-            vLight.y=mix(vLight.y,.91+.17*objectNormal.y,sheer*weight*outcrop*.80);
+            vAmbient=mix(vAmbient,.91+.17*objectNormal.y,sheer*weight*outcrop*.80);
             vSlope=objectNormal;
             vGround.y=altitude;
             vStone.y=altitude-wallOrigin.y;
@@ -323,10 +332,11 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vGround+=offset;
           vStone+=offset;
         }
+        #endif
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+sunlight+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal,ledgeSky; diffuseColor.rgb=sediment(roughNormal,ledgeSky,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
@@ -341,38 +351,39 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         // the wall. Keep a soft transition on the edge of the silhouette.
         float exposure=dot(vSlope,skySun);
         float access=mix(1.,smoothstep(-.15,.29,exposure),1.-smoothstep(.43,.82,vSlope.y));
-        directLight.color *= (.018+.982*vLight.x*access)/sunlight;`
-      ))
+        directLight.color = terrainSun*(.018+.982*hillSun(vGround.xz)*access);`
+      ).replace('directionalLightShadow.shadowIntensity,',
+                'directionalLightShadow.shadowIntensity * shadowBorder(vDirectionalShadowCoord[ i ]),'))
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,surfaceUnit(vSlope,roughNormal).y);
         vec3 ambient=rockBounce(roughNormal,wall,reflectedLight.indirectDiffuse,diffuseColor.rgb);
-        outgoingLight=ambient*vLight.y*skylight*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
+        outgoingLight=ambient*vAmbient*skylight*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')
+      .replace('#include <common>',valleyAir+'\n#include <common>')
       .replace('#include <tonemapping_fragment>',`
         vec3 ray=vGround-cameraPosition;
         float range=length(ray);
         float forwardGlow=pow(max(dot(normalize(ray),normalize(skySun)),0.),5.);
-        float veil=1.-exp(-(.00013+.000049*forwardGlow)*range);
-        vec3 dust=mix(vec3(.504,.464,.552),vec3(.878,.703,.636),smoothstep(2500.,25000.,range));
-        dust+=forwardGlow*vec3(.34,.172,.037);
-        gl_FragColor.rgb=mix(gl_FragColor.rgb,pow(dust,vec3(2.23))*.86,veil);
+        gl_FragColor.rgb=valleyAir(gl_FragColor.rgb,range,forwardGlow);
         #include <tonemapping_fragment>
       `)
   }
-  const rings=[]
-  for(let s=.25;s<=256;s*=2) {
-    const mesh=new THREE.Mesh(coarse[0],material)
+  const rings=[],distant=horizonMaterial(uniforms,sunlight)
+  for(let s=.25;s<=2048;s*=2) {
+    const mesh=new THREE.Mesh(coarse[0],s>=256?distant:material)
     mesh.name='Ground '+s+'m'
     mesh.scale.setScalar(s)
     mesh.frustumCulled=false
+    mesh.visible=s<=1024
     mesh.receiveShadow=true
     mesh.renderOrder=rings.length
     scene.add(mesh)
     rings.push(mesh)
   }
   const ledges=shelves(scene,material,restoreFloor,uniforms)
+  const knees=elephantKnees(scene,uniforms)
   // Extend the quarter-metre mesh to the far side of a typical wash.
   // Keep this part static. The adaptive centre never has to stream the
   // extra 104,448 triangles when following the vehicle.
@@ -382,16 +393,42 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   extensionMesh.frustumCulled=false
   extensionMesh.receiveShadow=true
   scene.add(extensionMesh)
-  function update(x,z,revision){
-    ledges.update(x,z)
+  const budgets=new Map()
+  let compact,last
+  function setQuality(level){
+    // Compile only the selected shader on startup. Low still uses the same
+    // DEM, surveyed overhangs, roads and lighting as the detail pass.
+    if((level===0)!==!!material.defines?.LOW_TERRAIN){
+      material.defines??={}
+      if(level===0)material.defines.LOW_TERRAIN=1
+      else delete material.defines.LOW_TERRAIN
+      material.needsUpdate=true
+    }
+    const radius=[52,80,R,R][level]
+    if(level<3&&!budgets.has(radius))budgets.set(radius,compactGrids(radius))
+    compact=level<3?budgets.get(radius):null
+    gridRadius.value=radius
+    extensionMesh.visible=rings[0].visible=!compact
+    rings.at(-1).visible=level<2
+    if(last)place(...last)
+  }
+  function place(x,z,revision){
     for(let i=0;i<rings.length;i++){
       const mesh=rings[i],s=mesh.scale.x
+      if(!mesh.visible)continue
       const ix=Math.floor(x/s),iz=Math.floor(z/s)
       mesh.position.set((ix&~1)*s,0,(iz&~1)*s)
       const phase=(ix&1)+2*(iz&1)
-      mesh.geometry=i===1?shoulder[phase]:i?coarse[phase]:inner(mesh.position.x,mesh.position.z,revision)
+      if(compact)mesh.geometry=i===1?compact.center:compact.coarse[phase]
+      else mesh.geometry=i===1?shoulder[phase]:i?coarse[phase]:inner(mesh.position.x,mesh.position.z,revision)
     }
     extensionMesh.position.copy(rings[0].position)
   }
-  return {update,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
+  function update(x,z,revision){
+    ledges.update(x,z)
+    knees(x,z)
+    last=[x,z,revision]
+    place(x,z,revision)
+  }
+  return {update,setQuality,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
 }

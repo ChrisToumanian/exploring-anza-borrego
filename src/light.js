@@ -7,11 +7,29 @@ import {loadGroup} from './load-group.js'
 const bearing=Math.atan2(.54,-1)
 const elevation=Math.PI*(.5-954/2048)
 export const sunset=new THREE.Vector3(Math.cos(bearing),Math.tan(elevation),Math.sin(bearing))
+export const sunsetAtlas={value:null}
+export const sunsetAngle=bearing-2*Math.PI*(2457/4096-.5)
 const sunVector=sunset.clone().normalize()
+export const terrainSun=new THREE.Color(0xff995a).multiplyScalar(4.05)
 
-// The terrain shader divides by this value to apply its own sun visibility.
-// Leave a positive denominator. A larger residual can light clearcoat
-// through the canyon even when the sun is completely behind the rock.
+// The directional light looks down its local -Z axis. Move the orthographic
+// camera by whole shadow texels along its other axes so a stationary rock's
+// shadow samples the same places as the car moves, including on Low.
+const right=new THREE.Vector3().crossVectors(new THREE.Vector3(0,1,0),sunVector).normalize()
+const up=new THREE.Vector3().crossVectors(sunVector,right)
+export function positionSun(sun,s){
+  const {camera,mapSize}=sun.shadow
+  const u=(camera.right-camera.left)/mapSize.x
+  const v=(camera.top-camera.bottom)/mapSize.y
+  const origin=sun.target.position.set(s.x,s.y,s.z)
+  const x=origin.dot(right),y=origin.dot(up)
+  origin.addScaledVector(right,Math.round(x/u)*u-x)
+        .addScaledVector(up,Math.round(y/v)*v-y)
+  sun.position.copy(origin).addScaledVector(sunVector,75)
+}
+
+// The vehicle and nearby props share this local attenuation. Static
+// terrain uses terrainSun and the independent visibility of each point.
 const blocked=.0005
 export function directSun(s,heightAt){
   let fade=1
@@ -23,13 +41,13 @@ export function directSun(s,heightAt){
   return blocked+fade*(1-blocked)
 }
 
-export async function light(scene,renderer,progress) {
+async function panorama(low,progress){
+  const base=import.meta.env?.BASE_URL??'/'
   const [sky,clouds]=await loadGroup(['sunset','sky'].map(file=>
-    new HDRLoader().loadAsync(import.meta.env.BASE_URL+'materials/'+file+'.hdr')),progress)
+    new HDRLoader().loadAsync(base+'materials/'+file+(low?'-low.hdr':'.hdr'))),progress)
   clouds.wrapS=THREE.RepeatWrapping
   sky.mapping=THREE.EquirectangularReflectionMapping
   sky.wrapS=THREE.RepeatWrapping
-  const angle=bearing-2*Math.PI*(2457/4096-.5)
   // Direct sun is handled by a shadow-casting light. Limit just the solar
   // hotspot before prefiltering so it does not also light the cabin in shade.
   const pixels=sky.image.data,limit=THREE.DataUtils.toHalfFloat(20)
@@ -38,14 +56,53 @@ export async function light(scene,renderer,progress) {
     const gain=20/THREE.DataUtils.fromHalfFloat(pixels[i])
     for(let k=i;k<i+3;k++)pixels[k]=THREE.DataUtils.toHalfFloat(THREE.DataUtils.fromHalfFloat(pixels[k])*gain)
   }
-  const pmrem=new THREE.PMREMGenerator(renderer)
-  scene.environment=pmrem.fromEquirectangular(sky).texture
-  scene.environmentRotation.y=-angle
+  return {sky,clouds}
+}
+
+export async function light(scene,renderer,progress,level=3) {
+  const cloudAtlas={value:null}
+  let environment,full=level!==0,wantFull=full,pending
+  function install({sky,clouds}){
+    // Both panoramas and the matching filtered light change together.
+    const pmrem=new THREE.PMREMGenerator(renderer)
+    let next
+    try{next=pmrem.fromEquirectangular(sky)}
+    finally{pmrem.dispose()}
+    const oldSky=sunsetAtlas.value,oldClouds=cloudAtlas.value,oldMap=environment
+    environment=next
+    scene.environment=next.texture
+    sunsetAtlas.value=sky
+    cloudAtlas.value=clouds
+    oldMap?.dispose()
+    oldSky?.dispose()
+    oldClouds?.dispose()
+  }
+  install(await panorama(!full,progress))
+  // Three includes cube-UV height in material program keys. Promote a Low
+  // startup once and reuse the full map on subsequent slider changes.
+  async function setQuality(next){
+    wantFull=next!==0
+    if(!wantFull||full)return false
+    if(!pending)pending=panorama(false).then(pair=>{
+      if(!wantFull){
+        pair.sky.dispose()
+        pair.clouds.dispose()
+        return false
+      }
+      install(pair)
+      full=true
+      return true
+    }).catch(e=>{
+      console.warn('Keeping the low-resolution sky',e)
+      return false
+    }).finally(()=>{pending=null})
+    return pending
+  }
+  scene.environmentRotation.y=-sunsetAngle
   scene.environmentIntensity=.29
-  pmrem.dispose()
   const dome=new THREE.Mesh(new THREE.SphereGeometry(40000,48,32),new THREE.ShaderMaterial({
     depthWrite:false,side:THREE.BackSide,
-    uniforms:{atlas:{value:sky},cloudAtlas:{value:clouds},offset:{value:angle},daylight:{value:sunVector}},
+    uniforms:{atlas:sunsetAtlas,cloudAtlas,offset:{value:sunsetAngle},daylight:{value:sunVector}},
     vertexShader:`varying vec3 ray;
     void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}`,
     fragmentShader:`varying vec3 ray;
@@ -102,11 +159,12 @@ export async function light(scene,renderer,progress) {
   sun.shadow.normalBias=.026
   sun.shadow.radius=1.65
   scene.add(sun,hemi,sun.target)
-  return (s,heightAt)=>{
-    sun.target.position.set(s.x,s.y,s.z)
-    sun.position.copy(sun.target.position).addScaledVector(sunVector,75)
+  const illuminate=(s,heightAt)=>{
+    positionSun(sun,s)
     const amount=directSun(s,heightAt)
     sun.intensity=amount*4.05
     return amount
   }
+  illuminate.setQuality=setQuality
+  return illuminate
 }

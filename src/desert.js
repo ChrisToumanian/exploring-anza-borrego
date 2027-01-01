@@ -103,10 +103,11 @@ const branchLighting = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
 // Keep normal mapping, shadow receiving, tone mapping and fog in Three's
 // standard pipeline. Small props shrink into their roots at the LOD boundary.
 function distanceFade(material, center, radius, surface = '') {
+  const range=material.userData.range={value:radius,full:radius}
   material.customProgramCacheKey = () => 'desert-fade-' + surface
   material.onBeforeCompile = shader => {
     shader.uniforms.uCenter = { value: center }
-    shader.uniforms.uRange = { value: radius }
+    shader.uniforms.uRange = range
     shader.vertexShader = 'uniform vec2 uCenter; uniform float uRange;\n' + shader.vertexShader
       .replace('#include <begin_vertex>', `
         #include <begin_vertex>
@@ -239,12 +240,12 @@ function skylines(entries, heightAt) {
 // Only a new border of tiles needs ground samples as the Jeep moves.
 function ring(heightAt, radius, generate, spill = 0) {
   const cache = new Map()
-  const reach = radius + 5
-  const nx = Math.ceil((reach + spill) / TILE) + 1
   let frame = 0
   return {
     clear() { cache.clear() },
-    draw(x, z, nearby) {
+    draw(x, z, nearby, scale=1) {
+      const reach = radius*scale + 5
+      const nx = Math.ceil((reach + spill) / TILE) + 1
       ++frame
       const cx = floor(x / TILE), cz = floor(z / TILE)
       for (let j = cz - nx; j <= cz + nx; ++j) {
@@ -264,7 +265,8 @@ function ring(heightAt, radius, generate, spill = 0) {
             const { mesh, matrix, color } = tile.entries[n]
             const e = matrix.elements
             const distance2 = (e[12] - x) ** 2 + (e[14] - z) ** 2
-            if (distance2 > (mesh.userData.reach ?? reach) ** 2) continue
+            const limit=Math.min(mesh.userData.reach ?? reach,mesh.material.userData.range.value+5)
+            if (distance2 > limit ** 2) continue
             if (mesh.count >= mesh.instanceMatrix.count) continue
             if (distance2 < 81 && mesh.userData.flex) nearby.push({ mesh, matrix, slot: mesh.count })
             mesh.setMatrixAt(mesh.count, matrix)
@@ -769,11 +771,30 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
   }
 
   let lastX = Infinity, lastZ = Infinity
+  let drawScale=1,lastHeading=0,lastClearance=0
   const nearby = []
   return {
+    setQuality(level) {
+      // At the minimum radius even the closer scree band still reaches
+      // past the 23 m tyre-support buffer. Never thin individual stones.
+      drawScale=[.38,.60,.81,1][level]
+      for(const mesh of group.children){
+        for(const mat of [mesh.material,mesh.customDepthMaterial]){
+          const range=mat?.userData.range
+          if(range)range.value=range.full*drawScale
+        }
+      }
+      if(Number.isFinite(lastX)){
+        const x=lastX
+        lastX=Infinity
+        this.update(x,lastZ,lastHeading,lastClearance)
+      }
+    },
     rockAt:(x,z)=>support(x,z),
     update(x, z, heading = 0, clearance = 0) {
       center.set(x, z)
+      lastHeading=heading
+      lastClearance=clearance
       if ((x - lastX)**2 + (z - lastZ)**2 < 16) {
         pressPlants(nearby, x, z, heading, false, clearance)
         return
@@ -782,12 +803,12 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       lastZ = z
       for (const mesh of group.children) mesh.count = 0
       nearby.length = 0
-      plants.draw(x, z, nearby)
-      deposits.draw(x, z, nearby)
-      debris.draw(x, z, nearby)
-      gravel.draw(x, z, nearby)
+      plants.draw(x, z, nearby,drawScale)
+      deposits.draw(x, z, nearby,drawScale)
+      debris.draw(x, z, nearby,drawScale)
+      gravel.draw(x, z, nearby,drawScale)
       if(screeAt){
-        for(const band of bands)band.draw(x,z,nearby)
+        for(const band of bands)band.draw(x,z,nearby,drawScale)
         support=nearbyStones(screeBatches,x,z)
       }
       pressPlants(nearby, x, z, heading, true, clearance)

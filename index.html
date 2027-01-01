@@ -66,7 +66,7 @@
   <canvas id="trails" aria-label="Trail map, north up"></canvas>
   <svg id="tachometer" viewBox="0 0 220 206" role="img" aria-label="Speed in miles per hour"></svg>
 </div>
-<section id="paused" hidden aria-labelledby="pause-title">
+<section id="paused" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
   <article>
     <header>
       <svg viewBox="0 0 58 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" aria-hidden="true"><path d="M1 21 16 6 27 17 41 3 57 21H1ZM17 21 24 14M30 14 37 21"/><circle cx="27" cy="6" r="3" fill="currentColor" stroke="none"/></svg>
@@ -84,7 +84,31 @@
         <tr><td>Zoom</td><td>Scroll wheel</td><td><kbd>LB</kbd> <kbd>RB</kbd> Bumpers</td></tr>
       </tbody>
     </table>
-    <footer><kbd>Esc</kbd> or <kbd>Start</kbd> to resume</footer>
+    <div id="graphics">
+      <div class="graphics-row">
+        <label for="graphics-level">Graphics quality</label>
+        <span id="graphics-resolution" role="status"></span>
+      </div>
+      <div class="graphics-slider">
+        <input id="graphics-level" type="range" min="0" max="3" value="3" step="1" aria-describedby="graphics-hint">
+        <div class="graphics-stops" aria-hidden="true">
+          <span>Low</span><span>Medium</span><span>High</span><span>Maximum</span>
+        </div>
+      </div>
+      <div id="graphics-hint">Drag, click a preset or use ← → or the D-pad. Changes apply when you resume.</div>
+    </div>
+    <footer>
+      <div class="resume-hint"><kbd>Esc</kbd> or <kbd>Start</kbd> to resume</div>
+      <button id="vehicle-reset" type="button" aria-keyshortcuts="R" title="Move to nearby flat ground and resume"
+              aria-label="Reset vehicle on nearby flat ground and resume">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M4 10a8.4 8.4 0 1 1 .7 6M4 4v6h6"/>
+        </svg>
+        Reset vehicle
+        <span aria-hidden="true"><kbd>R</kbd> <kbd class="round">Y</kbd></span>
+      </button>
+    </footer>
+    <div id="recovery-message" role="status"></div>
   </article>
 </section>
 <div id="sources">USGS 3DEP · USDA NAIP · Contains modified Copernicus Sentinel data 2025 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Trails © OpenStreetMap contributors · ODbL</a><br>

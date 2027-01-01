@@ -47,6 +47,8 @@ scene.environment.mapping=T.CubeUVReflectionMapping
 clipmap(scene,{},()=>0,()=>{})
 const terrain=scene.children.find(m=>m.material?.customProgramCacheKey()==='fish-creek-land')
 assert.ok(terrain)
+const horizon=scene.getObjectByName('Ground 256m')
+assert.ok(horizon&&horizon.material!==terrain.material)
 // A grid ring lacks a normal attribute. Surveyed shelves share the same
 // material but supply normals, so Three builds a second shader variant.
 const cliff=new T.Mesh(new T.PlaneGeometry(),terrain.material)
@@ -127,7 +129,9 @@ async function check(name,mesh){
   if(!result.ok)throw Error(result.diagnostics.map(formatDiagnostic).join('\n'))
   const textures=result.program.uniforms.filter(u=>u.type.includes('sampler'))
   const units=stage=>textures.reduce((n,u)=>n+(u.stages.includes(stage)?u.size:0),0)
-  if(material===slab.material){
+  if(material===horizon.material){
+    for(const id of ['horizon','ranges','satellite','atlas','sunAtlas'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+  }else if(material===slab.material){
     for(const id of ['map','aggregates'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
   }else if(material===foldMesh.material){
     for(const id of ['map','rockFields','bumpMap','foldGuides'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
@@ -145,6 +149,10 @@ for(const pass of ['hdr','screen']){
   // framebuffer the same scene is tone mapped directly to the canvas.
   target=pass==='hdr'?{}:null
   await check(pass+'-terrain',terrain)
+  terrain.material.defines={...terrain.material.defines,LOW_TERRAIN:1}
+  await check(pass+'-low',terrain)
+  delete terrain.material.defines.LOW_TERRAIN
+  await check(pass+'-horizon',horizon)
   await check(pass+'-shelf',cliff)
   await check(pass+'-slab',slab)
   await check(pass+'-fold',foldMesh)

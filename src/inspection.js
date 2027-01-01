@@ -2,6 +2,13 @@
 // reloading ?check=wall1 … wall5 reproduces the view without orbit input.
 // Coordinates are in scene metres, heading in radians clockwise from north.
 const stops={
+  salton:{x:25248,z:-10012,heading:1.08,view:{pitch:.22,distance:10.3}},
+  shore:{x:25248,z:-10012,heading:1.336,view:{pitch:.19,distance:10.3}},
+  caves:{x:32882.5,z:-654,heading:1.28,view:{look:.85,pitch:-.077,distance:9.3}},
+  chamber:{x:32903,z:-630.25,heading:-.085,view:{look:1.27,pitch:-.13,distance:6.4}},
+  knees:{x:32913.25,z:-633.25,heading:3.578,view:{look:0,pitch:.04,distance:7.1}},
+  step:{x:32521.2,z:-1592.1,heading:Math.PI/2},
+  stepBack:{x:32521.2,z:-1592.1,heading:-Math.PI/2},
   pavement:{x:34041.70668,z:-7992.82949,heading:-.175682454}, // north on Split Mountain Road
   wall1:{x:32840.091,z:-3325.680,heading: 3.06589}, // right, north narrows
   narrows:{x:32846.08,z:-3308.3,heading:2.942}, // tall west exposure
@@ -47,4 +54,24 @@ const stops={
 
 export function inspectionStart(view){
   if(Object.hasOwn(stops,view))return {...stops[view],anticline:false}
+}
+
+// Fixed lenses for side-by-side field checks in the local still renderer.
+// Bearings and vertical angles of view are estimates from the photo framing.
+export function fieldCamera(camera,view){
+  const poses={
+    salton:[25248,1001.4,-10012,26131,969.4,-10481,15],
+    shore:[25248,1001.4,-10012,26221,965.4,-10245,11],
+    caves:[32856,220.4,-658,32906,219.05,-635,24],
+    chamber:[32901.6,223.32,-649.6,32912,223.56,-646.9,36],
+    knees:[32914,226.46,-633,32188,211,864,23],
+    rock:[32897.4,220.24,-626.3,32910,221.83,-633,42]
+  }
+  if(!Object.hasOwn(poses,view))return false
+  const [x,y,z,tx,ty,tz,fov]=poses[view]
+  camera.position.set(x,y,z)
+  camera.lookAt(tx,ty,tz)
+  camera.fov=fov
+  camera.updateProjectionMatrix()
+  return true
 }

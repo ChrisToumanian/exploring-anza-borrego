@@ -9,6 +9,8 @@ const gold='#ffc561', ivory='#fff3db'
 const places=[
   [site.x,site.z,['Split Mountain','Anticline']],
   [32356,-893,['Wind Caves','Trailhead']],
+  [32910,-633,['Wind Caves']],
+  [32060,820,['Elephant Knees']],
   [33084,-4312,['Fish Creek','Campground']],
   [27838,17381,['Carrizo Badlands','Overlook']]
 ]

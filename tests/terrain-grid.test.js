@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {terrainGrids,extension,R} from '../src/terrain-grid.js'
+import {terrainGrids,compactGrids,extension,R} from '../src/terrain-grid.js'
+
+test('each reduced terrain budget has a solid center and matching four-phase rings',()=>{
+  for(const radius of [52,80,R]){
+    const {center,coarse}=compactGrids(radius)
+    footprint(center,radius,0,0)
+    for(let phase=0;phase<4;phase++)footprint(coarse[phase],radius,radius/2,phase)
+  }
+})
 
 // Each quad has exactly two triangles sharing the SW–NE diagonal.
 // Check every cell rather than only the ring's total triangle count.

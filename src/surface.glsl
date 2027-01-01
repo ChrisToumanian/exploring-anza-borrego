@@ -1,5 +1,5 @@
-uniform sampler2D satellite,a0,a1,a2,a3;
-uniform float sunlight;
+uniform sampler2D satellite;
+uniform highp sampler2DArray imagery;
 uniform vec3 skySun;
 uniform sampler2D roadMap;
 uniform highp sampler2DArray aggregateFields;
@@ -8,16 +8,14 @@ uniform vec4 layers,intervals;
 uniform vec2 origin,center,roadCorner;
 varying float vSand;
 varying vec3 vGround,vSlope;
-varying vec2 vLight;
+varying float vAmbient;
 
 vec3 ortho(vec2 p) {
     vec2 at=(p-origin)/2048.;
     vec2 uv=fract(at);
     vec2 gx=dFdx(at),gy=dFdy(at);
-    vec3 texel=vec3(.5);
-    if(at.y<1.)texel=at.x<1.?textureGrad(a0,uv,gx,gy).rgb:textureGrad(a1,uv,gx,gy).rgb;
-    else texel=at.x<1.?textureGrad(a2,uv,gx,gy).rgb:textureGrad(a3,uv,gx,gy).rgb;
-    return texel;
+    int page=(at.x<1.?0:1)+(at.y<1.?0:2);
+    return textureGrad(imagery,vec3(uv,layers[page]),gx,gy).rgb;
 }
 // Preserve the 1 m lidar relief even where mesh triangles span several samples.
 vec3 slope(int page,vec2 at){
@@ -373,6 +371,17 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     vec3 rock=mix(texture(aggregateFields,vec3(uvZ*vec2(.06,.098),1.)).rgb,
                   texture(aggregateFields,vec3(uvX*vec2(.06,.098),1.)).rgb,axis);
     vec3 outcrop=texture(aggregateFields,vec3(vec2(along+7.*fold.z,strata)*vec2(.008,.013),1.)).rgb;
+    #ifdef LOW_TERRAIN
+    // One set of normal and colour samples. Omit the parallax walk, joint
+    // intersections and individual stone fields on integrated graphics.
+    float micro=1.-smoothstep(56.,215.,d);
+    float ground=(1.-steep)*(1.-asphalt)*micro;
+    float packedSand=vSand*(1.-wash*.72);
+    float bedding=rock.b-.49+.62*(outcrop.b-.49);
+    float granular=grain.b-.49+.45*(broad.b-.49);
+    float track=wash*(.109-.085*(1.-smoothstep(.12,.37,abs(road.x-.78))));
+    land*=clamp(1.+ground*(granular+track+.12*packedSand)+wall*bedding*1.5,.48,1.68);
+    #else
     vec2 dxZ=dFdx(uvZ),dyZ=dFdy(uvZ),dxX=dFdx(uvX),dyX=dFdy(uvX);
     vec2 localZ=vec2(vStone.z,vStone.y+.127*vStone.x+.044*vStone.z);
     vec2 localX=vec2(vStone.x,vStone.y+.204*vStone.x-.04*vStone.z);
@@ -773,6 +782,7 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         land*=mix(vec3(1.),clamp(tone,.56,1.53)*mix(vec3(1.04,1.02,.98),
                   vec3(.92,.93,.96),chips),ground);
     }
+    #endif
     // Bilinear interpolation across an unsigned 25 cm grid rounds off
     // the centre of the road. Straddle the line by 2.5 texels. At least
     // one axis crosses both stripes, so its half-difference recovers the
@@ -810,6 +820,10 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     vec2 cliff=(rock.rg*2.-1.)*1.18+(outcrop.rg*2.-1.)*.82;
     vec3 gn=vec3(fine.x,0.,-fine.y);
     vec3 cn=vec3(topo.z*cliff.x,cliff.y,-topo.x*cliff.x);
+    #ifdef LOW_TERRAIN
+    vec3 detail=mix(gn*.88,cn*.58,steep)*micro;
+    N=surfaceUnit(topo+(detail-topo*dot(topo,detail))*(1.-.72*asphalt),topo);
+    #else
     vec3 rough=mix(gn,cn+gn*.44*(1.-wall),steep)+ground*vec3(gritNormal.x,0.,gritNormal.y);
     if(d<230.&&topo.y<.95){
         vec4 survey=surveyAt(vGround,d);
@@ -842,6 +856,7 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
                *smoothstep(16.,42.,length(returnQ.xz));
     ledgeSky=washReturn(N,wall*buff*(1.-registered));
     ledgeSky*=1.+profile*orientation*(.285+.146*orientation);
+    #endif
     float haze=smoothstep(2800.,3500.,d);
     N=surfaceUnit(mix(N,baseN,haze),baseN);
     return mix(land,distant,haze);

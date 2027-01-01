@@ -327,8 +327,10 @@ vec4 sandyLenses(vec3 p,float pixel){
 }
 vec4 brokenSandstone(vec3 p,float pixel){
     float field=regionalBank(p);
-    if(field<=0.)return localSandstone(p,pixel);
-    vec4 sand=sandyLenses(p,pixel);
-    if(field>=1.)return sand;
-    return mix(localSandstone(p,pixel),sand,field);
+    // Keep a single call site per rock field. Some drivers inline both
+    // branches, including every noise octave in the local beds.
+    vec4 rock=vec4(0.);
+    if(field<1.)rock=localSandstone(p,pixel);
+    if(field>0.)rock=mix(rock,sandyLenses(p,pixel),field);
+    return rock;
 }

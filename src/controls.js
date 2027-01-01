@@ -20,11 +20,12 @@ export function pauseEdge(){
   }
 }
 
-export function controls(canvas) {
+export function controls(canvas,menu) {
   const down = new Set()
   const active = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
   const menuEdge=pauseEdge()
-  let escape=false
+  const inhibited=new Set()
+  let escape=false,resetHeld=false
   let dragging = false, dx=0, dy=0, wheel=0
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape'){
@@ -32,12 +33,26 @@ export function controls(canvas) {
       e.preventDefault()
       return
     }
-    if (!active.has(e.code) || e.altKey || e.ctrlKey || e.metaKey) return
+    if(e.altKey || e.ctrlKey || e.metaKey)return
+    if(menu?.open){
+      if(down.has(e.code))e.preventDefault()
+      else menu.key(e)
+      return
+    }
+    if (!active.has(e.code)) return
     e.preventDefault()
+    // A key used to change the slider cannot steer until pressed again.
+    if(e.repeat&&!down.has(e.code))return
     down.add(e.code)
   })
   window.addEventListener('keyup',e=>down.delete(e.code))
-  window.addEventListener('blur',()=>{ down.clear(); escape=false; dragging=false; dx=dy=wheel=0 })
+  window.addEventListener('blur',()=>{
+    down.clear()
+    menu?.takeReset()
+    escape=false
+    dragging=false
+    dx=dy=wheel=0
+  })
   canvas.addEventListener('pointerdown',e=>{
     dragging=true
     canvas.setPointerCapture(e.pointerId)
@@ -55,17 +70,43 @@ export function controls(canvas) {
   },{passive:false})
   const key = (a,b) => Number(down.has(a)||down.has(b))
   return dt=>{
-    let p,start=false
+    let p,start=false,resetPressed=false,menuAxis=0
     try {
       for (const pad of document.hasFocus() ? (navigator.getGamepads?.() ?? []) : []) {
         if (!pad?.connected) continue
         if(pad.buttons[9]?.pressed||pad.buttons[9]?.value>.5)start=true
+        if(menu){
+          const button=i=>pad.buttons[i]?.pressed||pad.buttons[i]?.value>.5
+          if(button(3))resetPressed=true
+          const x=Number(button(15))-Number(button(14))||pad.axes[0]||0
+          if(Math.abs(x)>Math.abs(menuAxis))menuAxis=x
+        }
         if(!p&&(pad.buttons.some(b=>b.value>.04)||pad.axes.some(v=>Math.abs(v)>.14)))p=pad
       }
     } catch { /* Ignore missing Gamepad permission, keyboard remains available. */ }
     const c=readPad(p)
     c.pause=menuEdge(start,escape)
     escape=false
+    if(menu){
+      c.menuAxis=menuAxis
+      c.reset=menu.open&&!c.pause&&(menu.takeReset()||resetPressed&&!resetHeld)
+      resetHeld=resetPressed
+      if(c.pause||c.reset){
+        if(menu.open){
+          down.clear()
+          if(Math.abs(menuAxis)>.32)inhibited.add('steer')
+          // A reset must not reapply a held trigger, brake or camera
+          // gesture. Rearm each channel independently when released.
+          if(c.reset)for(const k of ['throttle','reverse','brake','steer','yaw','pitch','zoom'])inhibited.add(k)
+        }
+        dragging=false
+        dx=dy=wheel=0
+      }else if(menu.open)menu.pad(dt,menuAxis)
+      for(const k of inhibited){
+        if(Math.abs(c[k])<=.03)inhibited.delete(k)
+        c[k]=0
+      }
+    }
     c.steer=clamp(c.steer+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),-1,1)
     c.throttle=Math.max(c.throttle,key('KeyW','ArrowUp'))
     c.reverse=Math.max(c.reverse,key('KeyS','ArrowDown'))

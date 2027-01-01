@@ -6,9 +6,10 @@ export function createLoadingScreen() {
   const error=document.getElementById('error')
   let closed=false
 
-  function progress(fraction) {
+  function progress(fraction,label) {
     if(closed || !Number.isFinite(fraction) || fraction<=meter.value)return
     meter.value=Math.min(1,fraction)
+    if(label&&meter.labels?.[0])meter.labels[0].textContent=label
     percent.textContent=Math.floor((meter.value+Number.EPSILON)*100)+'%'
   }
   function finish() {

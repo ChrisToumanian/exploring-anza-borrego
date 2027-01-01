@@ -175,9 +175,9 @@ export function mountReflections(renderer,scene,root) {
   })
   let face=0,first=true,frame=0,dirty=false
   const prev=new T.Vector3()
-  const reflect=()=>{
+  const reflect=(cadence=2)=>{
     const p=root.position
-    if(!first && (frame++%2 || (!face && !dirty && p.distanceToSquared(prev)<1.44)))return
+    if(!first && (frame++%cadence || (!face && !dirty && p.distanceToSquared(prev)<1.44)))return
     if(!face){
       dirty=false
       prev.copy(p)

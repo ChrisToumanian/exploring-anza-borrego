@@ -1,10 +1,9 @@
-uniform vec3 skySun;
 uniform vec2 center,origin;
 uniform highp sampler2DArray corridor,localDEM;
 uniform vec4 layers,intervals;
 uniform sampler2D ranges;
 varying vec3 vGround,vSlope;
-varying vec2 vLight;
+varying float vAmbient;
 float elevation(vec2 p) {
     vec2 diff=abs(p-center);
     float d=length(diff);
@@ -33,24 +32,14 @@ vec3 relief(vec2 p,float height,float stepSize,float edge) {
     float occlusion=max(0.,dot(ring-vec4(height),vec4(.25))/e)*N.y;
     // Exposure to a band of sky several metres away adds shape even
     // when the whole valley is in shadow. Keep the response bounded.
-    float rSky=max(e,8.);
+    float rSky=8.;
     vec2 o=vec2(rSky,0.);
     vec4 skyline=vec4(elevation(p-o),elevation(p+o),elevation(p-o.yx),elevation(p+o.yx));
     vec4 slopes=(skyline-vec4(height))/rSky;
     float concavity=dot(slopes*inversesqrt(1.+slopes*slopes),vec4(.25));
-    float light=1.;
-    // Distant cast shadows come from the DEM itself, including beyond
-    // Three's close shadow map. Terrain and sun share the same direction.
-    if(stepSize<64.) {
-        float r=max(1.6,e*1.4);
-        for(int i=0;i<14;i++) {
-            float dz=elevation(p+skySun.xz*r)-height;
-            light=min(light,1.-smoothstep(skySun.y-.022,skySun.y+.022,(dz-.28)/r));
-            r*=1.48;
-        }
-        light=mix(light,1.,smoothstep(2200.,3460.,distance(center,p)));
-    }
-    vLight=vec2(light,clamp(1.-occlusion*.45-.64*concavity,.67,1.18));
+    // Sun visibility is evaluated separately per fragment from a fixed
+    // receiver atlas. The moving grid only supplies local sky exposure.
+    vAmbient=clamp(1.-occlusion*.45-.64*concavity,.67,1.18);
     return N;
 }
 

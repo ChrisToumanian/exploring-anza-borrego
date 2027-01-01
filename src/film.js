@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {FullScreenQuad} from 'three/addons/postprocessing/Pass.js'
+import {maximum} from './graphics.js'
 
 // Reconstruct view-space positions from the main depth buffer. This keeps
 // contact shadows aligned with displaced terrain, moving wheels and plants.
@@ -76,11 +77,12 @@ const occlusion=depth+`
 `
 const finish=depth+`
   uniform sampler2D rendered,contact;
+  uniform bool useContact,useGlow;
   void main(){
     vec3 c=texture2D(rendered,uv0).rgb;
     ivec2 here=ivec2(gl_FragCoord.xy);
-    float z=rangeAt(here);
-    if(z<420.){
+    float z=useContact?rangeAt(here):421.;
+    if(useContact&&z<420.){
       // Depth-aware reconstruction prevents the car from darkening the sky.
       float wSum=.05,occ=.05;
       for(int x=-1;x<=1;x++)for(int y=-1;y<=1;y++){
@@ -96,7 +98,7 @@ const finish=depth+`
     // Short highlight scatter around headlights, bright glass and the sun.
     vec3 glow=vec3(0.);
     vec2 dir=vec2(1.,0.);
-    for(int i=0;i<12;i++){
+    if(useGlow)for(int i=0;i<12;i++){
       vec3 tap=textureLod(rendered,uv0+pixel*dir*(1.65+.8*float(i)),0.).rgb;
       glow+=min(max(tap-vec3(1.45),vec3(0.)),vec3(8.));
       dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
@@ -129,16 +131,24 @@ export function createFilm(renderer,camera){
   const size=new T.Vector2(),pixel=new T.Vector2(),frustum=new T.Vector2()
   const uniforms={depths:{value:frame.depthTexture},rendered:{value:frame.texture},
     contact:{value:ao.texture},pixel:{value:pixel},frustum:{value:frustum},
+    useContact:{value:true},useGlow:{value:true},
     nearZ:{value:camera.near},ratio:{value:1-camera.near/camera.far}}
   const pass=fragmentShader=>new FullScreenQuad(new T.ShaderMaterial({
     uniforms,fragmentShader,vertexShader,depthTest:false,depthWrite:false
   }))
   const ambient=pass(occlusion),output=pass(finish)
-  return scene=>{
+  return (scene,preset=maximum)=>{
+    // Keep the HDR colour grade at every level. Dropping multisampling
+    // or AO also releases the corresponding attachments while paused.
+    if(frame.samples!==preset.samples){
+      frame.dispose()
+      frame.samples=preset.samples
+    }
+    uniforms.useContact.value=preset.ao
+    uniforms.useGlow.value=preset.glow
     renderer.getDrawingBufferSize(size)
-    if(frame.width!==size.x || frame.height!==size.y) {
+    if(frame.width!==size.x || frame.height!==size.y || !pixel.x) {
       frame.setSize(size.x,size.y)
-      ao.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
       pixel.set(1/size.x,1/size.y)
       const y=Math.tan(camera.fov*Math.PI/360)
       frustum.set(y*camera.aspect,y)
@@ -146,8 +156,15 @@ export function createFilm(renderer,camera){
     renderer.setRenderTarget(frame)
     renderer.render(scene,camera)
     const {calls,triangles}=renderer.info.render
-    renderer.setRenderTarget(ao)
-    ambient.render(renderer)
+    if(preset.ao){
+      ao.setSize(Math.ceil(size.x/2),Math.ceil(size.y/2))
+      uniforms.contact.value=ao.texture
+      renderer.setRenderTarget(ao)
+      ambient.render(renderer)
+    }else if(uniforms.contact.value){
+      ao.dispose()
+      uniforms.contact.value=null
+    }
     renderer.setRenderTarget(null)
     output.render(renderer)
     return {calls,triangles}

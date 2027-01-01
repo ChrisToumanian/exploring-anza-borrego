@@ -47,3 +47,13 @@ export function terrainGrids(){
     bank:grid(lattice(extension),extension,R,0)
   }
 }
+
+// Lower settings start on the native half-metre DEM. The first square is
+// solid and all larger rings continue to join it at a 2:1 resolution ratio.
+export function compactGrids(radius){
+  const common=lattice(radius)
+  return {
+    center:grid(common,radius,0,0),
+    coarse:[0,1,2,3].map(phase=>grid(common,radius,radius/2,phase))
+  }
+}
