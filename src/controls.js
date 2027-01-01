@@ -69,7 +69,13 @@ export function controls(canvas,menu) {
     wheel+=clamp(e.deltaY*(e.deltaMode?16:1),-200,200)*.006
   },{passive:false})
   const key = (a,b) => Number(down.has(a)||down.has(b))
-  return dt=>{
+  function release(){
+    down.clear()
+    dragging=false
+    dx=dy=wheel=0
+    for(const k of ['throttle','reverse','brake','steer','yaw','pitch','zoom'])inhibited.add(k)
+  }
+  function read(dt){
     let p,start=false,resetPressed=false,menuAxis=0
     try {
       for (const pad of document.hasFocus() ? (navigator.getGamepads?.() ?? []) : []) {
@@ -97,7 +103,7 @@ export function controls(canvas,menu) {
           if(Math.abs(menuAxis)>.32)inhibited.add('steer')
           // A reset must not reapply a held trigger, brake or camera
           // gesture. Rearm each channel independently when released.
-          if(c.reset)for(const k of ['throttle','reverse','brake','steer','yaw','pitch','zoom'])inhibited.add(k)
+          if(c.reset)release()
         }
         dragging=false
         dx=dy=wheel=0
@@ -118,4 +124,6 @@ export function controls(canvas,menu) {
     dx=dy=wheel=0
     return c
   }
+  read.release=release
+  return read
 }

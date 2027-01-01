@@ -155,7 +155,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   const copy=document.createElement('canvas')
   copy.width=copy.height=size
   const ortho=copy.getContext('2d',{willReadFrequently:true})
-  let tileX, tileZ, revision=0, timer=0
+  let tileX, tileZ, swapping, revision=0, timer=0
   function fetchTile(i,j) {
     const key=i+'_'+j
     if(!available.has(key)||tiles.has(key))return
@@ -169,10 +169,11 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     loading.set(key,pending)
     return pending
   }
-  function setTiles(i,j) {
+  function setTiles(i,j,travel=false) {
     const quartet=[0,1,2,3].map(a=>[i+(a%2),j+(a>>1)])
     return Promise.all(quartet.map(([x,z])=>fetchTile(x,z))).then(()=>{
-      if(i!==tileX||j!==tileZ)return
+      if(travel){tileX=i;tileZ=j}
+      else if(i!==tileX||j!==tileZ)return
       uniforms.origin.value.set(i*size,j*size)
       quartet.forEach(([x,z],a)=>{
         const t=tiles.get(x+'_'+z)
@@ -267,7 +268,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     }
     if(i!==tileX||j!==tileZ){
       tileX=i;tileZ=j
-      setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
+      swapping=setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
     }
     caves.update(x,z)
     deposits.update(x,z,revision)
@@ -277,11 +278,22 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     seen=revision
     return changed
   }
+  async function prepareTravel(x,z){
+    // Finish an in-flight driving swap before fetching a distant quartet.
+    // Otherwise its cache eviction can discard the new destination tiles.
+    await swapping
+    const i=round(x/size)-1,j=round(z/size)-1
+    await Promise.all([
+      i!==tileX||j!==tileZ?setTiles(i,j,true):null,
+      rings.prepareTravel(x,z),caves.update(x,z)
+    ])
+    update(x,z,0)
+  }
   function setQuality(level){
     rings.setQuality(level)
     caves.setQuality(level)
   }
-  return {heightAt:visibleHeight,surfaceAt,screeAt,setQuality,ledgeAt:rings.ledgeAt,wallDistance,
+  return {heightAt:visibleHeight,surfaceAt,screeAt,setQuality,prepareTravel,ledgeAt:rings.ledgeAt,wallDistance,
     get shelter(){return uniforms.shelfShade.value},
     get survey(){return uniforms.surveyFade.value===1?uniforms.cliffVoxels.value:null},
     get surveyFading(){const f=uniforms.surveyFade.value;return f>0&&f<1},

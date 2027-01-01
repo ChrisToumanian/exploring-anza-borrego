@@ -247,3 +247,11 @@ All 271 tests passed. The [ZIPFX release](https://github.com/ChrisToumanian/zipf
 Published [the game](https://www.zipfx.net/anzaborrego) after approval from [55ddb6c](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/55ddb6c9eec6baa5823581ea912cba3cd5661390). The static build `a755a7eaaf05b5706ca7437e1bf22ac5a34afade` contained 602 files and 591,445,878 bytes including the compatible preview image at its old path. The [game deployment](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53197072205) checked the sizes of 601 assets, activated the three entry paths and completed the CloudFront refresh.
 
 After publication, all three entry pages and 16 selected files matched the local package byte for byte. Chrome rendered the anticline and Defender, showed Maximum in the pause menu on the test computer, and returned to a stationary drive after Reset vehicle with no console errors. The homepage, software page, Polar Bare Run and social preview hashes stayed unchanged. Removed the temporary remote staging branch after verification.
+
+## January 1, 2027 · Local minimap travel
+
+The north-up map stays centered while the wheel changes scale from 0.5 to 400 metres per logical pixel. The initial 3.5 km view is unchanged. Outside the map the wheel controls the camera. A gold pin marks the exact cursor location with its straight-line distance. The shaded region beyond the driving boundary rejects clicks. Drags cancel the click and never pan.
+
+A primary click uses the displayed projection, including CSS scaling and borders. The game waits for the destination terrain and nearby collision data, rebuilds the rock contacts, seats the tyres at the selected coordinates, and resets the camera and drivetrain. Heading is preserved. Off-trail slopes are valid destinations, so the Defender can roll or slide after placement. Reset vehicle in the pause menu remains the way to search for level ground.
+
+Chrome on Low showed an off-trail hillside landing, a blocked click beyond the eastern edge and a 10.6-mile jump toward Hapaha Flat. The normal local demo also loaded in Chrome without console errors. All 321 tests passed, including eight new map checks, and `npm run build:zipfx` succeeded. The website still serves the approved Wind Caves release.

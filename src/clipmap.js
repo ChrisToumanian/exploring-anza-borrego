@@ -430,5 +430,5 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     last=[x,z,revision]
     place(x,z,revision)
   }
-  return {update,setQuality,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
+  return {update,setQuality,prepareTravel:ledges.prepareTravel,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
 }

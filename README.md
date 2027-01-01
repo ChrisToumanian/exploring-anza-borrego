@@ -24,7 +24,9 @@ Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds shi
 | Brake without reversing | Space | Lower face button, A on Xbox |
 | Steer | A and D or ← and → | Left stick or D-pad |
 | Look around | Drag in the direction you want to look | Right stick |
-| Move camera closer or farther | Mouse wheel | Left or right bumper |
+| Move camera closer or farther | Mouse wheel outside the minimap | Left or right bumper |
+| Zoom the minimap | Mouse wheel over the map | — |
+| Teleport | Click any point inside the driving boundary | — |
 | Pause, see controls and resume | Escape | Start / Menu |
 | Graphics quality while paused | Slider, ← → or Home and End | D-pad or left stick |
 | Reset vehicle while paused | Reset vehicle button or R | Top face button, Y on Xbox |
@@ -33,7 +35,9 @@ Drag the slider or click Low, Medium, High or Maximum. The resolution previews i
 
 Drive at the [Wind Caves](http://127.0.0.1:5178/?check=caves), look across at [Elephant Knees](http://127.0.0.1:5178/?check=knees), or try the [high ridge facing the Salton Sea](http://127.0.0.1:5178/?check=salton). The original start at the anticline is unchanged. See the [Wind Caves field notes](docs/wind-caves.md), [Elephant Knees survey](docs/knees.md), [fixed sunlight](docs/sunlight.md) and [Salton Sea data](docs/salton.md).
 
-The north-up map covers 3.5 × 2.16 km and highlights the nearest trail in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin. [View the controls overlay](docs/screenshots/controls.jpg).
+The north-up map starts at 3.5 × 2.16 km and stays centered on the Defender. Scroll over it to zoom from close terrain to a whole-region view. Hover for a pin and straight-line distance, then click to move to that point at rest, facing the same direction. This works off trail too. Dragging does nothing. Shaded land outside the boundary is unavailable. A steep landing can make the Defender slide. Click another spot or pause and choose **Reset vehicle** to find nearby flat ground.
+
+The nearest trail appears in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin.
 
 The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook), [steep bank](http://127.0.0.1:5178/?check=climb) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
 

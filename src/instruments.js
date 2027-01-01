@@ -10,10 +10,10 @@ const point=(deg,r)=>{
 function arc(a,b,r=97) {
   return 'M'+point(a,r)+' A '+r+' '+r+' 0 '+(b-a>180?1:0)+' 1 '+point(b,r)
 }
-export function createInstruments(heightAt) {
+export function createInstruments(heightAt,travel) {
   const hud=document.getElementById('instruments')
   const pauseScreen=document.getElementById('paused')
-  const map=createTrailMap(document.getElementById('trails'),heightAt)
+  const map=createTrailMap(document.getElementById('trails'),heightAt,travel)
   let ticks=''
   for(let i=0;i<=40;i++){
     const major=i%10===0
@@ -41,7 +41,7 @@ export function createInstruments(heightAt) {
   const speed=svg.querySelector('#speed'),gear=svg.querySelector('#gear'),ghost=svg.querySelector('#ghost')
   let rev=780,prevRPM=-1,lastSpeed=-1,lastGear=''
   function update(dt,s,range,rpm) {
-    map(s)
+    map.draw(s)
     rev+=(Math.min(4000,s.engineRPM??rpm)-rev)*(1-Math.exp(-dt*9.5))
     const value=Math.round(rev)
     if(prevRPM!==value){
@@ -61,9 +61,10 @@ export function createInstruments(heightAt) {
     if(letter!==lastGear){gear.textContent=letter;lastGear=letter}
   }
   function pause(value) {
+    if(value)map.leave()
     hud.hidden=value
     pauseScreen.hidden=!value
     document.body.classList.toggle('stopped',value)
   }
-  return {update,pause}
+  return {update,pause,invalidate:map.invalidate}
 }

@@ -63,7 +63,18 @@
 </section>
 <canvas id="world" aria-label="Drive in Anza Borrego. WASD or arrows, drag to look, scroll to zoom. Controller triggers and sticks."></canvas>
 <div id="instruments">
-  <canvas id="trails" aria-label="Trail map, north up"></canvas>
+  <div id="trail-panel">
+    <canvas id="trails" aria-label="North-up map. Scroll to zoom, click anywhere in the playable area to teleport."></canvas>
+    <svg id="trail-heading" viewBox="-16 -16 32 32" aria-hidden="true">
+      <path d="M0 -12 8.4 8.7 0 5.4 -8.4 8.7 Z" stroke="#231d19" stroke-width="5.2" stroke-linejoin="round"/>
+      <path d="M0 -12 8.4 8.7 0 5.4 -8.4 8.7 Z" fill="#413a32" stroke="white" stroke-width="2.5" stroke-linejoin="round"/>
+    </svg>
+    <svg id="trail-target" viewBox="-13 -32 26 40" hidden aria-hidden="true">
+      <circle cx="0" cy="0" r="4" fill="#fff7e5" stroke="#241912" stroke-width="2"/>
+      <path fill="#ffc561" stroke="#241912" stroke-width="1.6" fill-rule="evenodd" d="M0 -3 Q-10 -14 -10 -20 A10 10 0 1 1 10 -20 Q10 -14 0 -3 Z M-3.5 -20 a3.5 3.5 0 1 0 7 0 a3.5 3.5 0 1 0 -7 0"/>
+    </svg>
+    <div id="trail-hint" hidden><strong></strong><span></span></div>
+  </div>
   <svg id="tachometer" viewBox="0 0 220 206" role="img" aria-label="Speed in miles per hour"></svg>
 </div>
 <section id="paused" hidden role="dialog" aria-modal="true" aria-labelledby="pause-title">
@@ -81,7 +92,8 @@
         <tr><td>Steer</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td><td>Left stick</td></tr>
         <tr><td>Hold brake</td><td><kbd>Space</kbd></td><td><kbd class="round">A</kbd> Bottom button</td></tr>
         <tr><td>Look around</td><td>Drag mouse</td><td>Right stick</td></tr>
-        <tr><td>Zoom</td><td>Scroll wheel</td><td><kbd>LB</kbd> <kbd>RB</kbd> Bumpers</td></tr>
+        <tr><td>Camera zoom</td><td>Scroll outside map</td><td><kbd>LB</kbd> <kbd>RB</kbd> Bumpers</td></tr>
+        <tr><td>Minimap</td><td colspan="2">Scroll to zoom · Click to teleport</td></tr>
       </tbody>
     </table>
     <div id="graphics">

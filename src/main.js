@@ -8,6 +8,7 @@ import {createLand} from './land.js'
 import {controls} from './controls.js'
 import {pauseMenu,presets,applyQuality} from './graphics.js'
 import {driver} from './drive.js'
+import {constrain} from './boundary.js'
 import {findRecovery,footingScore} from './recovery.js'
 import {driveLoop} from './drive-loop.js'
 import {sceneRedraw} from './redraw.js'
@@ -95,6 +96,12 @@ export async function run(progress){
   const s=sim.state
   const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z))
   let follow=chase(camera,s,ground,distanceToRock)
+  function placeVehicle(pose){
+    sim.reset(pose)
+    s.anticline=false
+    s.view=undefined
+    follow=chase(camera,s,ground,distanceToRock)
+  }
   function recoverVehicle(){
     const rejected=[]
     for(let attempt=0;attempt<4;attempt++){
@@ -106,10 +113,7 @@ export async function run(progress){
         rejected.push(pose)
         continue
       }
-      sim.reset(pose)
-      s.anticline=false
-      s.view=undefined
-      follow=chase(camera,s,ground,distanceToRock)
+      placeVehicle(pose)
       return true
     }
     desert.update(s.x,s.z,s.heading,s.clearance)
@@ -119,10 +123,37 @@ export async function run(progress){
   const points=landmarks(scene,land.heightAt)
   let launch,accumulator=0,ready=false,frames=0,since=performance.now()
   let observations=0,submissions=0,period=0
-  const instruments=createInstruments(land.heightAt)
+  const instruments=createInstruments(land.heightAt,teleport)
   const motor=dieselDrive()
   let time=0,paused=false
-  let switching=false,resumePending=false
+  let switching=false,resumePending=false,travelling=false
+  async function teleport({x,z}){
+    if(!ready||still||paused||switching||travelling||constrain(x,z,3).blocked)return
+    travelling=true
+    engine.mute()
+    try{
+      await land.prepareTravel(x,z)
+      // Place the tyres on the clicked terrain, including off-trail rocks.
+      // Only the pause-menu recovery action searches for flatter ground.
+      desert.invalidate()
+      desert.update(x,z,s.heading)
+      placeVehicle({x,z,heading:s.heading})
+      instruments.invalidate()
+      launch=undefined
+    }catch(error){
+      land.update(s.x,s.z,0)
+      desert.invalidate()
+      desert.update(s.x,s.z,s.heading,s.clearance)
+      throw error
+    }finally{
+      input.release()
+      reflect.invalidate()
+      resized=true
+      accumulator=0
+      loop.reset()
+      travelling=false
+    }
+  }
   async function prepareSelectedLevel(){
     switching=true
     menu.preparing(true)
@@ -148,7 +179,7 @@ export async function run(progress){
   }
   const fixed=1/120
   function draw(now,dt) {
-    if(document.hidden||switching)return
+    if(document.hidden||switching||travelling)return
     const c=input(dt)
     if(resumePending){
       resumePending=false

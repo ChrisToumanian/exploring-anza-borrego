@@ -194,8 +194,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
         const r2=(x-part.x)**2+(z-part.z)**2
         d2=Math.min(d2,r2)
         if(part.loaded||part.pending||r2>=bank.prefetch**2||performance.now()<part.cooldown)continue
-        part.pending=true
-        load(bank,part).catch(e=>{
+        part.pending=load(bank,part).catch(e=>{
           console.warn('Using base terrain pending another shelf request',e)
           part.cooldown=performance.now()+15000
         }).finally(()=>{part.pending=false})
@@ -229,5 +228,10 @@ export function shelves(scene,material,restoreFloor,uniforms){
     }
     return d
   }
-  return {update,distance,ledgeAt:(x,z)=>footing(x,z)}
+  function prepareTravel(x,z){
+    update(x,z)
+    const nearby=banks.flatMap(bank=>bank.parts).filter(p=>Math.hypot(p.x-x,p.z-z)<200)
+    return Promise.all(nearby.map(p=>p.pending))
+  }
+  return {update,prepareTravel,distance,ledgeAt:(x,z)=>footing(x,z)}
 }

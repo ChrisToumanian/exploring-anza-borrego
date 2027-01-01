@@ -6,12 +6,34 @@
 #instruments[hidden],#paused[hidden]{display:none}
 #instruments{opacity:0;transition:opacity .45s}
 .ready #instruments{opacity:1}
-#trails {
+#trail-panel {
   position:absolute;left:var(--space);bottom:var(--space);
   width:clamp(244px,32.8vmin,376px);height:auto;aspect-ratio:350 / 216;
+  user-select:none;
+}
+#trails {
+  display:block;width:100%;height:100%;touch-action:none;
   box-sizing:border-box;border:1px solid #fff7e455;border-radius:5px;
   box-shadow:0 2px 13px #120a0633,0 0 1px #2e1b0e;
 }
+.ready #trails{pointer-events:auto}
+#trail-heading{
+  position:absolute;left:50%;top:50%;width:9.14%;translate:-50% -50%;
+  opacity:.91;
+}
+#trail-target{
+  position:absolute;width:26px;height:40px;transform:translate(-50%,-80%);
+  filter:drop-shadow(0 1px 2px #160f0bb0);
+}
+#trail-target[hidden],#trail-hint[hidden]{display:none}
+#trail-hint{
+  position:absolute;left:0;bottom:calc(100% + 9px);display:flex;align-items:center;
+  gap:.8em;padding:.52em .84em;border:1px solid #fff3dc40;border-radius:5px;
+  background:#211913e6;box-shadow:0 2px 10px #100a0333;white-space:nowrap;
+  color:#fff5df;font-size:clamp(11px,1.2vmin,14px);font-variant-numeric:tabular-nums;
+}
+#trail-hint strong{color:#ffce77;font-weight:600}
+#trail-hint span:empty{display:none}
 #tachometer{
   position:absolute;right:var(--space);bottom:var(--space);
   width:clamp(152px,21.6vmin,235px);overflow:visible;opacity:.76;
@@ -103,7 +125,7 @@
   #graphics-hint{margin-top:.5em}
 }
 @media(max-width:420px){
-  #trails{width:53vw}
+  #trail-panel{width:53vw}
   #tachometer{width:35vw}
   #paused article{width:92vw}
   #paused th{font-size:.65em}

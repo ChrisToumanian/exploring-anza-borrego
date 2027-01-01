@@ -1,10 +1,12 @@
 import {site} from './fold-data.js'
+import {boundary} from './boundary.js'
+import {mapPointer,width,height,defaultScale,nextScale} from './map-pointer.js'
 import roads from './roads.json' with {type:'json'}
 import paved from './highways.json' with {type:'json'}
 
 // North up. The projection uses the same number of metres per pixel along both
 // axes. The backing store scales with DPR and the CSS aspect ratio stays fixed.
-const width=350,height=216,mx=width/2,my=height/2,metres=10
+const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
 const places=[
   [site.x,site.z,['Split Mountain','Anticline']],
@@ -100,7 +102,7 @@ const clamp=(v,a,b)=>min(b,max(a,v))
 // quarter resolution and upgrade the whole field together after scanning the
 // background buffer in small slices. Keep the sample grid fixed in world space.
 const padding=56, bufferWidth=width+2*padding, bufferHeight=height+2*padding
-function relief(heightAt) {
+function relief(heightAt,metres) {
   let current, pending
   function begin(x,z,step) {
     const surface=document.createElement('canvas')
@@ -200,7 +202,7 @@ function segmentDistance(x,y,[a,b,c,d]){
   return Math.sqrt((x-a-t*u)**2+(y-b-t*v)**2)
 }
 
-function visible(chunks,x,z){
+function visible(chunks,x,z,metres){
   const reachX=(mx+3)*metres,reachZ=(my+3)*metres,found=new Map()
   for(const {route,start,end,left,right,top,bottom} of chunks){
     if(x+reachX<left||x-reachX>right||z+reachZ<top||z-reachZ>bottom)continue
@@ -236,7 +238,7 @@ function routeName(name){
     .replace(/^North /,'N ').replace(/^South /,'S ')
 }
 
-function captions(c,routes,x,z,previous,scale) {
+function captions(c,routes,x,z,previous,scale,metres) {
   const blocked=[[mx,my,15],[width-17,20,16]]
   const occupied=([a,b,r])=>a-r<4||b-r<4||a+r>width-4||b+r>height-4||
     blocked.some(([u,v,d])=>(u-a)**2+(v-b)**2<(r+d)**2)
@@ -247,15 +249,17 @@ function captions(c,routes,x,z,previous,scale) {
   const setFont=(size,bold=true)=>{
     c.font=(bold?'bold ':'')+(size*scale)+'px Arial, sans-serif'
   }
-  const names=new Set()
+  const names=new Set(),overview=metres>=100
   for(const {route,first,last,lines} of routes){
-    if(names.has(route.name)||names.size>=5)continue
+    if(names.size>=(overview?3:5))break
+    if(names.has(route.name))continue
     const primary=routes[0].route.name===route.name
-    const title=routeName(route.name)
+    const title=overview&&route.name==='Great Southern Overland Stage Route'?'S2':routeName(route.name)
     setFont(primary?12.5:11.4)
     const w=c.measureText(title).width
     const half=w*.5*metres
     const len=route.lengths.at(-1)
+    if(metres>=40&&len<half*2)continue
     const start=max(0,route.lengths[first]-half)
     const end=min(len,route.lengths[last]+half)
     const spacing=12*metres
@@ -296,6 +300,10 @@ function captions(c,routes,x,z,previous,scale) {
 
   setFont(11.4)
   for(const [px,pz,lines] of places){
+    // The four Fish Creek landmarks are only a few pixels apart at
+    // regional scale. Keep one callout for the cluster until zoomed in.
+    if(metres>=40&&lines[0]!=='Split Mountain'&&lines[0]!=='Carrizo Badlands')continue
+    if(overview&&hypot(px-x,pz-z)<14*metres)continue
     const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
     if(sx<5||sy<5||sx>width-5||sy>height-5)continue
     const w=max(...lines.map(str=>c.measureText(str).width))
@@ -303,9 +311,9 @@ function captions(c,routes,x,z,previous,scale) {
     let place
     for(const [ox,oy] of [[offset,-6],[-offset,-6],[offset+20,-6],[-offset-20,-6],[offset,16],[-offset,16],[0,-31],[0,31]]){
       const lx=clamp(sx+ox,w*.5+12,width-w*.5-12),ly=clamp(sy+oy,22,height-22)
-      const bubbles=[-spacing,spacing].flatMap(d=>points(lx,ly+d,0,w-6))
+      const bubbles=(lines[1]?[-spacing,spacing]:[0]).flatMap(d=>points(lx,ly+d,0,w-6))
       if(bubbles.some(occupied)||hypot(lx-sx,ly-sy)<19)continue
-      const onTrail=routes.some(({lines})=>bubbles.some(([a,b])=>lines.some(line=>segmentDistance(a,b,line)<7)))
+      const onTrail=!overview&&routes.some(({lines})=>bubbles.some(([a,b])=>lines.some(line=>segmentDistance(a,b,line)<7)))
       if(!place||!onTrail)place={lx,ly,bubbles}
       if(!onTrail)break
     }
@@ -328,15 +336,17 @@ function captions(c,routes,x,z,previous,scale) {
       c.lineWidth=1.6
       c.stroke()
     }
-    ink(c,lines[0],lx,ly-spacing)
-    ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
+    ink(c,lines[0],lx,ly-(lines[1]?spacing:0))
+    if(lines[1])ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
     blocked.push(...bubbles,[sx,sy,5])
   }
 
   // A smaller, quieter label distinguishes the surrounding terrain from
   // travel routes. A triangle marks surveyed summits at their true location.
   setFont(11.3,false)
+  let remaining=metres>=250?0:overview?2:metres>=40?4:10
   for(const [px,pz,name,summit] of terrainNames){
+    if(!remaining)break
     const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
     if(sx<8||sy<8||sx>width-8||sy>height-8||names.has(name))continue
     if(occupied([sx,sy,4]))continue
@@ -345,6 +355,7 @@ function captions(c,routes,x,z,previous,scale) {
     for(const [ox,oy] of (summit?[[-offset,0],[offset,0],[0,-14],[0,14]]:[[0,0],[0,-12],[0,12]])){
       const bubbles=points(sx+ox,sy+oy,0,w-6)
       if(bubbles.some(occupied))continue
+      remaining--
       if(summit){
         c.beginPath()
         c.moveTo(sx,sy-4)
@@ -364,7 +375,7 @@ function captions(c,routes,x,z,previous,scale) {
   }
 }
 
-function bearing(c,heading){
+function north(c){
   c.save()
   c.translate(width-17,21)
   c.font='bold 10px Arial, sans-serif'
@@ -381,39 +392,57 @@ function bearing(c,heading){
   c.fillStyle=ivory
   c.fill()
   c.restore()
-
-  c.save()
-  c.translate(mx,my)
-  c.rotate(heading)
-  c.beginPath()
-  c.moveTo(0,-12)
-  c.lineTo(8.4,8.7)
-  c.lineTo(0,5.4)
-  c.lineTo(-8.4,8.7)
-  c.closePath()
-  c.lineWidth=5.2
-  c.strokeStyle='#231d19cc'
-  c.stroke()
-  c.fillStyle='#413a32'
-  c.fill()
-  c.lineWidth=2.5
-  c.strokeStyle='#fff'
-  c.stroke()
-  c.restore()
 }
 
-export function createTrailMap(canvas,heightAt){
+// Shade the excluded land even when zoomed far enough out to see the
+// entire park. The same world polygon constrains steering and map clicks.
+function mapBoundary(){
+  const outline=new Path2D()
+  for(const [x,z] of boundary)outline.lineTo(x,z)
+  outline.closePath()
+  return (c,x,z,metres)=>{
+    const edge=new Path2D()
+    edge.addPath(outline,new DOMMatrix([1/metres,0,0,1/metres,mx-x/metres,my-z/metres]))
+    const outside=new Path2D(edge)
+    outside.rect(0,0,width,height)
+    c.fillStyle='#1813169e'
+    c.fill(outside,'evenodd')
+    c.lineWidth=1.25
+    c.strokeStyle='#ffcc87ed'
+    c.stroke(edge)
+  }
+}
+
+export function createTrailMap(canvas,heightAt,travel){
   const c=canvas.getContext('2d')
-  const chunks=indexRoads(), shade=relief(heightAt), previous=new Map()
+  const arrow=canvas.parentElement.querySelector('#trail-heading')
+  const chunks=indexRoads(), previous=new Map(),limit=mapBoundary()
+  let metres=defaultScale,shade=relief(heightAt,metres)
   let lastX=Infinity,lastZ=Infinity,lastA=Infinity
-  return function draw({x,z,heading}){
+  function invalidate(){
+    lastX=Infinity
+    previous.clear()
+    shade=relief(heightAt,metres)
+  }
+  const pointer=mapPointer(canvas,direction=>{
+    const next=nextScale(metres,direction)
+    if(metres===next)return
+    metres=next
+    invalidate()
+  },travel)
+  function draw({x,z,heading}){
+    // Rotating the Defender shouldn't retrace every route in the park.
+    if(abs(heading-lastA)>.002){
+      lastA=heading
+      arrow.style.transform='rotate('+heading+'rad)'
+    }
     const cssWidth=canvas.clientWidth||width
     const ratio=globalThis.devicePixelRatio||1
     const w=round(cssWidth*ratio),h=round((canvas.clientHeight||cssWidth*height/width)*ratio)
     const resize=canvas.width!==w||canvas.height!==h
     const {current,changed}=shade(x,z)
-    if(!resize&&!changed&&abs(x-lastX)+abs(z-lastZ)<.85&&abs(heading-lastA)<.007)return
-    lastX=x;lastZ=z;lastA=heading
+    if(!resize&&!changed&&abs(x-lastX)+abs(z-lastZ)<.15*metres)return
+    lastX=x;lastZ=z
     if(resize){canvas.width=w;canvas.height=h}
     c.setTransform(w/width,0,0,h/height,0,0)
     // Keep fine labels readable over sunlit sand while letting the road show through.
@@ -421,7 +450,8 @@ export function createTrailMap(canvas,heightAt){
     c.globalAlpha=.54
     c.drawImage(current.surface,(current.x-x)/metres-padding,(current.z-z)/metres-padding,bufferWidth,bufferHeight)
     c.globalAlpha=.91
-    const routes=visible(chunks,x,z)
+    const routes=visible(chunks,x,z,metres)
+    const weight=clamp((12/metres)**.34,.4,1)
     c.textAlign='center'
     c.textBaseline='middle'
     c.lineJoin=c.lineCap='round'
@@ -437,13 +467,16 @@ export function createTrailMap(canvas,heightAt){
       }
       const lineWidth=(route.highway?3.4:2.2)+(selected ? .75 : 0)
       c.strokeStyle='#231e1ad9'
-      c.lineWidth=lineWidth+2.4
+      c.lineWidth=(lineWidth+2.4)*weight
       c.stroke()
       c.strokeStyle=selected?gold:ivory
-      c.lineWidth=lineWidth
+      c.lineWidth=lineWidth*weight
       c.stroke()
     }
-    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14))
-    bearing(c,heading)
+    limit(c,x,z,metres)
+    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14),metres)
+    north(c)
+    pointer.painted(x,z,metres)
   }
+  return {draw,invalidate,leave:pointer.leave}
 }
