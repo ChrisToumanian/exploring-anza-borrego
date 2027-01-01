@@ -4,7 +4,8 @@ const {sin,cos,atan2,abs,max,min,sign,tan,hypot,exp} = Math
 export const clamp = (v,a,b) => min(max(v,a),b)
 const approach=(v,to,d)=>v+clamp(to-v,-d,d)
 export const axle=2.378, width=1.482, radius=.392
-const droop=.165, gravity=9.81
+export const droop=.165, compression=.13
+const gravity=9.81
 // Local forward, right and permitted rise above the four-wheel support plane.
 // Cover the tyre shoulders, bumper ends, sills and the rear door spare.
 const guards=[]
@@ -137,7 +138,7 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
       const f=(i<2?.5:-.5)*axle, r=(i%2-.5)*width
       const offset=wheels[i]-s.y-f*tan(s.pitch)-r*tan(s.roll)
       gap=min(gap,-offset-droop)
-      s.offsets[i]=clamp(offset-s.sink[i],-droop,.13)
+      s.offsets[i]=clamp(offset-s.sink[i],-droop,compression)
     }
     if(s.airborne && gap<=0) {
       const impact=max(0,groundRate-s.verticalSpeed)

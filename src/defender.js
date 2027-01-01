@@ -1,6 +1,7 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {axle,width,radius} from './drive.js'
+import {axle,width,radius,droop,compression} from './drive.js'
+import {clastBlend} from './clasts.js'
 import {tintedGlass} from './reflection.js'
 
 // The supplied Sketchfab file uses centimetre scale twice. Bake its node
@@ -149,6 +150,71 @@ function suspension(mesh,front) {
   }
 }
 
+// The solver samples four wheel centres. At render time seat each rounded
+// tread on the actual incline and any exposed stones between samples. Only
+// the hub, its attached caliper and the spring travel change.
+function tyreSupport(root,hubs,heightAt) {
+  const point=new T.Vector3(),other=new T.Vector3(),pose=new T.Matrix4(),stone=new T.Matrix4()
+  const inverse=hubs.map(()=>new T.Matrix4()),travel=[0,0,0,0]
+  const tread=[]
+  for(const x of [-.11,0,.11])for(const z of [-.18,-.09,0,.09,.18]){
+    const r=x?radius-.003:radius
+    tread.push(new T.Vector3(x,-Math.sqrt(r*r-z*z),z))
+  }
+  let batches
+  return (offsets,sink)=>{
+    root.updateMatrix()
+    for(let i=0;i<4;i++){
+      const {hub}=hubs[i]
+      hub.updateMatrix()
+      pose.multiplyMatrices(root.matrix,hub.matrix)
+      inverse[i].copy(pose).invert()
+      let lift=-Infinity
+      for(const sample of tread){
+        point.copy(sample).applyMatrix4(pose)
+        const rise=heightAt(point.x,point.z)-point.y-sink[i]
+        // Leave walls above the axle to the collision solver.
+        if(rise<radius)lift=Math.max(lift,rise)
+      }
+      // Project the vertical terrain error onto the local suspension axis.
+      travel[i]=offsets[i]+(Number.isFinite(lift)?lift*pose.elements[5]:0)
+    }
+    // Each desert batch stores world-space transforms. Cull on the packed
+    // translations before touching the nearby triangles.
+    if(!batches&&root.parent)batches=['Shale','Sandstone','Wash cobbles','Gravel']
+      .map(name=>root.parent.getObjectByName(name)).filter(m=>m?.isInstancedMesh)
+    if(batches)for(const mesh of batches){
+      if(!mesh.visible)continue
+      const matrices=mesh.instanceMatrix.array,{position,otherPosition}=mesh.geometry.attributes
+      for(let k=0;k<mesh.count*16;k+=16){
+        if(Math.abs(matrices[k+12]-root.position.x)>2.5||Math.abs(matrices[k+14]-root.position.z)>2.5)continue
+        for(let i=0;i<4;i++){
+          stone.fromArray(matrices,k).premultiply(inverse[i])
+          const e=stone.elements
+          if(Math.abs(e[12])>.65||Math.abs(e[14])>.9||Math.abs(e[13])>.9)continue
+          const form=otherPosition?clastBlend(matrices[k+12],matrices[k+14]):0
+          for(let j=0;j<position.count;j++){
+            point.fromBufferAttribute(position,j)
+            if(form)point.lerp(other.fromBufferAttribute(otherPosition,j),form)
+            point.applyMatrix4(stone)
+            const x=Math.abs(point.x),z=point.z
+            if(x>.15||Math.abs(z)>radius||point.y>0)continue
+            // Let the tread absorb 6 mm, then taper onto the rounded shoulder.
+            const shoulder=Math.max(0,x-.105)
+            const rise=point.y+Math.sqrt(radius*radius-z*z)-.006-66*shoulder*shoulder
+            travel[i]=Math.max(travel[i],offsets[i]+rise)
+          }
+        }
+      }
+    }
+    for(let i=0;i<4;i++){
+      travel[i]=clamp(travel[i],-droop,compression)
+      hubs[i].hub.position.y=radius+travel[i]
+    }
+    return travel
+  }
+}
+
 export async function createDefender(heightAt,scan) {
   const loader=new GLTFLoader()
   const model=await loader.loadAsync(asset+'defender/1997.glb')
@@ -215,7 +281,8 @@ export function rigDefender(scene,heightAt,scan) {
   if(triangles!==125008||hubs.some(w=>w.spin.children.length!==2)||springs.length!==4)
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
-  function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure}){
+  const support=tyreSupport(root,hubs,heightAt)
+  function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure,sink,airborne}){
     brake.value=pressure
     reverse.value=speed<-.15&&wheelSpeed<0?1:0
     const tangent=Math.tan(steer)
@@ -226,7 +293,8 @@ export function rigDefender(scene,heightAt,scan) {
       hub.rotation.y=-Math.atan2(lateral,forward)
       spin.rotation.x=(spin.rotation.x-dt*wheelSpeed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
-    for(const spring of springs)spring(offsets)
+    const travel=heightAt&&sink&&!airborne?support(offsets,sink):offsets
+    for(const spring of springs)spring(travel)
   }
   return {root,update}
 }

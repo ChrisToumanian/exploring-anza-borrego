@@ -1,5 +1,6 @@
 import * as THREE from 'three'
-import { randomFor, shrub, ocotillo, rock, stoneGrain } from './flora.js'
+import { randomFor, shrub, ocotillo, stoneGrain } from './flora.js'
+import { clast } from './clasts.js'
 
 const TILE = 16
 const UP = new THREE.Vector3(0, 1, 0)
@@ -16,6 +17,11 @@ const palette = [0x9e9189, 0xada199, 0xab907e, 0x877d7e, 0xc3b4a6, 0xb09b8b, 0x8
 function rockTone(x, z, color, talus = false) {
   const edge = min(x - 31872, 33600 - x, z + 3680, -1620 - z)
   const iron = THREE.MathUtils.smoothstep(edge, 0, 380) * (talus ? 1 : .64)
+  const pale = THREE.MathUtils.smoothstep(min(x-31900, 33400-x, z+1930, -540-z), 0, 330)
+  const ash = color.r*.28 + color.g*.50 + color.b*.22
+  color.r += pale*(1.13*ash-color.r)*.64
+  color.g += pale*(1.07*ash-color.g)*.64
+  color.b += pale*(1.04*ash-color.b)*.64
   color.r *= talus ? .60 : .75
   color.g *= (talus ? .55 : .72) * (1 - .29*iron)
   color.b *= (talus ? .51 : .69) * (1 - .41*iron)
@@ -48,6 +54,31 @@ function distanceFade(material, center, radius, surface = '') {
         float d = length(instanceMatrix[3].xz - uCenter);
         transformed *= 1.0 - smoothstep(uRange * 0.69, uRange, d);
       `)
+    if (surface === 'rock') {
+      // The same position blend runs in the shadow pass. Use the stable
+      // world pivot, never the instance index, since tiles stream in and out.
+      shader.vertexShader = 'attribute vec3 otherPosition, otherNormal;\n' + shader.vertexShader
+        .replace('#include <uv_vertex>', `
+          #include <uv_vertex>
+          vec2 cell = mod(instanceMatrix[3].xz,127.);
+          vec2 fleck = fract(mat2(.857,.333,.371,-.813)*cell);
+          float form = smoothstep(.07,.93,fleck.x);
+          #ifdef USE_MAP
+            vMapUv += fleck;
+          #endif
+          #ifdef USE_BUMPMAP
+            vBumpMapUv += fleck;
+          #endif
+        `)
+        .replace('#include <beginnormal_vertex>', `
+          #include <beginnormal_vertex>
+          objectNormal = normalize(mix(objectNormal,otherNormal,form));
+        `)
+        .replace('#include <begin_vertex>', `
+          #include <begin_vertex>
+          transformed = mix(transformed,otherPosition,form);
+        `)
+    }
     if (surface === 'leaves') {
       // Card normals describe the whole crown, so its backface should retain
       // the same upward-facing light as its front.
@@ -58,7 +89,7 @@ function distanceFade(material, center, radius, surface = '') {
     }
     // Match the warm reflected light on the adjacent canyon walls, including
     // sections where the direct sunlight has been occluded by an entire ridge.
-    if (surface) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+    if (surface && !material.isMeshDepthMaterial) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 worldN = inverseTransformDirection(normal, viewMatrix);
       float bounce = max(0., dot(worldN, normalize(vec3(-.63, .54, .54))));
       outgoingLight += diffuseColor.rgb * (vec3(.15,.152,.171) + vec3(.152,.103,.059) * bounce);
@@ -201,11 +232,13 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     vertexColors: true, map: grain, bumpMap: grain, bumpScale: .004
   }), center, MID, 'rock')
   const cobble = [
-    batch(group, 'Shale', rock(5, 1), block, 1400),
-    batch(group, 'Sandstone', rock(21, 1), block, 1400)
+    batch(group, 'Shale', clast(12,4,5,true), block, 1400),
+    batch(group, 'Sandstone', clast(12,4,21), block, 1400)
   ]
-  const shingle = batch(group, 'Wash cobbles', rock(44, 0), midStone, 3400)
-  const chips = batch(group, 'Gravel', rock(17, 0), stone(NEAR), 3200, false)
+  const shingle = batch(group, 'Wash cobbles', clast(6,2,44), midStone, 3400)
+  const chips = batch(group, 'Gravel', clast(5,2,17), stone(NEAR), 3200, false)
+  const rockDepth = distanceFade(new THREE.MeshDepthMaterial(), center, MID, 'rock')
+  for (const mesh of [...cobble, shingle]) mesh.customDepthMaterial = rockDepth
   chips.userData.reach = NEAR + 5
   const farShade = shade(FAR, 7800), midShade = shade(MID, 7400)
   const pos = new THREE.Vector3(), scale = new THREE.Vector3()
@@ -287,10 +320,10 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   }
 
   const spin = new THREE.Quaternion()
-  function deposit(out, x, z, w, axis, origin, random, wall = 0) {
+  function deposit(out, x, z, w, axis, origin, random, wall = 0, settled) {
     const talus = wall > 0
     if (surfaceAt(x,z).track) return
-    const bed = footing(x,z,max(.21,.57*w),talus ? .76 : .38)
+    const bed = footing(x,z,max(.21,.61*w),talus ? .76 : .38)
     if (!bed || !clearOfTrail(x,z,w)) return
     const { y, dx, dz, slope, bend } = bed
     // Smaller fragments can collect on a steeper apron than large slabs.
@@ -302,27 +335,39 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       const rise = heightAt(x-sin(axis)*back,z-cos(axis)*back) - y
       w = .26 + (w-.26) * THREE.MathUtils.smoothstep(rise,.22,.71)
     }
-    const blocky = random() < (talus ? .68 : .26)
+    // Overlapping fans can reach the same shelf. Leave the exposed core
+    // of each solid block intact, filling the intervening gaps with chips.
+    if (settled) {
+      for (const b of settled) {
+        const d2 = (x-b.x)**2 + (z-b.z)**2
+        if (d2 < (.33*b.w + .36*w)**2) {
+          w = (Math.sqrt(d2) - .33*b.w)/.36
+          if (w < .036) return
+        }
+      }
+      if (w > .25) settled.push({ x,z,w })
+    }
+    const blocky = random() < (talus ? .56 : .26)
     const h = w * (blocky ? .61 + .37 * random() : .34 + .28 * random())
-    const length = w * (.51 + .36 * random())
+    const length = w * (.43 + .49 * random())
     const angle = axis + (random() - .5) * (talus ? 3.7 : 2.3)
     const geo = w < .092 ? chips : w < .32 ? shingle : cobble[blocky ? 1 : 0]
     const tint = palette[floor(random() * palette.length)].clone()
       .lerp(origin, talus ? .52 : .2).multiplyScalar(.79 + .36 * random())
     // Fade toward a point inside the ground. A raised pivot left the last
     // few centimetres of a shrinking stone suspended above its shadow.
-    const seat = y - min(.14*h,.002 + .21*bend)
+    const seat = y - min(.14*h,.003 + .21*bend)
     up.set(-dx + (random()-.5)*.34, 1, -dz + (random()-.5)*.34).normalize()
     rotation.setFromUnitVectors(UP, up).multiply(spin.setFromAxisAngle(UP, angle))
     const matrix = new THREE.Matrix4().compose(pos.set(x,seat,z), rotation, scale.set(w,h,length))
     out.push({ mesh: geo, matrix, color: rockTone(x,z,tint,talus) })
-    if (w > .115) contact(out,midShade,x,seat,z,1.52*w,dx,dz)
+    if (w > .115) contact(out,midShade,x,y,z,1.49*w,dx,dz)
   }
 
   // Cross a wall on irregular transects in both horizontal directions.
   // Find where the wash floor first turns up, then use the local uphill
   // direction to orient a fan. This also catches very narrow wash margins.
-  function apron(out, x, z, u, v, random) {
+  function apron(out, x, z, u, v, random, settled) {
     const y0 = heightAt(x,z), rise = heightAt(x+4*u,z+4*v) - y0
     if (Math.abs(rise) < 1.9) return
     if (rise < 0) {
@@ -362,25 +407,30 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     const span = 1.35+1.52*random()
     const reach = .88+mass*(.85+1.8*random())
     const coarse = .37+.80*mass
-    const n = 14 + floor(37*mass)
+    // Gravel runs down in narrow streaks between the larger blocks.
+    // Start two tongues at the wall, spreading and grading them into fines.
+    const a = (random()-.5)*span, b = a + (random()-.5)*1.4*span
+    const skew = (random()-.5)*1.17
+    const n = 12 + floor(41*mass)
     for (let k = 0; k < n; ++k) {
       const t = k ? random() : 0
-      const w = k ? .057 + coarse*.77*random()**3.6*(1-.72*t) : coarse*(.78+.2*random())
-      const along = (random()+random()-1)*span*(.72+.57*t)
-      const away = .17 + .49*w + t*t*reach + random()*.34
-      deposit(out,x+u*away-v*along,z+v*away+u*along,w,axis,origin,random,wall)
+      const w = k ? .037 + coarse*.74*random()**3.7*(1-.66*t) : coarse*(.78+.2*random())
+      const along = (k%3 ? a : b) + skew*t + (random()+random()-1)*span*(.34+.42*t)
+      const away = .19 + .50*w + t*t*reach + random()*.32
+      deposit(out,x+u*away-v*along,z+v*away+u*along,w,axis,origin,random,wall,settled)
     }
   }
 
   const deposits = ring(MID, (i, j, out) => {
+    const settled = []
     for (let k = 0; k < 16; ++k) {
       const random = randomFor(i,j,6149+k)
       const x = i*TILE + 4*(k%4+random())
       const z = j*TILE + 4*(floor(k/4)+random())
-      apron(out,x,z,1,0,random)
-      apron(out,x,z,0,1,random)
+      apron(out,x,z,1,0,random,settled)
+      apron(out,x,z,0,1,random,settled)
     }
-    // Lower, wind-sorted bars parallel to the driving line.
+    // Lower, water-sorted bars parallel to the driving line.
     for (let k = 0; k < 2; ++k) {
       const random = randomFor(i,j,2048+k)
       const x = (i + random()) * TILE, z = (j + random()) * TILE
@@ -444,21 +494,28 @@ export async function createDesert(scene, heightAt, surfaceAt) {
 
   const gravel = ring(NEAR, (i, j, out) => {
     const random = randomFor(i, j, 411)
-    for (let k = 0; k < 57; ++k) {
+    for (let k = 0; k < 29; ++k) {
       const cx = (i + random()) * TILE, cz = (j + random()) * TILE
-      const count = 1 + floor(random() * 4)
+      const count = 1 + floor(random() ** 2 * 10)
+      const angle = 1.2*sin(.07*cx + .21*cz) + random() - .5
+      const u = cos(angle), v = sin(angle)
+      const width = .18 + random()*.39, span = .39 + random()*1.15
+      const parent = palette[floor(palette.length * random())]
       for (let m = 0; m < count; ++m) {
-        const x = cx + random() * 1.2, z = cz + random() * 1.2
-        const w = .031 + .126 * random() ** 2, dir = TAU * random()
-        const h = w * (.33 + .51 * random())
-        const tint = floor(palette.length * random())
+        const t = random()+random()-1
+        const across = width * (random()+random()-1)
+        const x = cx + u*span*t - v*across, z = cz + v*span*t + u*across
+        const w = .026 + .116 * random() ** 2 * (1-.55*Math.abs(t))
+        const h = w * (.35 + .53 * random()), dir = TAU * random()
+        const tint = palette[floor(palette.length * random())]
         if (surfaceAt(x,z).track) continue
         const bed = footing(x,z,.2,.66)
         if (!bed || !clearOfTrail(x,z,w)) continue
-        place(out, chips, x, bed.y - min(.003,.06*h), z, dir, w, h, w*.86, rockTone(x,z,palette[tint].clone()))
+        const color = rockTone(x,z,tint.clone().lerp(parent,.34))
+        place(out, chips, x, bed.y - min(.003,.06*h), z, dir, w, h, w*.78, color)
       }
     }
-  })
+  }, 2)
 
   let lastX = Infinity, lastZ = Infinity
   const nearby = []
@@ -507,6 +564,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       atlas.dispose()
       contactTexture.dispose()
       grain.dispose()
+      rockDepth.dispose()
     }
   }
 }

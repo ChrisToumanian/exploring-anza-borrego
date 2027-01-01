@@ -82,7 +82,13 @@ float faceTone(vec2 q,vec2 dx,vec2 dy,float fold){
 }
 vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
-    float footprint=max(length(dPdx),length(dPdy));
+    // Estimate a pixel's world size without the slope discontinuity
+    // between adjoining triangles. Remove perspective foreshortening
+    // before accounting for the interpolated orientation of the wall.
+    vec2 uvEye=eyePosition.xy/min(-.0001,eyePosition.z);
+    vec2 across=dFdx(eyePosition.xy)-uvEye*dFdx(eyePosition.z);
+    vec2 down=dFdy(eyePosition.xy)-uvEye*dFdy(eyePosition.z);
+    float pixelSize=max(length(across),length(down));
     vec2 p=vGround.xz;
     float d=distance(center,p);
     vec3 topo=normalize(vSlope);
@@ -129,7 +135,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 deposition=facies(vStone);
     vec3 shadeFree=rgb/max(.32,dot(rgb,vec3(.30,.57,.13)));
     vec3 cliffColor=vec3(.292,.273,.252)*clamp(shadeFree,vec3(.97),vec3(1.04));
-    cliffColor*=.90+.23*smoothstep(.30,.86,lum);
+    cliffColor*=mix(1.015,.90+.23*smoothstep(.30,.86,lum),smoothstep(.08,.61,topo.y));
     cliffColor*=mix(vec3(1.),vec3(1.02,.823,.714),deposition.x);
     cliffColor*=mix(vec3(1.),vec3(.62,.665,.699),deposition.y);
     cliffColor*=mix(vec3(1.),vec3(1.14,1.09,.982),deposition.z);
@@ -149,7 +155,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float along=dot(p,vec2(.61,.79));
     vec3 wear=washDrift(vec2(along,vGround.y)*.073);
     float strata=vStone.y+.155*vStone.x-.05*vStone.z+11.*fold.x+1.75*wear.y;
-    float axis=smoothstep(.22,.78,abs(topo.z));
+    float axis=mix(vAxis,smoothstep(.22,.78,abs(topo.z)),smoothstep(55.,109.,d));
     vec2 uvZ=vec2(vStone.z+2.25*wear.z,strata+.057*vStone.z);
     vec2 uvX=vec2(vStone.x+2.1*wear.x,strata-.033*vStone.x);
     vec3 rock=mix(texture(aggregateFields,vec3(uvZ*vec2(.06,.098),1.)).rgb,
@@ -160,6 +166,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec2 localX=vec2(vStone.x,vStone.y+.204*vStone.x-.04*vStone.z);
     vec2 zx=dFdx(localZ),zy=dFdy(localZ),xx=dFdx(localX),xy=dFdy(localX);
     vec3 V=normalize(-eyePosition*mat3(viewMatrix));
+    float footprint=pixelSize/max(.18,dot(V,topo));
     vec3 driftRay=V-topo*dot(V,topo);
     driftRay*=1./max(.31,dot(V,topo));
     vec4 shelf=shelfUV(vStone);
@@ -169,8 +176,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Limit discontinuous mip selection across steep, narrow triangles.
     float estimate=log2(max(1.,length(eyePosition)*.181/sqrt(max(.17,dot(V,topo)))));
     lod=clamp(lod,estimate-.38,estimate+.55);
-    float band=1.,cutDepth=0.,rockBump=0.;
+    float band=1.,cutDepth=0.;
     vec2 inclusions=vec2(0.);
+    float fines=0.;
+    vec3 photoSlope=vec3(0.);
     float closeRange=1.-smoothstep(30.,95.,d);
     if(steep>.001){
         float beds=smoothstep(-.34,.34,fold.y+.56*wear.x);
@@ -181,12 +190,24 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         band=clamp(1.+face*.64+.13*wear.z+.17*fold.z,.62,1.56);
         if(closeRange>0.){
             vec3 weights=shelfWeights(vStone);
-            float mid=bench(rockFields,shelf,axis,weights,max(2.8,lod));
+            float baseLOD=max(2.8,estimate);
+            float mid=bench(rockFields,shelf,axis,weights,baseLOD);
+            // Differentiate a disk on the wall, avoiding the visible mip
+            // texel grid of screen derivatives at arm's length. Three equal
+            // angular offsets sample the same photographic relief.
+            vec3 U=vec3(topo.z,0.,-topo.x)/max(.0001,length(topo.xz));
+            vec3 H=cross(topo,U);
+            float eps=.021+.62*min(.095,footprint);
+            vec4 du=vec4(U.z,U.y,U.x,U.y)*vec2(.074,.204).xyxy*eps;
+            vec4 dv=vec4(H.z,H.y,H.x,H.y)*vec2(.074,.204).xyxy*eps;
+            float north=bench(rockFields,shelf+dv,axis,weights,baseLOD);
+            float west=bench(rockFields,shelf-.5*dv-.8660254*du,axis,weights,baseLOD);
+            float east=bench(rockFields,shelf-.5*dv+.8660254*du,axis,weights,baseLOD);
+            photoSlope=(H*(north-.5*(east+west))+U*(.8660254*(east-west)))/(1.5*eps);
             // Two bounded relief steps. An oblique view sees more of the
             // sheltered underside of each shelf. Clamp travel at grazing rays.
             float relief=bench(rockFields,shelf+reachUV*mid*.076,axis,weights,max(1.8,lod));
             float edge=bench(rockFields,shelf+reachUV*(mid+relief)*.039,axis,weights,lod);
-            rockBump=mid*closeRange;
             vec3 abrasion;
             vec4 cut=outcropField(rockFields,vStone,min(.21,footprint*.65),abrasion);
             // Additional material at centimetre scales. Retain small angular
@@ -199,7 +220,23 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             float grain=dot(abrasion,vec3(.24,.29,.16));
             float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
             cutDepth=cut.x*visible;
-            float ledge=clamp(1.+1.55*edge+.14*cut.z+.14*cut.w-.46*cut.y+.39*chipsTone+.29*grain,.27,1.66);
+            float ledge=clamp(1.082+1.13*edge+.23*cut.z+.21*cut.w-.58*cut.y+.34*chipsTone+.24*grain,.27,1.65);
+            // Reuse the high frequencies in the local cliff photographs.
+            // The difference of mips avoids imposing a second set of beds.
+            // A scale just below 1 mm per texel gives fine grain at arm's length.
+            float pores=1.-smoothstep(.006,.028,footprint);
+            if(pores>0.){
+                vec2 k=vec2(.42,1.03);
+                vec2 uvz=(localZ+.124*localX.yx+.104*wear.xy)*k;
+                vec2 uvx=(localX-.191*localZ.yx+.124*wear.yz)*k;
+                float fineLOD=clamp(log2(max(1.,1350.*pixelSize/sqrt(max(.17,dot(V,topo))))),1.3,5.2);
+                vec3 az=textureLod(rockFields,vec3(uvz,1.),fineLOD).rgb;
+                vec3 ax=textureLod(rockFields,vec3(uvx,1.),fineLOD).rgb;
+                vec3 bz=textureLod(rockFields,vec3(uvz,1.),fineLOD+2.25).rgb;
+                vec3 bx=textureLod(rockFields,vec3(uvx,1.),fineLOD+2.25).rgb;
+                fines=dot(mix(az-bz,ax-bx,axis),vec3(.71,.55,.46))*pores;
+                ledge*=clamp(1.+fines*1.82,.71,1.23);
+            }
             band=mix(band,ledge*mix(1.,band,.43),visible*toe);
             // Conglomerate has an irregular coarse fraction. Sample rounded
             // gravel on the wall planes and let fine sediment partly bury it.
@@ -220,16 +257,23 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Surface-gradient bump mapping of the blended rock field. Use the
     // derivatives of the final crossfaded sample so the relief follows the
     // fractures across triplanar transitions and does not swim with the eye.
-    vec3 S=cross(dPdy,topo),T=cross(topo,dPdx);
+    // The sampled heights live on the actual triangle. Construct the
+    // dual basis on that plane before transferring the gradient to the
+    // shading normal. This remains bounded even on narrow slivers.
+    vec3 triN=normalize(cross(dPdx,dPdy));
+    vec3 S=cross(dPdy,triN),T=cross(triN,dPdx);
     float det=dot(dPdx,S);
-    float filtered=mix(band,rockBump,smoothstep(.1,.88,closeRange));
-    vec3 layerSlope=(dFdx(filtered)*S+dFdy(filtered)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope*=mix(.017,.047,closeRange)*inversesqrt(1.+.018*dot(layerSlope,layerSlope));
+    vec3 layerSlope=(dFdx(band)*S+dFdy(band)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope=mix(layerSlope,photoSlope,smoothstep(.21,.88,closeRange));
+    layerSlope*=mix(.017,.059,closeRange)*inversesqrt(1.+.018*dot(layerSlope,layerSlope));
+    vec3 quartz=(dFdx(fines)*S+dFdy(fines)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope+=.004*quartz*inversesqrt(1.+.0012*dot(quartz,quartz));
     vec3 cuts=(dFdx(cutDepth)*S+dFdy(cutDepth)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope+=.043*cuts*inversesqrt(1.+.021*dot(cuts,cuts));
+    layerSlope+=.067*cuts*inversesqrt(1.+.018*dot(cuts,cuts));
+    layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
-    float cliffDetail=mix(1.,rock.b*2.04,.50)*mix(1.,outcrop.b*2.04,.40)*band*mix(1.,grain.b*2.04,micro*.26*(1.-wall));
+    float cliffDetail=mix(1.,rock.b*2.04,.50-.25*closeRange)*mix(1.,outcrop.b*2.04,.40-.17*closeRange)*band*mix(1.,grain.b*2.04,micro*.26*(1.-wall));
     float detail=mix(sandDetail,cliffDetail,steep*(.84+.16*toe));
     land*=mix(1.,clamp(detail,.32,1.85),.69+micro*.28);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));

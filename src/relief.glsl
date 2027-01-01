@@ -53,3 +53,63 @@ vec3 relief(vec2 p,float height,float stepSize,float edge) {
     vLight=vec2(light,clamp(1.-occlusion*.45-.64*concavity,.67,1.18));
     return N;
 }
+
+// Blend Catmull-Rom and cubic B-spline on the Mitchell-Netravali
+// line 2C+B=1. Compute both analytic partials from the same samples.
+// Negative outer weights preserve local contrast at a steep break.
+void wallBasis(float t,out vec4 w,out vec4 dw){
+    const float B=.25;
+    vec4 p=vec4(t,t,1.-t,1.-t);
+    vec4 c0=vec4(B/6.,1.-B/3.,1.-B/3.,B/6.);
+    vec4 c1=vec4(-.5,0.,0.,-.5);
+    vec4 c2=vec4(1.-.5*B,1.5*B-2.5,1.5*B-2.5,1.-.5*B);
+    vec4 c3=vec4(B/3.-.5,1.5-B,1.5-B,B/3.-.5);
+    w=c0+p*(c1+p*(c2+p*c3));
+    dw=(c1+p*(2.*c2+p*3.*c3))*vec4(1.,1.,-1.,-1.);
+}
+vec3 wallSpline(highp sampler2DArray field,vec2 at,float page,float size,float cell){
+    vec4 wx,wz,dx,dz;
+    wallBasis(fract(at.x),wx,dx);
+    wallBasis(fract(at.y),wz,dz);
+    ivec2 first=clamp(ivec2(floor(at))-1,ivec2(0),ivec2(size-4.));
+    vec4 h,hx;
+    for(int j=0;j<4;j++){
+        ivec3 s=ivec3(first.x,first.y+j,int(page));
+        vec4 row=vec4(texelFetch(field,s,0).r,
+                      texelFetch(field,s+ivec3(1,0,0),0).r,
+                      texelFetch(field,s+ivec3(2,0,0),0).r,
+                      texelFetch(field,s+ivec3(3,0,0),0).r);
+        h[j]=dot(row,wx);
+        hx[j]=dot(row,dx);
+    }
+    return vec3(-vec2(dot(hx,wz),dot(h,dz))/cell,dot(h,wz));
+}
+// At survey edges without a halo smoothly resume normal DEM sampling.
+float smoothCliff(vec2 p,float h,inout vec3 N,float weight){
+    vec2 r=p-vec2(31872.,-4608.);
+    vec2 edge=min(r,vec2(1536.,4608.)-r);
+    float width=min(edge.x,edge.y);
+    vec3 fit=vec3(0.,0.,h);
+    if(width>16.){
+        vec2 cell=fract(r/1536.)*3072.;
+        float margin=min(cell.y,3072.-cell.y);
+        weight*=smoothstep(32.,38.,width)*smoothstep(2.,6.,margin);
+        fit=wallSpline(corridor,cell,floor(r.y/1536.),3073.,.5);
+    }else{
+        vec2 tile=(p-origin)/2048.;
+        int page=clamp(int(tile.x)+2*int(tile.y),0,3);
+        float n=max(1.,intervals[page]);
+        vec2 cell=fract(tile)*n;
+        vec2 margin=min(cell,n-cell);
+        weight*=(1.-smoothstep(-5.,0.,width))*smoothstep(2.,6.,min(margin.x,margin.y));
+        fit=wallSpline(localDEM,cell,layers[page],2049.,2048./n);
+    }
+    vec3 filtered=normalize(vec3(fit.x,1.,fit.y));
+    // A metre upward on a sheer cliff can be only a few centimetres
+    // perpendicular to the rock. Bound the latter, retain corners and
+    // align the normal with the same slope used by the position fit.
+    float side=abs(fit.z-h)*max(N.y,filtered.y);
+    float amount=weight*min(1.,.20/max(.001,side));
+    N=normalize(mix(N,filtered,.78*amount));
+    return mix(h,fit.z,amount);
+}

@@ -22,6 +22,20 @@ The distances are to selected rays in a 16:9 frame. Other display shapes can put
 | --- | --- |
 | ![Original](screenshots/middle-before.jpg) | ![Revised](screenshots/middle-close.jpg) |
 
+## Reconstructing grooves below the ledge
+
+| [Earlier close view](screenshots/recess-before.jpg) | [New close view](screenshots/recess-after.jpg) |
+| --- | --- |
+| ![Vertical ripples in the wall under the shelf](screenshots/recess-before.jpg) | ![Strata meeting the lower rock and wash](screenshots/recess-after.jpg) |
+
+To compare the views, open [the recess in local development](http://127.0.0.1:5178/?check=recess) in a 1726 × 1121 viewport and drag the camera 51 pixels right and 59 pixels up. Look just above and to the right of the spare tire. The [moving side view](screenshots/recess-drive.jpg) shows how the bedding continues onto the adjacent face.
+
+- The [contour comparison](wall-profile.md) found that all 789 large direction changes below this lip coincided with the original half-metre grid. A 4 × 4 [Mitchell–Netravali filter](https://doi.org/10.1145/54852.378514) brings that count down to two at the interpolation stage. This is a count across 43 profiles. The same ridge may cross many profiles. It does not count visible seams in a frame.
+- We tried [paired hardware interpolation](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-20-fast-third-order-texture-filtering) for the B-spline. The selected filter needs signed outer weights. Sixteen elevation reads supply height and both derivatives. [The vertex shader](../src/clipmap.js) fades the correction near the measured fold, floor and page boundaries. In steep gaps with little survey support, it estimates the contour from neighbors 29 and 51 cm away in each direction. This extra correction is limited to 10 cm along the surface normal.
+- The shelf in DSC_1916 from the November 2026 trip shows dark recesses below resistant beds and narrower fractures that end at those beds. [The shader](../src/bedrock.glsl) builds an irregular set of layers and tilted joints, with different erosion at each corner. The interpretation of fractured blocks draws on [Paris et al.](https://perso.liris.cnrs.fr/aparis/public_html/projects/paris2020_Blocks.html). The shader uses the same world coordinates for displacement, shadows in the recesses and texture. It reuses high-frequency detail in the existing photo textures. This pass adds no material downloads.
+- On the sunlit eastern bend, stepping through color, geometry, exposure and normal views revealed two additional artifacts. Changes in the random height at a joint produced sharp lighting lines, and differentiating a large image mip exposed its pixel grid. Adjoining blocks now share the depth of the crack. A three-point sample on the wall estimates the photographic gradient. The contact shading uses a larger normal footprint for longer rays.
+- The [packed rim](rim-audit.md) and the [original fold](anticline.md) are unchanged. The precise shape of rock hidden below a lip remains an estimate. Some vertical streaking persists under the southern shelf. Steep silhouettes still need a surface model that can represent larger angular projections independently of the elevation grid.
+
 ## Geometry and shading
 
 - [Adaptive geometry](../src/escarpment.js) samples 0.5 m cells around the vehicle. A flat cell has two intervals along each edge. Steeper cells receive four, eight or sixteen according to rise and distance. The maximum resolution is 3.125 cm horizontally. These are interpolated rendering samples. The original elevation spacing is unchanged.
@@ -34,6 +48,6 @@ The distances are to selected rays in a 16:9 frame. Other display shapes can put
 
 The [mesh tests](../tests/escarpment.test.js) compared the longest triangle edge in each of 1,182 steep 50 cm cells across all five stops. Before shader displacement, the median fell from 1.939 m to 0.395 m and the 95th percentile from 5.153 m to 0.751 m. The tests check topology and shared edges. They do not establish geological accuracy.
 
-The heightfield cannot reproduce most overhangs. Fine relief and loose blocks are visual. Suspension uses the measured driving surface with a separate contact envelope for the fold. The strongest remaining visual issues are the shape of the upper skyline on some steep faces, the variation in sharpness across photographic sources, and the color match at the edges of the reconstructed fold.
+The heightfield cannot reproduce most overhangs. The [measured shelves](rim-audit.md) and fold have separate geometry. Vehicle dynamics use the measured driving surface and a separate contact envelope for the fold. The visible wheels additionally follow nearby stones within the suspension limits. The strongest remaining visual issues are the shape of the upper skyline on some steep faces, the variation in sharpness across photographic sources, and the color match at the edges of the reconstructed fold.
 
 The optimized mesh took about 1.0 ms median CPU time in a local Node benchmark of 400 diagonal half-metre moves. This excludes GPU uploads and shading. During unattended Chrome testing, animation callbacks sometimes arrived in bursts about 7 ms apart with gaps of about one second. The frame schedule was inconsistent even on a simple control page. Sustained interactive frame rate still needs a foreground measurement.

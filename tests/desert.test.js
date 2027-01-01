@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import * as THREE from 'three'
 import { createDesert } from '../src/desert.js'
+import { clastBlend } from '../src/clasts.js'
 
 test('talus follows a winding toe without floating, climbing the face or covering the trail', async t => {
   t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture())
@@ -45,4 +46,54 @@ test('talus follows a winding toe without floating, climbing the face or coverin
   desert.invalidate()
   desert.update(0, 0)
   assert.deepEqual(snapshot(), initial)
+})
+
+test('each stone stays closed and grounded through its full shape range', async t => {
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture())
+  const scene = new THREE.Scene()
+  const desert = await createDesert(scene, () => 10, () => ({ r: 176, g: 154, b: 123 }))
+  t.after(() => desert.dispose())
+  const blending = new Set()
+  for (let i = 0; i < 50; ++i) {
+    const x = 32690 + .47*i, z = -1210 - .38*i
+    const fraction = clastBlend(x,z)
+    assert.equal(fraction,clastBlend(Math.fround(x),Math.fround(z)))
+    blending.add(Math.round(10*fraction))
+  }
+  assert.ok(blending.size >= 9)
+  for (const name of ['Shale','Sandstone','Wash cobbles','Gravel']) {
+    const mesh = scene.getObjectByName(name)
+    const { position, otherPosition, normal, otherNormal } = mesh.geometry.attributes
+    assert.notDeepEqual(position.array,otherPosition.array)
+    assert.equal(normal.count,otherNormal.count)
+    assert.ok(position.count / 3 <= (name === 'Gravel' || name === 'Wash cobbles' ? 24 : 96))
+    for (const blend of [0,.25,.5,.75,1]) {
+      const points = Array.from({ length: position.count }, (_,i) =>
+        new THREE.Vector3().fromBufferAttribute(position,i)
+          .lerp(new THREE.Vector3().fromBufferAttribute(otherPosition,i),blend))
+      const edges = new Map()
+      const keys = points.map(p => p.toArray().join(','))
+      for (let i = 0; i < points.length; i += 3) {
+        const tri = new THREE.Triangle(points[i],points[i+1],points[i+2])
+        assert.ok(tri.getArea() > .0001, 'collapsed face on ' + name)
+        for (let k = 0; k < 3; ++k) {
+          const a = keys[i+k], b = keys[i+(k+1)%3]
+          const key = a < b ? a+' '+b : b+' '+a
+          edges.set(key,(edges.get(key) ?? 0) + (a < b ? 1 : -1))
+        }
+      }
+      assert.ok([...edges.values()].every(sum => sum === 0), 'open seam on ' + name)
+      assert.ok(points.some(p => p.y < -.3) && points.some(p => p.y > .3))
+    }
+    if (!mesh.castShadow) continue
+    const lit = { ...THREE.ShaderLib.lambert, uniforms: {} }
+    const depth = { ...THREE.ShaderLib.depth, uniforms: {} }
+    mesh.material.onBeforeCompile(lit)
+    mesh.customDepthMaterial.onBeforeCompile(depth)
+    assert.equal(lit.uniforms.uCenter.value,depth.uniforms.uCenter.value)
+    assert.equal(lit.uniforms.uRange.value,depth.uniforms.uRange.value)
+    for (const { vertexShader } of [lit,depth]) {
+      assert.match(vertexShader,/transformed = mix\(transformed,otherPosition,form\)/)
+    }
+  }
 })

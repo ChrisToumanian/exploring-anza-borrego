@@ -26,7 +26,12 @@ const vertexShader=`
 const occlusion=depth+`
   vec3 delta(vec3 p,ivec2 center,ivec2 v){
     vec3 a=pointAt(center+v)-p,b=p-pointAt(center-v);
-    return abs(a.z)<abs(b.z)?a:b;
+    // For a continuous wall use the central slope. Choosing the side
+    // nearer the eye at every ridge biases the whole face towards
+    // the viewer, especially when looking down a narrow gorge.
+    vec3 nearSide=abs(a.z)<abs(b.z)?a:b;
+    float limit=max(.016,abs(nearSide.z)*.54+length(nearSide.xy)*.69);
+    return mix(.5*(a+b),nearSide,smoothstep(.56*limit,1.5*limit,abs(a.z-b.z)));
   }
   void main(){
     // Sample a definite full-resolution texel. A half-size UV lies on a
@@ -42,6 +47,12 @@ const occlusion=depth+`
     // triangle or tread should not cast an entire metre of occlusion.
     int span=int(clamp(22./z,1.,7.));
     vec3 n=normalize(cross(delta(p,center,ivec2(span,0)),delta(p,center,ivec2(0,span))));
+    // Use a second footprint for the longer AO rays. A 15 cm chip
+    // cannot turn an entire metre of open sky into shadow.
+    int broad=max(span,int(clamp(.085/(pixel.y*frustum.y*z),2.,16.)));
+    vec3 patchN=normalize(cross(delta(p,center,ivec2(broad,0)),delta(p,center,ivec2(0,broad))));
+    float trust=smoothstep(3.5,7.5,z)*smoothstep(.42,.86,dot(patchN,n));
+    patchN=mix(n,patchN,.93*trust);
     // Spiral of samples with a short bias, a widening footprint for distant
     // cliffs and a maximum reach to avoid halos beyond the silhouette.
     float spin=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -54,7 +65,8 @@ const occlusion=depth+`
       ivec2 tap=bounded(center+ivec2(round(dir*scale*(.035+.965*stepSize*stepSize))));
       vec3 v=pointAt(tap)-p;
       float r2=dot(v,v);
-      float cosine=(dot(v,n)-.001*z)*inversesqrt(r2+.00001);
+      vec3 normal=mix(n,patchN,smoothstep(.015,.11,r2));
+      float cosine=(dot(v,normal)-.001*z)*inversesqrt(r2+.00001);
       sum+=max(cosine-.035,0.)*max(0.,1.-r2/(radius*radius));
       dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
     }

@@ -3,6 +3,7 @@
 const vec3 wallOrigin=vec3(32768.,128.,-2048.);
 varying vec3 vStone;
 varying float vRise;
+varying float vAxis;
 const vec3 bedMean=vec3(.46333,.48537,.47188);
 const vec3 grainMean=vec3(.49698,.49494,.49385);
 vec3 stoneHash(float f){
@@ -99,6 +100,66 @@ float bench(highp sampler2DArray photos,vec4 uv,float axis,vec3 weights,float le
     vec3 x=textureLod(photos,vec3(uv.zw,1.),level).rgb;
     return dot(mix(z,x,axis)-bedMean,weights)*inversesqrt(axis*axis+(1.-axis)*(1.-axis));
 }
+// An asymmetric joint network follows the dip of the beds. Each bed
+// picks different joint spacing, tilt and resistance. Terminate each
+// split at its bounding contacts. Surface and vertex relief share this
+// field, including across the free-standing meshes above the wash.
+vec4 beddingBlock(vec3 p,vec3 warp,vec3 grain,float footprint){
+    vec2 lateral=mat2(.764,.645,-.645,.764)*p.xz;
+    vec3 crop=warpRock(vec2(lateral.x*.086,p.y*.19+lateral.y*.047));
+    float level=p.y+.133*p.x+.055*p.z+.58*warp.g+.19*warp.x+.26*crop.y;
+    // Bedding gradually pinches out and steepens. Break the edges
+    // with the fine rock survey before taking distances to joints.
+    level+=.087*grain.x+.043*grain.y+.073*abs(grain.z);
+    level+=.22*max(0.,.43*crop.x-.60*warp.y+grain.r*.15);
+    float k=floor(level);
+    k-=float(level<k+.094+.812*stoneHash(k+277.).x);
+    vec3 lo=stoneHash(k+277.),hi=stoneHash(k+278.);
+    float lower=level-k-.094-.812*lo.x;
+    float upper=1.094+.812*hi.x+k-level;
+    float face=min(lower,upper);
+    // Joints cut blocks a few metres across. A small rotation between
+    // neighboring sets avoids projecting a single grid into the cliff.
+    vec2 strike=lo.y>.59?vec2(.30,.95):vec2(.986,-.167);
+    float t=dot(lateral,strike)+p.y*(lo.z-.53)*.74+warp.b*.46;
+    float crossBed=t*(.21+.42*lo.y)+lo.z*32.+.026*grain.z+.014*grain.g;
+    float a=floor(crossBed),seed=k*27.+519.;
+    a-=float(crossBed<a+.11+.78*stoneHash(seed+a).x);
+    vec3 l=stoneHash(seed+a),r=stoneHash(seed+a+1.);
+    float left=crossBed-a-.11-.78*l.x;
+    float right=a+1.11+.78*r.x-crossBed;
+    float joint=min(left,right)/(.21+.42*lo.y);
+    float shoulder=smoothstep(.004,.11+.12*l.y,face);
+    float cut=1.-smoothstep(.002,.027+.043*lo.y+footprint,face);
+    float crack=(1.-smoothstep(.003,.021+.069*r.y+footprint,joint))*shoulder;
+    float wear=1.-smoothstep(.001,.13+.15*l.y,joint);
+    float height=(.83*(lo.z-.5)+.91*(l.z-.5)+.24*(right-left)*(r.z-.5)-.54*wear);
+    height=mix(-.38,height,shoulder)-.30*cut-.33*crack;
+    // A resistant bed shelters the softer one below it. Give the
+    // underside an eroded bevel and a longer, diffuse shadow. Short
+    // diagonal fractures break away the corners of the overhangs.
+    float thick=upper+lower;
+    float width=min(thick*.45,.078+.37*lo.y);
+    float ledge=smoothstep(.002,width,lower+min(.0,joint-.26)*.57);
+    float chisel=1.-smoothstep(.01,.145+footprint,min(face+.56*joint,joint+.22*face));
+    float faceTilt=clamp((right-left)*.6,-.68,.68)*(r.z-.5);
+    float peak=smoothstep(.04,.47,l.y+.41*crop.g);
+    float shelf=peak*(ledge*(1.-.52*lower/thick)-.44);
+    float shade=(1.-smoothstep(.0,min(.62,.62*thick),upper))*(.24+.72*hi.y);
+    shade+=.63*(1.-ledge)*(.20+.64*lo.y)+.31*chisel;
+    float cover=smoothstep(-.34,.23,crop.z+.54*warp.r-.18*grain.b);
+    float broken=smoothstep(-.45,.25,.51*crop.x+.97*warp.b+.24*grain.x+.11*grain.y);
+    float exposed=.36+.64*broken;
+    float plane=lo.z-.5+.81*faceTilt+.39*(l.y-.5);
+    // Neighboring blocks must agree at their common crack. Otherwise
+    // a change in hash creates an infinitely sharp normal discontinuity.
+    float body=height+1.26*shelf+.69*faceTilt-.50*chisel;
+    body=mix(-.94,body,smoothstep(.001,.038,joint));
+    body=mix(-.81,body,smoothstep(.001,.041,face));
+    return vec4(body,
+                (.86*cut+.86*crack)*(.49+.48*l.z)*exposed+.67*shade*(.69+.31*broken),
+                plane,shelf)*cover;
+}
 vec4 outcropField(highp sampler2DArray photos,vec3 p,float width,out vec3 grains){
     vec2 st=vec2(p.x*.72-p.z*.69,p.y+.132*p.x+.101*p.z);
     vec2 sj=vec2(p.z*.72+p.x*.69,p.y-.294*p.z+.211*p.x);
@@ -117,5 +178,10 @@ vec4 outcropField(highp sampler2DArray photos,vec3 p,float width,out vec3 grains
     float block=(1.-.57*access)*smoothstep(-.31,.14,warp.g+grains.g*.62);
     float recess=shelf.y*access+split.y*block;
     float relief=access*(shelf.x*1.78+shelf.z*.91)+block*split.x*1.4-recess*1.29;
-    return vec4(relief,recess,shelf.x*access+split.x*.72*block,shelf.z*access);
+    vec4 breaks=beddingBlock(p,warp,grains,width);
+    float erosion=.54+.39*inclined-.23*middle;
+    return vec4(.78*relief+breaks.x*erosion*1.49,
+                .78*recess+breaks.y*erosion,
+                shelf.x*access+split.x*.72*block+breaks.z*erosion,
+                shelf.z*access+1.06*breaks.w*erosion);
 }

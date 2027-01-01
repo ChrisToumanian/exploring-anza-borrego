@@ -88,41 +88,68 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         }
         vStone=vGround-wallOrigin;
         vRise=3.;
+        vAxis=smoothstep(.22,.78,abs(objectNormal.z));
         vSlope=objectNormal;
         vSand=upper?0.:deposit(q,altitude,objectNormal);
         if(objectNormal.y<.942&&dist<112.){
-          // A planar raster interpolant has kinks on the half-metre sample
-          // lines. Round the ridge in the direction normal to the steep
-          // face, avoiding vertical motion of the driveable wash.
-          float rounding=0.;
-          if(!upper&&objectNormal.y<.67&&dist<47.){
-            vec2 h=vec2(.22,0.);
-            float average=.25*(elevation(q+h)+elevation(q-h)+elevation(q+h.yx)+elevation(q-h.yx));
-            rounding=clamp((average-altitude)*objectNormal.y*1.33,-.085,.085)
-                     *(1.-smoothstep(.30,.67,objectNormal.y))*(1.-smoothstep(27.,47.,dist));
-          }
-          vec4 survey=surveyAt(vGround,dist);
-          float confidence=length(survey.xyz);
-          // Offset only the steep rock. Calibrate the smaller, unresolved
-          // departures on the 42,220 fitted patches in docs/calibration.md.
           float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
+          float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
+          vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
+          if(!upper&&objectNormal.y<.64&&dist<85.){
+            float weight=(1.-smoothstep(.34,.64,objectNormal.y))*(1.-smoothstep(38.,85.,dist));
+            altitude=smoothCliff(q,altitude,objectNormal,weight*outcrop*smoothstep(.10,.40,vRise));
+            vSlope=objectNormal;
+            vGround.y=altitude;
+            vStone.y=altitude-wallOrigin.y;
+          }
+          // Choose photographic projections from the strike over several
+          // metres. Small facets keep their own lighting normals, but can
+          // no longer switch between unrelated photos every half metre.
+          vec2 m=vec2(1.43,0.);
+          vec2 strike=vec2(elevation(q-m)-elevation(q+m),elevation(q-m.yx)-elevation(q+m.yx));
+          float span=length(strike);
+          float blend=(1.-smoothstep(56.,108.,dist))*smoothstep(.24,.83,1.-objectNormal.y);
+          float axis=smoothstep(.32,.85,abs(strike.y)/max(span,.01));
+          // The floor below an overhang has no bearing on its orientation.
+          float agrees=abs(dot(strike,objectNormal.xz))/max(span,.01);
+          float stable=upper?0.:.81*blend*smoothstep(1.,4.,span)*smoothstep(.56,.89,agrees);
+          vAxis=mix(smoothstep(.22,.78,abs(objectNormal.z)),axis,stable);
+          vec4 survey=surveyAt(vGround,dist);
+          float confidence=length(survey.xyz);
+          // Fill sparse near-vertical strips along the contour, never across
+          // the wash. Two chord lengths reject the regular fluting from
+          // steep returns resampled onto an oblique elevation grid.
+          float gap=0.;
+          if(!upper&&objectNormal.y<.42&&confidence<.70&&span>1.){
+            vec2 tangent=vec2(strike.y,-strike.x)/span;
+            float midpoint=.25*(elevation(q+.29*tangent)+elevation(q-.29*tangent)
+                               +elevation(q+.51*tangent)+elevation(q-.51*tangent));
+            float residual=(midpoint-altitude)*objectNormal.y;
+            float w=(1.-smoothstep(.13,.42,objectNormal.y))*(1.-smoothstep(.10,.70,confidence));
+            w*=smoothstep(1.,4.,span)*smoothstep(.64,.95,agrees)*(1.-smoothstep(24.,54.,dist));
+            gap=w*clamp(.69*residual,-.10,.10);
+          }
           vec3 r=vStone;
           vec3 grit;
           vec4 cut=outcropField(rockFields,r,.07,grit);
           // Cap the geometric bandwidth along very steep slopes. The
           // fragment shader supplies the smaller breaks continuously.
           float resolved=smoothstep(.07,.46,objectNormal.y);
-          float axis=smoothstep(.22,.78,abs(objectNormal.z));
+          axis=vAxis;
           vec3 weights=shelfWeights(r);
           float stoneFace=bench(rockFields,shelfUV(r),axis,weights,5.8);
-          float signal=clamp(cut.x*(.41+.56*resolved)+stoneFace*4.32+resolved*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
-          float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
-          vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
+          // A near-vertical face can rise metres over a few vertices.
+          // Let pixel shading handle features below the local mesh spacing.
+          // Use only world distance for coincident vertices on adjacent rings.
+          float spacing=.03125*(1.+smoothstep(5.,8.,dist)+2.*smoothstep(8.,12.,dist)
+                    +4.*smoothstep(13.,18.,dist)+8.*smoothstep(19.,26.,dist)+16.*smoothstep(39.,50.,dist));
+          float fineWeight=upper?1.:1.-smoothstep(.12,.58,spacing/max(.025,objectNormal.y));
+          float signal=clamp(cut.x*(.40+.61*fineWeight)+stoneFace*(1.1+3.22*fineWeight)+resolved*fineWeight*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
           float sigma=min(.045,.055*length(objectNormal.xz));
           float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
-          vec3 offset=objectNormal*(laser+fine+rounding*(1.-.66*confidence))*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
+          vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.81);
           vGround+=offset;
           vStone+=offset;
