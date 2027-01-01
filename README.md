@@ -1,5 +1,7 @@
 # Exploring Anza Borrego
 
+[Play on ZIPFX](https://www.zipfx.net/anzaborrego)
+
 Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sunset. The game opens beside the folded sandstone on the west wall of Split Mountain Gorge. The camera starts looking at the anticline and settles behind the Defender when you set off. Follow the wash around the bend toward the Wind Caves trailhead.
 
 ![Starting beside the folded sandstone](docs/screenshots/split-mountain.jpg)
@@ -56,4 +58,4 @@ npm run build:zipfx
 npm run preview -- --base=/anzaborrego/ --port 4188
 ```
 
-Open the [local production preview](http://127.0.0.1:4188/anzaborrego/). The build writes `dist/` and does not deploy. ZIPFX publication awaits approval. Before publishing, review the [vehicle's noncommercial share-alike terms](docs/defender-design.md) and permissions for the photo-derived textures. The OpenStreetMap route data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Contains modified Copernicus Sentinel data 2025.
+Open the [local production preview](http://127.0.0.1:4188/anzaborrego/). The build writes `dist/`. The ZIPFX website repository publishes these files separately through its manual **Publish Exploring Anza Borrego** workflow. See the [release record](docs/build-log.md#january-1-2027--zipfx-release) and [vehicle credits and noncommercial share-alike terms](docs/defender-design.md). The OpenStreetMap route data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Contains modified Copernicus Sentinel data 2025.
