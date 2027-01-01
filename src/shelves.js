@@ -3,14 +3,14 @@ import {gorgeSide} from './gorge.js'
 
 // The DEM remains underneath. These surveyed upper surfaces occupy the
 // same X/Z as the wash in places, so a height sample cannot encode them.
-export function readShelves(buffer){
+export function readShelves(buffer,expected=4){
   const data=new DataView(buffer)
   const blocks=[]
   let offset=0
   const word=()=>{offset+=4;return data.getInt32(offset-4,true)}
   const version=word(),count=word()
   const changes=word()
-  if((version!==4&&version!==5)||count!==4||changes<0||changes>8192)throw Error('Invalid shelf header')
+  if((version!==4&&version!==5)||count!==expected||count<1||count>4||changes<0||changes>8192||(expected!==4&&(changes!==0||version!==5)))throw Error('Invalid shelf header')
   const floor=[]
   for(let i=0;i<changes;i++){
     const col=data.getUint16(offset,true),row=data.getUint16(offset+2,true)
@@ -104,56 +104,80 @@ export function clearance({geo,x,z}){
   }
 }
 
-function volume(data,side){
-  const t=new T.Data3DTexture(data,side,side,side*4)
+function volume(data,side,layers){
+  const t=new T.Data3DTexture(data,side,side,side*layers)
   t.minFilter=t.magFilter=T.LinearFilter
   t.needsUpdate=true
   return t
 }
+// A single 3D texture unit serves the closest set of overhangs. The two
+// locations are over 1.3 km apart and the lighting fades within 345 m.
+const sites=[
+  {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4},
+  {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2}
+]
 export function shelves(scene,material,restoreFloor,uniforms){
   const origins=Array.from({length:4},()=>new T.Vector3())
-  const shade=uniforms.shelfShade={value:volume(new Uint8Array(16),1)}
+  const shade=uniforms.shelfShade={value:volume(new Uint8Array(4),1,1)}
+  const zone=new T.Vector4(0,0,1,0)
   uniforms.shelfOrigin={value:origins}
-  let pending=false,cooldown=0
-  const surfaces=[]
-  const boxes=[]
-  const bounds=new T.Box3(),sample=new T.Vector3()
-  async function load(){
-    const response=await fetch(import.meta.env.BASE_URL+'land/cliffs/shelves.bin',{cache:cooldown?'reload':'default'})
+  uniforms.shelfZone={value:zone}
+  const banks=sites.map(info=>({...info,pending:false,cooldown:0,surfaces:[],boxes:[],bounds:new T.Box3()}))
+  let active=null
+  const sample=new T.Vector3()
+  async function load(bank){
+    const response=await fetch((import.meta.env?.BASE_URL??'')+bank.file,{cache:bank.cooldown?'reload':'default'})
     if(!response.ok)throw Error('Missing upper shelf data')
     const stream=response.body.pipeThrough(new DecompressionStream('deflate'))
-    const {blocks,floor,shelter}=readShelves(await new Response(stream).arrayBuffer())
-    const tests=blocks.map(clearance)
-    restoreFloor(floor)
-    shade.value.dispose()
-    shade.value=volume(shelter,96)
-    blocks.forEach(({x,y,z},i)=>origins[i].set(x,y,z))
-    boxes.push(...tests)
+    const {blocks,floor,shelter}=readShelves(await new Response(stream).arrayBuffer(),bank.count)
+    const boxes=blocks.map(clearance)
+    const texture=volume(shelter,96,blocks.length)
+    if(floor.length)restoreFloor(floor)
+    bank.boxes=boxes
+    bank.texture=texture
+    bank.blocks=blocks
     for(const block of blocks){
       const mesh=new T.Mesh(block.geo,material)
       mesh.position.set(block.x,0,block.z)
-      bounds.union(block.geo.boundingBox.clone().translate(mesh.position).expandByScalar(.6))
+      bank.bounds.union(block.geo.boundingBox.clone().translate(mesh.position).expandByScalar(.6))
       mesh.receiveShadow=true
-      mesh.name='Fish Creek upper surface '+surfaces.length
+      mesh.visible=false
+      mesh.name=bank.file+' '+bank.surfaces.length
       scene.add(mesh)
-      surfaces.push(mesh)
+      bank.surfaces.push(mesh)
     }
   }
   function update(x,z){
-    const d2=(x-32630)**2+(z+1170)**2
-    if(!surfaces.length&&!pending&&d2<850**2&&performance.now()>=cooldown){
-      pending=true
-      load().catch(e=>{
-        console.warn('Using base terrain pending another shelf request',e)
-        cooldown=performance.now()+15000
-      }).finally(()=>{pending=false})
+    let closest=null,best=Infinity
+    for(const bank of banks){
+      const d2=(x-bank.x)**2+(z-bank.z)**2
+      if(!bank.texture&&!bank.pending&&d2<850**2&&performance.now()>=bank.cooldown){
+        bank.pending=true
+        load(bank).catch(e=>{
+          console.warn('Using base terrain pending another shelf request',e)
+          bank.cooldown=performance.now()+15000
+        }).finally(()=>{bank.pending=false})
+      }
+      if(bank.texture&&d2<best){closest=bank;best=d2}
+      for(const mesh of bank.surfaces)mesh.visible=(x-mesh.position.x)**2+(z-mesh.position.z)**2<640**2
     }
-    for(const mesh of surfaces)mesh.visible=(x-mesh.position.x)**2+(z-mesh.position.z)**2<640**2
+    // Only choose the atlas here. A late network response while travelling
+    // between banks must never switch the shade over a nearby exposure.
+    if(closest&&closest!==active){
+      if(!active)shade.value.dispose()
+      active=closest
+      shade.value=active.texture
+      active.blocks.forEach(({x,y,z},i)=>origins[i].set(x,y,z))
+      zone.set(active.x,active.z,active.width,active.count)
+    }
   }
   function distance(x,y,z){
-    if(!bounds.containsPoint(sample.set(x,y,z)))return Infinity
     let d=Infinity
-    for(const f of boxes)d=Math.min(d,f(x,y,z))
+    sample.set(x,y,z)
+    for(const bank of banks){
+      if(!bank.bounds.containsPoint(sample))continue
+      for(const f of bank.boxes)d=Math.min(d,f(x,y,z))
+    }
     return d
   }
   return {update,distance}

@@ -4,6 +4,8 @@
 const stops={
   wall1:{x:32840.091,z:-3325.680,heading: 3.06589}, // right, north narrows
   wall2:{x:33158.759,z:-2955.867,heading:-2.52152}, // left, eastern bend
+  elephant:{x:32895.83,z:-2516.1,heading:-2.791}, // left, Elephant Trees east wall
+  gravel:{x:32884.75,z:-2473.36,heading:-2.79}, // left, southern exposure
   wall3:{x:32886.960,z:-2476.008,heading:-2.75980}, // left, middle reach
   wall4:{x:32659.088,z:-1870.349,heading: 2.95640}, // right, before the fold
   recess:{x:32694.45,z:-1219.42,heading:-2.43860},

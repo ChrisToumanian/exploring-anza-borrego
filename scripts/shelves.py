@@ -134,6 +134,11 @@ def shelter(solid,x,y,z,origin,step):
     pos=[(local+offset-base)/step for offset,base in zip(origin,(x,y,z))]
     ix=np.meshgrid(*pos,indexing='ij',sparse=False)
     rock=map_coordinates(solid,ix,order=1,mode='constant',cval=-2.)>0.
+    return sky_coverage(rock, local)
+
+
+def sky_coverage(rock, local):
+    side=len(local)
     cover=np.zeros(rock.shape,'f4')
     east=np.zeros_like(cover)
     south=np.zeros_like(cover)
@@ -150,7 +155,8 @@ def shelter(solid,x,y,z,origin,step):
         cover+=blocked
         east+=blocked*np.float32(ray[0])
         south+=blocked*np.float32(ray[2])
-    taper=1.-smooth(16.,20.,np.abs(local))
+    span=side*(local[1]-local[0])/42.
+    taper=1.-smooth(16.*span,20.*span,np.abs(local))
     # Store the first horizontal moment of blocked directions as well
     # as the fraction. A vertical face receives light from the outside
     # and should not be dark because of solid rock behind it.

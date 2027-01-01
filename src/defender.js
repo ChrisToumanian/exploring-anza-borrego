@@ -3,6 +3,7 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {axle,width,radius,droop,compression} from './drive.js'
 import {clastBlend} from './clasts.js'
 import {tintedGlass} from './reflection.js'
+import {wheelLighting} from './tyres.js'
 
 // The supplied Sketchfab file uses centimetre scale twice. Bake its node
 // transforms once in metres, with the mid-axle at the origin and -Z forward.
@@ -88,11 +89,16 @@ function lens(material,kind,brake,reverse) {
   m.transmission=0
   m.transmissionMap=null
   m.depthWrite=false
-  m.opacity=.81
+  m.opacity=kind==='rear'?.94:.81
+  if(kind==='rear'){
+    m.roughness=.20
+    m.color.multiplyScalar(.70)
+  }
   m.forceSinglePass=true
   m.customProgramCacheKey=()=> 'lamp-'+kind
   m.onBeforeCompile=shader=>{
     Object.assign(shader.uniforms,{brake,reverse})
+    if(kind==='rear')shader.uniforms.rearLenses={value:new T.Vector4(.7555,.8185,-.5303,.819)}
     shader.vertexShader='varying vec3 lamp;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nlamp=position;')
     const glow=kind==='front'?`
@@ -101,45 +107,47 @@ function lens(material,kind,brake,reverse) {
     `:kind==='centre'?`
       totalEmissiveRadiance+=vec3(3.3,.045,.014)*brake;
     `:`
-      float x=abs(lamp.x);
-      if(abs(x-.649)<.049) totalEmissiveRadiance+=vec3(1.,.022,.008)*(.41+brake*3.1);
-      if(x<.58) totalEmissiveRadiance+=vec3(2.2,1.92,1.55)*reverse;
+      // The GLB atlas puts red on the two outer lenses. The inner pair
+      // are amber indicators and the single clear lens is on the left.
+      float stopRadius=length(vec2(abs(lamp.x),lamp.y)-rearLenses.xy);
+      float backRadius=length(lamp.xy-rearLenses.zw);
+      float stopLens=1.-smoothstep(.032,.049,stopRadius);
+      float backLens=1.-smoothstep(.032,.049,backRadius);
+      totalEmissiveRadiance+=vec3(1.,.022,.008)*(.41+brake*3.1)*stopLens;
+      totalEmissiveRadiance+=vec3(2.2,1.92,1.55)*reverse*backLens;
     `
-    shader.fragmentShader='varying vec3 lamp;uniform float brake,reverse;\n'+
+    shader.fragmentShader='varying vec3 lamp;uniform float brake,reverse;uniform vec4 rearLenses;\n'+
       shader.fragmentShader.replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\n'+glow)
   }
   return m
 }
 
-// This GLB's tyre COLOR_0 is grayscale occlusion, with zero alpha. Keep
-// recesses dark under ambient light without tinting the entire direct term.
-function dustTyre(m) {
-  m.roughness=.72
-  m.metalness=0
-  m.specularIntensity=.69
-  m.customProgramCacheKey=()=> 'rubber-tread'
+// Dust catches the light on the exposed edges of the frame. The spare
+// cover is sheltered against the rear door and underneath the carrier.
+function lowerTrim(m,spare){
+  m.customProgramCacheKey=()=>spare?'defender-cover':'defender-frame'
   m.onBeforeCompile=shader=>{
-    shader.vertexShader='varying float tyreRadius;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\ntyreRadius=length(position.yz);')
-    shader.fragmentShader='varying float tyreRadius;\n'+shader.fragmentShader.replace(
-      '#include <color_fragment>',`
-      float relief=1.;
-      #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-        relief=vColor.r;
-      #endif
-      float shoulder=smoothstep(.28,.39,tyreRadius);
-      float deposit=(.027+.19*shoulder)*(.17+.83*relief);
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),deposit);
-      diffuseColor.rgb*=mix(.65,1.,relief);
+    const varying='varying vec2 trimLight;\n'
+    const field=spare?`
+      float lower=1.-smoothstep(.79,1.18,position.y);
+      float behind=1.-smoothstep(1.85,2.035,position.z);
+      trimLight=vec2(.038*lower,(1.-.32*behind)*(1.-.33*lower));
+    `:`
+      float road=1.-smoothstep(.49,.79,position.y);
+      float edge=max(smoothstep(.37,.80,abs(position.x)),smoothstep(1.35,1.8,abs(position.z)));
+      trimLight=vec2(road*(.065+.046*edge+.025*max(normal.y,0.)),1.-road*(.32-.17*edge));
+    `
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+field)
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.198,.143,.101),trimLight.x);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
-      roughnessFactor+=.54*deposit;
+      roughnessFactor+=1.35*trimLight.x;
     `).replace('#include <aomap_fragment>',`
       #include <aomap_fragment>
-      float rubberAO=mix(.35,1.,relief);
-      reflectedLight.indirectDiffuse*=rubberAO;
-      reflectedLight.indirectSpecular*=computeSpecularOcclusion(
-        saturate(dot(geometryNormal,geometryViewDir)),rubberAO,material.roughness);
+      reflectedLight.indirectDiffuse*=trimLight.y;
+      reflectedLight.indirectSpecular*=trimLight.y;
     `)
   }
 }
@@ -147,42 +155,23 @@ function dustTyre(m) {
 // Use the same moving landscape capture as the glass and paint. A mip
 // footprint approximates the broad brushed-alloy lobe on the rim. The
 // existing prefiltered HDR still supplies the low-frequency component.
-function reflectedMetal(m,rim) {
+function reflectedMetal(m,wheel) {
   const probe=m.userData.probe={value:null}
-  m.metalness=rim?.89:1
-  m.roughness=rim?.37:.066
-  if(!rim)m.color.setScalar(.82)
-  m.customProgramCacheKey=()=>rim?'cast-alloy':'side-mirror'
+  m.metalness=wheel?.89:1
+  m.roughness=wheel?.37:.066
+  if(!wheel)m.color.setScalar(.82)
+  m.customProgramCacheKey=()=>wheel?'cast-alloy':'side-mirror'
   m.onBeforeCompile=shader=>{
     shader.uniforms.surroundings=probe
     shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader
-    if(rim){
-      // In this wheel mesh, spokes and lips stand 11–14 cm from the
-      // centre plane. The recessed barrel has much less sky exposure.
-      const varying='varying float rimExposure;\n'
-      shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
-        #include <begin_vertex>
-        rimExposure=.38+.62*smoothstep(.045,.117,abs(position.x));
-      `)
-      shader.fragmentShader=varying+shader.fragmentShader
-        .replace('#include <roughnessmap_fragment>',`
-          #include <roughnessmap_fragment>
-          roughnessFactor+=(1.-rimExposure)*.29;
-        `)
-        .replace('#include <aomap_fragment>',`
-          #include <aomap_fragment>
-          reflectedLight.indirectDiffuse*=rimExposure;
-          reflectedLight.indirectSpecular*=computeSpecularOcclusion(
-            saturate(dot(geometryNormal,geometryViewDir)),rimExposure,material.roughness);
-        `)
-    }
+    if(wheel)wheel.alloy(shader)
     shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',`
       #include <lights_fragment_maps>
       #ifdef RE_IndirectSpecular
         vec3 localRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
         float mip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
         vec3 field=textureLod(surroundings,localRay,mip).rgb;
-        radiance=mix(radiance,field,${rim?'.56':'1.'});
+        radiance=mix(radiance,field,${wheel?'.56':'1.'});
       #endif
     `)
   }
@@ -291,6 +280,7 @@ export async function createDefender(heightAt,scan) {
 
 export function rigDefender(scene,heightAt,scan) {
   const root=new T.Group()
+  const wheelLight=wheelLighting(root)
   root.name='1997 Land Rover Defender 90'
   const brake={value:0}, reverse={value:0}
   const windows=tintedGlass()
@@ -315,11 +305,13 @@ export function rigDefender(scene,heightAt,scan) {
     if(!prepared.has(m)){
       if(m.name==='BodyColour_Mat1')bodyEnamel(m,scan)
       if(m.name==='PlasticRoughBlack_Y_Mat1')archDust(m)
-      if(m.name.startsWith('RAM_1500TRX'))dustTyre(m)
-      if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,true)
-      if(m.name==='DefenderMirror_Mat1')reflectedMetal(m,false)
+      if(m.name.startsWith('RAM_1500TRX'))wheelLight.rubber(m)
+      if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,wheelLight)
+      if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)
       if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
-      if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46}
+      if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46;lowerTrim(m,false)}
+      if(m.name==='TyreCover_Y_Mat1')lowerTrim(m,true)
+      if(m.name==='Taillights_Mat1'){m.roughness=.36;m.color.multiplyScalar(.58)}
       if(/^(Headlights|Taillights)Glass/.test(m.name)){
         m.metalness=0
         m.roughness=.14
@@ -352,6 +344,7 @@ export function rigDefender(scene,heightAt,scan) {
   beams(root)
   const support=tyreSupport(root,hubs,heightAt)
   function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure,sink,airborne}){
+    wheelLight.update()
     brake.value=pressure
     reverse.value=speed<-.15&&wheelSpeed<0?1:0
     const tangent=Math.tan(steer)

@@ -28,3 +28,13 @@ The [southern recess view](screenshots/recess-drive.jpg) showed little separatio
 Two filtered samples of the existing cubemap bring nearby cliff color into the broad paint reflection and diffuse illumination. This is an approximation of reflected light from the canyon. The clear finish retains finer reflections. The outer plastic arch lips pick up a small amount of the same dust color used on the tyres.
 
 Run `node --test tests/defender-shade.test.js` to check the fitted door joints against both sides of the GLB and exercise the shader setup with and without the terrain texture. Inspect `?check=lip` in Chrome for the appearance in motion. The [side view at the shelf](screenshots/survey-beds.jpg) shows the updated arch, glazing and paint in shade.
+
+## Wheels and rear lights
+
+The inner and outer rim lips both sit about 14 cm from the centre plane of each wheel. [Wheel lighting](../src/tyres.js) uses the signed distance along the axle to separate the sheltered barrel from the exposed spokes. It transforms tread positions into the chassis frame each draw, keeping the darker contact area at the bottom as the tread rotates. That shading fades when the suspension reaches full droop. The supplied rubber vertex colours control how much dust reaches recessed grooves.
+
+The hubs follow fifteen samples per tyre and nearby stone vertices, including the same shape interpolation used to draw each stone. These small corrections affect visible hub and spring travel within the existing 165 mm droop and 130 mm compression limits. The four driving contacts and vehicle handling remain independent.
+
+The original lens texture places the red pair about 755 mm either side of the centre line and the amber pair about 649 mm either side. The running and brake glow follows the red pair. A single clear lens on the left lights in reverse. The brake lamp above the door still responds separately.
+
+Run `node --test tests/defender-light.test.js tests/tyre-contact.test.js` to sample the actual lens atlas and check wheel rotation, steering, sand and cobble contact. In Chrome, open `?check=recess`, orbit to a low rear three-quarter view, roll forward slowly, brake and reverse. Watch the far inner rim, the bottom of the nearer tyre, the two red brake lights and the single reversing lens.

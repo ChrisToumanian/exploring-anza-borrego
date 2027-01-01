@@ -39,14 +39,17 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       attribute float cavity;
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
+      uniform vec4 shelfZone;
       varying float skylight;
       float shelter(vec3 point,vec3 face){
-        if(abs(point.x-32630.)>80. || abs(point.z+1170.)>82.)return 1.;
+        vec2 delta=abs(point.xz-shelfZone.xy);
+        if(shelfZone.w<1. || max(delta.x,delta.y)>96.)return 1.;
         float openSky=1.;
         for(int i=0;i<4;i++){
-          vec3 q=(point-shelfOrigin[i])/42.+.5;
+          if(float(i)>=shelfZone.w)break;
+          vec3 q=(point-shelfOrigin[i])/shelfZone.z+.5;
           if(any(lessThanEqual(q,vec3(0.)))||any(greaterThanEqual(q,vec3(1.))))continue;
-          q.z=(q.z+float(i))*.25;
+          q.z=(q.z+float(i))/shelfZone.w;
           vec3 signal=textureLod(shelfShade,q,0.).rgb*255.;
           vec2 blocked=(signal.gb-128.)/384.;
           // Exclude the sky hidden behind the face from its lighting.

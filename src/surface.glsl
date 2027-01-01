@@ -80,6 +80,48 @@ float faceTone(vec2 q,vec2 dx,vec2 dy,float fold){
     vec3 slabs=fieldRock(1.,q*large+vec2(7.17,5.2),dx*large,dy*large);
     return mix(grain.r,grain.g,fold)*.83+mix(slabs.b,slabs.r,fold)*1.88;
 }
+// Cut through irregular stones embedded in a fine matrix. Only a fraction
+// of each stone protrudes through the eroded surface. Local layering and
+// fragments vary in 3D, including where a vertical face turns underneath.
+vec3 gravelLens(vec3 p,float r,float wear){
+    vec3 base=floor(p),u=p-base;
+    float closest=2.;
+    vec3 chosen=vec3(0.),q=vec3(0.);
+    for(int k=0;k<8;++k){
+        vec3 corner=vec3(k&1,(k>>1)&1,k>>2);
+        vec3 j=base+corner;
+        vec3 seed=fract(j*vec3(.1079,.1187,.1031));
+        seed+=dot(seed,seed.yxz+23.14);
+        vec3 hash=fract((seed.xxy+seed.yzz)*seed.zyx)-.5;
+        vec3 t=u-corner-.52*hash;
+        vec3 limit=abs(t);
+        vec3 mineral=fract(hash.zxy*37.46+hash.xyz*26.58);
+        t.y+=dot(t.xz,(mineral.xy-.5)*.79);
+        t.xz+=t.y*(mineral.yx-.5)*.48;
+        t*=vec3(1.+mineral.x*.45,1.+mineral.y*1.06,1.+.87*mineral.z);
+        vec3 v=abs(t);
+        // Plane cuts on opposite sides retain chipped corners.
+        float farthest=max(v.x,max(v.y,v.z));
+        float span=.12+.38*fract(13.57*mineral.x+mineral.y*7.42);
+        float rho=mix(dot(t,t),farthest*farthest,.36+.38*mineral.x);
+        float split=dot(t,normalize(vec3(hash.y,.23,hash.x)));
+        rho=max(rho,max(split*1.54,-split*1.92)*span-.39*span*span);
+        rho/=span*span;
+        // Catch the influence at the boundary of the eight-cell lookup.
+        rho=max(rho,smoothstep(.56,.739,max(limit.x,max(limit.y,limit.z)))*1.78);
+        if(rho<closest){
+            closest=rho;
+            chosen=mineral;
+            q=t/span;
+        }
+    }
+    float d=sqrt(max(.001,closest))+wear;
+    float skin=1.-smoothstep(.51-r,1.06+r,d);
+    float low=smoothstep(.09,.88,-q.y-.29*q.x-.27*q.z);
+    float groove=(1.-smoothstep(.0,.37+r,abs(d-.92)))*low*(.09+.77*chosen.y);
+    float protrusion=skin*(1.-.47*d*d)*(.55+.45*chosen.z)-.16*groove;
+    return vec3(protrusion,skin*(chosen.x-.46+.27*q.y),groove);
+}
 vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
     // Estimate a pixel's world size without the slope discontinuity
@@ -136,7 +178,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 shadeFree=rgb/max(.32,dot(rgb,vec3(.30,.57,.13)));
     vec3 cliffColor=vec3(.292,.273,.252)*clamp(shadeFree,vec3(.97),vec3(1.04));
     cliffColor*=mix(1.015,.90+.23*smoothstep(.30,.86,lum),smoothstep(.08,.61,topo.y));
-    cliffColor*=mix(vec3(1.),vec3(1.02,.823,.714),deposition.x);
+    cliffColor*=mix(vec3(1.),vec3(1.004,.861,.801),deposition.x);
     cliffColor*=mix(vec3(1.),vec3(.62,.665,.699),deposition.y);
     cliffColor*=mix(vec3(1.),vec3(1.14,1.09,.982),deposition.z);
     cliffColor*=mix(vec3(.96,.929,.88)+.072*scree.y,vec3(1.),bank);
@@ -165,6 +207,12 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec2 localZ=vec2(vStone.z,vStone.y+.127*vStone.x+.044*vStone.z);
     vec2 localX=vec2(vStone.x,vStone.y+.204*vStone.x-.04*vStone.z);
     vec2 zx=dFdx(localZ),zy=dFdy(localZ),xx=dFdx(localX),xy=dFdy(localX);
+    // A sloping ceiling collapses both vertical projections. Carry the
+    // field photograph around the lip on a horizontal tangent plane.
+    // Derivatives precede dynamic branches and stay independent of blending.
+    float ceiling=smoothstep(.24,.87,-topo.y);
+    vec2 roof=rot*vStone.xz+.22*wear.xy;
+    vec2 hx=dFdx(roof),hy=dFdy(roof);
     vec3 V=normalize(-eyePosition*mat3(viewMatrix));
     float footprint=pixelSize/max(.18,dot(V,topo));
     vec3 driftRay=V-topo*dot(V,topo);
@@ -178,7 +226,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     lod=clamp(lod,estimate-.38,estimate+.55);
     float band=1.,cutDepth=0.;
     vec2 inclusions=vec2(0.);
-    float fines=0.;
+    float fines=0.,clastDepth=0.;
     vec3 photoSlope=vec3(0.);
     float closeRange=1.-smoothstep(30.,95.,d);
     if(steep>.001){
@@ -237,6 +285,27 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                 fines=dot(mix(az-bz,ax-bx,axis),vec3(.71,.55,.46))*pores;
                 ledge*=clamp(1.+fines*1.82,.71,1.23);
             }
+            if(ceiling>.001){
+                vec2 st=roof*vec2(.095,.24);
+                vec2 tangent=(rot*driftRay.xz)*vec2(.095,.24);
+                float base=dot(textureLod(rockFields,vec3(st,1.),baseLOD).rgb-bedMean,weights);
+                float reliefY=dot(textureLod(rockFields,vec3(st+tangent*(.065*base),1.),lod).rgb-bedMean,weights);
+                vec2 km=vec2(.183,.47);
+                vec3 flake=fieldRock(1.,roof*km,hx*km,hy*km);
+                float value=dot(flake,vec3(.62,.47,.71));
+                float underside=clamp(1.04+1.41*reliefY+.73*value-.37*cut.y+.38*grain,.46,1.58);
+                ledge=mix(ledge,underside,ceiling);
+                band=mix(band,underside,ceiling);
+                // A ceiling bump must perturb both horizontal axes.
+                vec2 delta=eps*vec2(.095,.24);
+                float du=dot(textureLod(rockFields,vec3(st+vec2(delta.x,0.),1.),baseLOD).rgb-bedMean,weights)-base;
+                float dv=dot(textureLod(rockFields,vec3(st+vec2(0.,delta.y),1.),baseLOD).rgb-bedMean,weights)-base;
+                vec2 slope=(vec2(du,dv)*rot)/eps;
+                photoSlope=mix(photoSlope,vec3(slope.x,0.,slope.y),ceiling);
+                cutDepth*=1.-.65*ceiling;
+                fines*=1.-ceiling;
+                rock=mix(rock,textureGrad(aggregateFields,vec3(roof*.07,1.),hx*.07,hy*.07).rgb,ceiling);
+            }
             band=mix(band,ledge*mix(1.,band,.43),visible*toe);
             // Conglomerate has an irregular coarse fraction. Sample rounded
             // gravel on the wall planes and let fine sediment partly bury it.
@@ -247,8 +316,32 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                 vec2 k=vec2(.061,.094);
                 vec3 aggregate=mix(textureGrad(aggregateFields,vec3(localZ*k+.021*matrix.yz,0.),zx*k,zy*k).rgb,
                                   textureGrad(aggregateFields,vec3(localX*k+.021*matrix.zx,0.),xx*k,xy*k).rgb,axis);
+                if(ceiling>.001)aggregate=mix(aggregate,textureGrad(aggregateFields,vec3(roof*k,0.),hx*k,hy*k).rgb,ceiling);
                 inclusions=(aggregate.xy-vec2(.518,.508))*1.32*amount;
                 band=mix(band,1.+(aggregate.b-.49)*1.73+(band-1.)*.62,amount);
+                float lens=smoothstep(-.47,.30,matrix.g+.37*wear.g+.29*matrix.r);
+                float volume=visible*toe*deposition.x*smoothstep(.10,.63,1.-topo.y);
+                float resolve=1.-smoothstep(.014,.056,footprint);
+                if(volume*resolve>.001){
+                    // Coarser fragments in discontinuous beds, finer gravel
+                    // elsewhere. Warp highlights with the local field photos.
+                    vec3 loc=vStone+vec3(0.,.094*vStone.z+.11*vStone.x,0.);
+                    loc+=.086*matrix+.031*abrasion.yxz+.020*chips;
+                    loc+=.042*warpRock(loc.zy*1.86+loc.x*.52);
+                    float bite=clamp(.37*chipsTone+.096*grain+.19*fines,-.144,.144);
+                    vec3 stones=gravelLens(loc*2.77,min(.19,3.1*footprint),bite);
+                    vec3 grit=gravelLens(loc*7.12+3.2,min(.22,7.4*footprint),bite);
+                    float small=1.-smoothstep(.008,.021,footprint);
+                    stones*=volume*resolve*(.27+.85*lens);
+                    grit*=volume*small*(.38+.72*cobbles)*(1.-smoothstep(.02,.39,stones.r));
+                    vec3 chipsOut=stones+grit;
+                    float difference=chipsOut.g*.81-.56*chipsOut.b+.018*chipsOut.r;
+                    land*=clamp(vec3(1.+difference)+vec3(-.18,.122,.26)*chipsOut.g,vec3(.38),vec3(1.71));
+                    clastDepth=.054*stones.r+.016*grit.r;
+                    // Only the enclosing silt and sandstone carry sheets.
+                    cutDepth*=1.-volume*(.32+.29*lens);
+                    band=mix(band,1.+.67*(band-1.),volume);
+                }
             }
         }
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
@@ -270,6 +363,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     layerSlope+=.004*quartz*inversesqrt(1.+.0012*dot(quartz,quartz));
     vec3 cuts=(dFdx(cutDepth)*S+dFdy(cutDepth)*T)*sign(det)/max(1.e-7,abs(det));
     layerSlope+=.067*cuts*inversesqrt(1.+.018*dot(cuts,cuts));
+    vec3 stoneSlope=(dFdx(clastDepth)*S+dFdy(clastDepth)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope+=stoneSlope*inversesqrt(1.+.75*dot(stoneSlope,stoneSlope));
     layerSlope-=topo*dot(topo,layerSlope);
     float micro=1.-smoothstep(65.,280.,d);
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
