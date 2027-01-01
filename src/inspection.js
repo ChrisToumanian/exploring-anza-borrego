@@ -7,11 +7,14 @@ const stops={
   cap:{x:32878.5,z:-3231.2,heading:2.523}, // high step on the inside of the curve
   buttress:{x:32894.60,z:-3215.63,heading:2.208}, // buttress as the wash turns east
   wall2:{x:33158.759,z:-2955.867,heading:-2.52152}, // left, eastern bend
+  elephantNorth:{x:32881.38,z:-2604,heading:2.94,view:{look:-1.19,pitch:-.17,distance:9.6}},
   elephant:{x:32895.83,z:-2516.1,heading:-2.791}, // left, Elephant Trees east wall
   gravel:{x:32884.75,z:-2473.36,heading:-2.79}, // left, southern exposure
   wall3:{x:32886.960,z:-2476.008,heading:-2.75980}, // left, middle reach
+  west:{x:32731.2,z:-2113.4,heading:-2.82,view:{look:1.43,pitch:-.144,distance:10.6}},
   wall4:{x:32659.088,z:-1870.349,heading: 2.95640}, // right, before the fold
   slab:{x:32596.84,z:-1421.46,heading:-1.68,view:{look:1.46,pitch:.023,distance:8.35,framing:-.303}},
+  nose:{x:32574.3,z:-1454.6,heading:-.25,view:{look:-.83,pitch:-.181,distance:11.72}},
   tower:{x:32606.4,z:-1404.8,heading:-.63,view:{look:.47,pitch:-.17,distance:11.65,framing:-.12}},
   closeTower:{x:32603,z:-1441,heading:-1.01,view:{look:1.23,pitch:-.19,distance:10.7}},
   recess:{x:32694.45,z:-1219.42,heading:-2.43860},

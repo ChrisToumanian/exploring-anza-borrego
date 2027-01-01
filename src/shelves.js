@@ -117,8 +117,11 @@ function volume(data,side,layers){
 // fades before switching to another set of rock volumes.
 const sites=[
   {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4,prefetch:850},
-  {file:'land/cliffs/tower.bin',x:32604,z:-1449,width:56,count:1,prefetch:694},
-  {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2,prefetch:694},
+  {file:'land/cliffs/tower.bin',x:32604,z:-1449,width:56,count:1,prefetch:694,
+    adjacent:{file:'land/cliffs/nose.bin',x:32566,z:-1459,count:1}},
+  {file:'land/cliffs/west.bin',x:32712,z:-2120,width:66,count:1,prefetch:694},
+  {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2,prefetch:694,
+    adjacent:{file:'land/cliffs/elephant-north.bin',x:32903,z:-2599,count:1}},
   {file:'land/cliffs/north.bin',x:32872,z:-3264,width:128,count:3,prefetch:694}
 ]
 export function shelves(scene,material,restoreFloor,uniforms){
@@ -128,27 +131,49 @@ export function shelves(scene,material,restoreFloor,uniforms){
   const zone=new T.Vector4(0,0,1,0)
   uniforms.shelfOrigin={value:origins}
   uniforms.shelfZone={value:zone}
-  const banks=sites.map(info=>({...info,pending:false,cooldown:0,surfaces:[],boxes:[],bounds:new T.Box3()}))
+  // Adjacent outcrops with the same scale can share up to four layers.
+  // Keep independent requests so a missing extension never hides its
+  // neighbour or delays wheel and camera clearance.
+  const banks=sites.map(info=>{
+    const parts=[info,info.adjacent].filter(Boolean).map(part=>({...part,pending:false,cooldown:0}))
+    return {parts,width:info.width,prefetch:info.prefetch,surfaces:[],boxes:[],blocks:[],bounds:new T.Box3()}
+  })
   let active=null
   const sample=new T.Vector3()
-  async function load(bank){
-    const response=await fetch((import.meta.env?.BASE_URL??'')+bank.file,{cache:bank.cooldown?'reload':'default'})
+  async function load(bank,part){
+    const response=await fetch((import.meta.env?.BASE_URL??'')+part.file,{cache:part.cooldown?'reload':'default'})
     if(!response.ok)throw Error('Missing upper shelf data')
     const stream=response.body.pipeThrough(new DecompressionStream('deflate'))
-    const {blocks,floor,shelter}=readShelves(await new Response(stream).arrayBuffer(),bank.count)
+    const {blocks,floor,shelter}=readShelves(await new Response(stream).arrayBuffer(),part.count)
     const boxes=blocks.map(clearance)
-    const texture=volume(shelter,96,blocks.length)
+    const total=blocks.length+bank.blocks.length
+    if(total>origins.length)throw Error('Too many shading layers')
+    let packed=shelter
+    if(bank.texture){
+      // Repack once, in file order even if the smaller file arrived first.
+      const old=bank.texture.image.data
+      const first=part===bank.parts[0]
+      packed=new Uint8Array(old.length+shelter.length)
+      packed.set(first?shelter:old)
+      packed.set(first?old:shelter,first?shelter.length:old.length)
+      bank.texture.dispose()
+    }
+    bank.texture=volume(packed,96,total)
     if(floor.length)restoreFloor(floor)
-    bank.boxes=boxes
-    bank.texture=texture
-    bank.blocks=blocks
-    for(const block of blocks){
+    bank.boxes.push(...boxes)
+    if(part===bank.parts[0])bank.blocks.unshift(...blocks)
+    else bank.blocks.push(...blocks)
+    part.loaded=true
+    const other=bank.parts.find(p=>p!==part&&p.loaded)??part
+    bank.x=(part.x+other.x)*.5
+    bank.z=(part.z+other.z)*.5
+    for(const [i,block] of blocks.entries()){
       const mesh=new T.Mesh(block.geo,material)
       mesh.position.set(block.x,0,block.z)
       bank.bounds.union(block.geo.boundingBox.clone().translate(mesh.position).expandByScalar(.6))
       mesh.receiveShadow=true
       mesh.visible=false
-      mesh.name=bank.file+' '+bank.surfaces.length
+      mesh.name=part.file+' '+i
       scene.add(mesh)
       bank.surfaces.push(mesh)
     }
@@ -156,13 +181,16 @@ export function shelves(scene,material,restoreFloor,uniforms){
   function update(x,z){
     let closest=null,best=Infinity,next=Infinity
     for(const bank of banks){
-      const d2=(x-bank.x)**2+(z-bank.z)**2
-      if(!bank.texture&&!bank.pending&&d2<bank.prefetch**2&&performance.now()>=bank.cooldown){
-        bank.pending=true
-        load(bank).catch(e=>{
+      let d2=Infinity
+      for(const part of bank.parts){
+        const r2=(x-part.x)**2+(z-part.z)**2
+        d2=Math.min(d2,r2)
+        if(part.loaded||part.pending||r2>=bank.prefetch**2||performance.now()<part.cooldown)continue
+        part.pending=true
+        load(bank,part).catch(e=>{
           console.warn('Using base terrain pending another shelf request',e)
-          bank.cooldown=performance.now()+15000
-        }).finally(()=>{bank.pending=false})
+          part.cooldown=performance.now()+15000
+        }).finally(()=>{part.pending=false})
       }
       if(d2<best){closest=bank;next=best;best=d2}
       else if(d2<next)next=d2
@@ -174,12 +202,12 @@ export function shelves(scene,material,restoreFloor,uniforms){
     // location even while loading, regardless of request completion order.
     if(!closest?.texture){strength.value=0;return}
     strength.value=T.MathUtils.smoothstep(Math.sqrt(next)-Math.sqrt(best),0,100)
-    if(closest!==active){
+    if(closest!==active||shade.value!==closest.texture){
       if(!active)shade.value.dispose()
       active=closest
       shade.value=active.texture
       active.blocks.forEach(({x,y,z},i)=>origins[i].set(x,y,z))
-      zone.set(active.x,active.z,active.width,active.count)
+      zone.set(active.x,active.z,active.width,active.blocks.length)
     }
   }
   function distance(x,y,z){

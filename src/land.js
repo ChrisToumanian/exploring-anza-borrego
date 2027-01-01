@@ -229,5 +229,7 @@ export async function createLand(scene,start,renderer) {
     seen=revision
     return changed
   }
-  return {heightAt,surfaceAt,wallDistance:rings.wallDistance,rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
+  return {heightAt,surfaceAt,wallDistance:rings.wallDistance,
+    get shelter(){return uniforms.shelfShade.value},
+    rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
 }

@@ -67,6 +67,7 @@ async function run(){
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
+  let shelter=land.shelter
   const sim=driver(start,heightAt,surfaceAt,land.soilAt)
   const s=sim.state
   const follow=chase(camera,s,ground,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
@@ -100,7 +101,12 @@ async function run(){
       sim.step(fixed,c)
       accumulator-=fixed
     }
-    if(land.update(s.x,s.z,dt))desert.invalidate()
+    const changed=land.update(s.x,s.z,dt)
+    if(changed)desert.invalidate()
+    if(changed||shelter!==land.shelter){
+      shelter=land.shelter
+      reflect.invalidate()
+    }
     updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
     rover.root.position.set(s.x,s.y,s.z)

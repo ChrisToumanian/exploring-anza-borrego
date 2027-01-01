@@ -213,7 +213,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= (.018+.982*vLight.x)/sunlight;'
       ))
       .replace('#include <opaque_fragment>',`
-        float wall=1.-smoothstep(.22,.88,normalize(vSlope).y);
+        float wall=1.-smoothstep(.22,.88,surfaceUnit(vSlope,roughNormal).y);
         vec3 ambient=rockBounce(roughNormal,wall,reflectedLight.indirectDiffuse,diffuseColor.rgb);
         outgoingLight=ambient*vLight.y*skylight+reflectedLight.directDiffuse+totalEmissiveRadiance;
         #include <opaque_fragment>

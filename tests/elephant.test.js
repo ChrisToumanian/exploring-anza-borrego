@@ -107,5 +107,5 @@ test('a late overhang response cannot switch a nearer bank to distant shading',a
   assert.deepEqual(uniforms.shelfZone.value.toArray(),[32630,-1170,42,4])
   assert.equal(uniforms.shelfShade.value.image.depth,384)
   assert.equal(scene.children.filter(m=>m.visible).length,4)
-  assert.deepEqual([...callbacks.keys()].sort(),['elephant','shelves','tower'])
+  assert.deepEqual([...callbacks.keys()].sort(),['elephant','elephant-north','nose','shelves','tower','west'])
 })

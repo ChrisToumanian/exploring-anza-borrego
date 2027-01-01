@@ -1,3 +1,5 @@
+import {parallaxGLSL,reflectionUniforms} from './reflection.js'
+
 // BodyColour_Mat1 is the supplied physical material with KHR_materials_specular.
 // Keep its specular tint and strength beneath a clear dielectric top layer.
 export function finishPaint(material, gravellySand) {
@@ -6,18 +8,19 @@ export function finishPaint(material, gravellySand) {
   material.roughness=.31
   material.clearcoat=.86
   material.clearcoatRoughness=.136
-  const probe=material.userData.probe={value:null}
+  const field=material.userData.reflectionField=reflectionUniforms()
+  material.userData.probe=field.surroundings
   const scan=gravellySand?.value??gravellySand
   const packed=scan?.isDataArrayTexture
   material.customProgramCacheKey=()=>packed?'defender-enamel-array':scan?'defender-enamel-scan':'defender-enamel'
   material.onBeforeCompile=shader=>{
-    shader.uniforms.surroundings=probe
+    Object.assign(shader.uniforms,field)
     if(scan)shader.uniforms.paintDetail={value:scan}
     shader.vertexShader='varying vec3 bodyPoint;\n'+shader.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nbodyPoint=position;')
     shader.fragmentShader=`
       varying vec3 bodyPoint;
-      uniform samplerCube surroundings;
+      ${parallaxGLSL}
       ${scan?'#define PAINT_SCAN':''}
       #ifdef PAINT_SCAN
         ${packed?`uniform highp sampler2DArray paintDetail;
@@ -86,11 +89,13 @@ export function finishPaint(material, gravellySand) {
             reflect(-geometryViewDir,geometryClearcoatNormal),viewMatrix);
           float blur=material.clearcoatRoughness;
           float spread=min(.022,.42*blur*blur);
+          vec3 dx=dFdx(ray),dy=dFdy(ray);
+          vec3 direction=nearReflection(ray,vViewPosition);
           vec3 localSky=.25*(
-            textureCube(surroundings,ray+spread*vec3( 1., 1., 1.)).rgb+
-            textureCube(surroundings,ray+spread*vec3(-1.,-1., 1.)).rgb+
-            textureCube(surroundings,ray+spread*vec3(-1., 1.,-1.)).rgb+
-            textureCube(surroundings,ray+spread*vec3( 1.,-1.,-1.)).rgb);
+            textureGrad(surroundings,direction+spread*vec3( 1., 1., 1.),dx,dy).rgb+
+            textureGrad(surroundings,direction+spread*vec3(-1.,-1., 1.),dx,dy).rgb+
+            textureGrad(surroundings,direction+spread*vec3(-1., 1.,-1.),dx,dy).rgb+
+            textureGrad(surroundings,direction+spread*vec3( 1.,-1.,-1.),dx,dy).rgb);
           float localWeight=.90*(1.-smoothstep(.15,.33,blur));
           clearcoatRadiance=mix(clearcoatRadiance,localSky,localWeight);
         #endif

@@ -1,11 +1,49 @@
 import * as T from 'three'
 
+const near=.32,far=44000,size=192
+export function reflectionUniforms(){
+  return {
+    surroundings:{value:null},
+    surroundingsDepth:{value:null},
+    reflectionOrigin:{value:new T.Vector3()}
+  }
+}
+
+// The colour and depth are from the same six perspective views. Depth is
+// measured along each face's dominant axis, not along the reflected ray.
+export const parallaxGLSL=`
+  uniform samplerCube surroundings;
+  uniform highp samplerCube surroundingsDepth;
+  uniform vec3 reflectionOrigin;
+  float probeRange(vec3 ray){
+    float d=textureLod(surroundingsDepth,ray,0.).r;
+    vec3 a=abs(ray);
+    return ${near}/((1.-d*${1-near/far})*max(max(a.x,a.y),a.z));
+  }
+  vec3 nearReflection(vec3 ray,vec3 toEye){
+    // Keep the offset small even at 33 km from the scene origin.
+    vec3 offset=(cameraPosition-reflectionOrigin)-toEye*mat3(viewMatrix);
+    float r=probeRange(ray);
+    // A perpendicular shift approximates the direction to the same wall
+    // from the panel. Limit to 15 degrees at very close range.
+    vec3 shift=offset-ray*dot(offset,ray);
+    shift/=max(r,3.74*length(shift));
+    float other=probeRange(normalize(ray+shift));
+    // Trust continuous surfaces only. Fade to the distant reflection at
+    // silhouettes, for the sky, or when outdriving the last capture.
+    float weight=smoothstep(.8,1.8,r)*(1.-smoothstep(13.,32.,r));
+    weight*=1.-smoothstep(.14,.42,abs(other-r)/r);
+    weight*=1.-smoothstep(2.7,5.5,length(offset));
+    return normalize(ray+shift*weight);
+  }
+`
+
 // An opaque, dark cabin behind a thin, tinted pane. Keep the existing depth
 // and shadow behavior even though this exterior model has no interior.
 export function tintedGlass() {
   return new T.ShaderMaterial({
     name:'Smoke glass',transparent:false,depthWrite:true,side:T.DoubleSide,forceSinglePass:true,
-    uniforms:{surroundings:{value:null}},
+    uniforms:reflectionUniforms(),
     vertexShader:`
       varying vec3 paneNormal, paneEye;
       void main() {
@@ -17,7 +55,7 @@ export function tintedGlass() {
       }`,
     fragmentShader:`
       #include <common>
-      uniform samplerCube surroundings;
+      ${parallaxGLSL}
       varying vec3 paneNormal,paneEye;
       void main() {
         vec3 v=normalize(paneEye),n=normalize(paneNormal);
@@ -33,7 +71,8 @@ export function tintedGlass() {
         vec3 throughPane=pow(vec3(.42,.55,.59),vec3(1./t));
         vec3 twice=throughPane*throughPane;
         vec3 reflectance=F+F*(1.-F)*(1.-F)*twice/(1.-F*F*twice);
-        vec3 reflected=textureCube(surroundings,ray).rgb;
+        // Keep filtering tied to the pane's normals, independent of depth steps.
+        vec3 reflected=textureGrad(surroundings,nearReflection(ray,paneEye),dFdx(ray),dFdy(ray)).rgb;
         vec3 glass=mix(vec3(.004,.006,.007),reflected,reflectance);
         gl_FragColor=vec4(glass,1.);
         #include <tonemapping_fragment>
@@ -45,28 +84,34 @@ export function tintedGlass() {
 // Refresh the reflected world after moving, spreading captures across frames.
 // Leave the headlight sources in the scene to keep shader variants stable.
 export function mountReflections(renderer,scene,root) {
-  const capture=()=>new T.WebGLCubeRenderTarget(192,{
-    type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
-  })
+  const capture=()=>{
+    const cube=new T.WebGLCubeRenderTarget(size,{
+      type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter
+    })
+    cube.depthTexture=new T.CubeDepthTexture(size)
+    return cube
+  }
   // Publish only complete cubemaps. Rendering a face directly into the
   // displayed cube makes nearby cliffs jump across face boundaries.
   let target=capture(),displayed=capture()
-  const probe=new T.CubeCamera(.32,44000,target)
+  const probe=new T.CubeCamera(near,far,target)
   probe.coordinateSystem=renderer.coordinateSystem
   probe.updateCoordinateSystem()
-  const hide=[],bindings=new Set()
+  const hide=[],bindings=new Set(),fields=new Set()
   root.traverse(m=>{
     if(!m.isMesh)return
-    if(m.material.name==='Smoke glass')bindings.add(m.material.uniforms.surroundings)
-    if(m.material.userData.probe)bindings.add(m.material.userData.probe)
+    const field=m.material.name==='Smoke glass'?m.material.uniforms:m.material.userData.reflectionField
+    if(field)fields.add(field)
+    else if(m.material.userData.probe)bindings.add(m.material.userData.probe)
     hide.push(m)
   })
-  let face=0,first=true,frame=0
+  let face=0,first=true,frame=0,dirty=false
   const prev=new T.Vector3()
-  return ()=>{
+  const reflect=()=>{
     const p=root.position
-    if(!first && (frame++%2 || (!face && p.distanceToSquared(prev)<1.44)))return
+    if(!first && (frame++%2 || (!face && !dirty && p.distanceToSquared(prev)<1.44)))return
     if(!face){
+      dirty=false
       prev.copy(p)
       probe.position.set(p.x,p.y+1.62,p.z)
       probe.updateMatrixWorld()
@@ -89,8 +134,16 @@ export function mountReflections(renderer,scene,root) {
           displayed=target
           target=spare
           for(const uniform of bindings)uniform.value=displayed.texture
+          for(const field of fields){
+            field.surroundings.value=displayed.texture
+            field.surroundingsDepth.value=displayed.depthTexture
+            field.reflectionOrigin.value.copy(probe.position)
+          }
         }
       }
+      // The initial sweep precedes the main pass that builds the sun
+      // shadow map. Refresh once with that map even if parked.
+      if(first && renderer.shadowMap.enabled)dirty=true
       first=false
     } finally {
       renderer.shadowMap.autoUpdate=auto
@@ -98,4 +151,7 @@ export function mountReflections(renderer,scene,root) {
       hide.forEach((mesh,i)=>mesh.visible=visible[i])
     }
   }
+  // Discard incomplete captures if streamed geometry changes mid-sweep.
+  reflect.invalidate=()=>{dirty=true;face=0}
+  return reflect
 }

@@ -215,6 +215,14 @@ vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     photoSlope*=1.-.74*coverage;
     return tint;
 }
+// Pixel quads along a cliff silhouette can have no usable derivative
+// in a low-resolution cube face. A single invalid normal contaminates
+// every wider reflection mip. In that case keep the measured slope.
+vec3 surfaceUnit(vec3 v,vec3 fallback){
+    float len2=dot(v,v);
+    if(len2<1.e-23||floatBitsToUint(len2)>=0x7f800000u)return fallback;
+    return v*inversesqrt(len2);
+}
 vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
     // Estimate a pixel's world size without the slope discontinuity
@@ -226,7 +234,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float pixelSize=max(length(across),length(down));
     vec2 p=vGround.xz;
     float d=distance(center,p);
-    vec3 topo=normalize(vSlope);
+    vec3 baseN=surfaceUnit(vSlope,vec3(0.,1.,0.));
+    vec3 topo=baseN;
     float ao=1.;
     if(d<970.&&d>8.) {
         vec2 at=(p-origin)/2048.,uv=fract(at);
@@ -238,7 +247,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         vec2 edge=min(r,vec2(1536.,4608.)-r);
         w*=1.-smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(54.,115.,d));
         w*=smoothstep(.16,.67,topo.y);
-        topo=normalize(mix(topo,normalize(n),w));
+        topo=surfaceUnit(mix(topo,surfaceUnit(n,topo),w),topo);
         ao=mix(1.,length(n),w);
     }
     N=topo;
@@ -466,7 +475,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // The sampled heights live on the actual triangle. Construct the
     // dual basis on that plane before transferring the gradient to the
     // shading normal. This remains bounded even on narrow slivers.
-    vec3 triN=normalize(cross(dPdx,dPdy));
+    vec3 triN=surfaceUnit(cross(dPdx,dPdy),topo);
     vec3 S=cross(dPdy,triN),T=cross(triN,dPdx);
     float det=dot(dPdx,S);
     vec3 layerSlope=(dFdx(band)*S+dFdy(band)*T)*sign(det)/max(1.e-7,abs(det));
@@ -574,11 +583,11 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         float trust=length(survey.xyz);
         float outcrop=smoothstep(9.,17.,distance(vGround,vec3(32572.7,137.,-1422.8)));
         float strength=(1.-smoothstep(.70,.95,topo.y))*outcrop;
-        topo=normalize(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength));
+        topo=surfaceUnit(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength),topo);
         land*=1.+.13*survey.w*strength;
     }
     rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished);
-    N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
+    N=surfaceUnit(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro,topo);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);
     land*=mix(vec3(1.),vec3(1.06,1.002,.948),buff*wall);
@@ -586,6 +595,6 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float value=dot(land,vec3(.27,.59,.14));
     land=mix(land,value*vec3(1.12,1.04,.94),wall*lime);
     float haze=smoothstep(2800.,3500.,d);
-    N=normalize(mix(N,normalize(vSlope),haze));
+    N=surfaceUnit(mix(N,baseN,haze),baseN);
     return mix(land,distant,haze);
 }
