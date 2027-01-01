@@ -141,6 +141,80 @@ vec4 lowRock(vec3 p,float relative,float footprint,vec3 speck,vec3 scratches){
     stain+=.14*(1.-smoothstep(.23,.73,d))-.11*arch*bowl;
     return vec4(sanded,joint.y,joint.x-.07*arch*bowl,stain);
 }
+// Blend the registered traces into the east bank. Occluded rock and
+// surfaces grazing the original lens keep their own physical bedding.
+uniform vec3 towerEye;
+uniform mat3 towerProjection;
+vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout float cutDepth,
+                inout vec3 photoSlope,inout float coverage){
+    vec3 q=vStone-vec3(-163.,20.,603.);
+    vec3 delta=q*vec3(.55,.67,.88);
+    float zone=1.-smoothstep(22.,43.,length(delta)+5.*wear.b);
+    zone*=smoothstep(-30.,-10.,q.x+.17*q.z+wear.r*4.)*(1.-smoothstep(295.,335.,d));
+    if(zone<=0.||d>335.)return vec3(1.);
+    float rock=zone*smoothstep(.08,.47,1.-N.y)*smoothstep(-16.1,-12.9,q.y+wear.r*1.7);
+    float rise=q.y-.151*q.x-.026*q.z;
+    float bed=rise+.06*wear.r+.034*warpRock(q.xy*vec2(.46,1.51)).b;
+    float warm=smoothstep(-5.32,-5.07,bed)*(1.-smoothstep(-3.04,-2.72,bed));
+    warm+=smoothstep(4.87,5.69,bed)*(1.-smoothstep(8.1,8.52,bed));
+    warm+=smoothstep(10.92,11.79,bed)*(1.-smoothstep(13.8,14.3,bed));
+    float buff=smoothstep(-9.08,-8.64,bed)*(1.-smoothstep(-6.82,-6.54,bed));
+    vec3 tint=mix(vec3(1.),mix(vec3(.82,.72,.609),vec3(.794,.602,.52),warm)
+                         *(1.+.174*buff+.083*wear.r),rock);
+    if(rock<.001)return tint;
+    // Carry the local inclination and interrupted bedding across the
+    // outer wall and into shadowed patches the camera could not see.
+    float local=rock*(1.-smoothstep(105.,227.,d));
+    vec3 chip=warpRock(q.xy*.81+q.z*vec2(.76,-.47));
+    float levelBed=bed+.081*chip.g+.064*wear.b;
+    float shift=q.x*.75+q.z*.66+.16*chip.x+.12*wear.y;
+    float corner=warpRock(vec2(shift*.24,levelBed*.34)).x;
+    vec3 split=weatherBed((shift-.19*levelBed+.93*corner)*.348+19.,pixelSize*.43);
+    vec3 slab=weatherBed(levelBed*.71+63.,pixelSize);
+    float matrix=smoothstep(-.32,.40,chip.x+.34*wear.z-.23*warm);
+    vec3 fine=weatherBed((levelBed+.029*chip.x)*4.68+137.,4.1*pixelSize);
+    float joint=.39*split.y*smoothstep(.02,.42,chip.x+corner)+.45*slab.y+.25*fine.y*matrix;
+    float edgeTone=.13*split.x+.15*slab.x+.16*slab.z+matrix*(.21*fine.x+.19*fine.z);
+    // Draw only the small-scale residual of the local fine plates.
+    // The same broad block or dark joint must not repeat along the ridge.
+    vec2 coord=vec2(shift,levelBed)+.12*chip.xy+.31*wear.rg;
+    vec2 lattice=abs(fract(coord*vec2(.064,.135)+.39)-.5);
+    vec2 sampleAt=vec2(1911.,.0)+lattice*vec2(590.,470.);
+    sampleAt.y+=238.;
+    vec3 lookup=vec3(sampleAt.x/3072.,1.-sampleAt.y/960.,2.);
+    float stoneLevel=clamp(log2(max(1.,pixelSize*52.)),.41,4.);
+    float fragment=textureLod(rockFields,lookup,stoneLevel).r-textureLod(rockFields,lookup,stoneLevel+2.23).r;
+    float bridge=clamp(1.+edgeTone-1.27*joint+1.75*fragment,.35,1.69);
+    band=mix(band,bridge+.70*(band-1.),.78*local);
+    cutDepth=mix(cutDepth,.73*cutDepth+.56*edgeTone+.90*fragment-.81*joint,local);
+    vec3 ray=vStone-towerEye;
+    vec3 frame=towerProjection*ray;
+    if(frame.z<=20.)return tint;
+    vec2 uv0=frame.xy/frame.z;
+    float u=(uv0.x-228.)/372.;
+    vec2 p=vec2((1.55-.55*u)*u*1536.,uv0.y*(1856./330.));
+    if(u<=0.||u>=1.)return tint;
+    vec2 edge=min(p,vec2(1536.,1856.)-p);
+    float facing=dot(N,-normalize(ray));
+    float influence=rock*smoothstep(.035,.35,facing)*smoothstep(.0,155.,min(edge.x,edge.y)+36.*chip.r);
+    influence*=1.-smoothstep(140.,333.,d);
+    if(influence<=0.||min(edge.x,edge.y)<0.)return tint;
+    float level=clamp(log2(max(1.,pixelSize*2720./frame.z)),0.,4.);
+    // Each half extends 32 texels beyond the middle row. The strip
+    // overlap keeps the same mip footprint on both sides of the join.
+    vec2 uv=p;
+    if(p.y>=928.)uv+=vec2(1536.,-896.);
+    vec3 m=textureLod(rockFields,vec3(uv.x/3072.,1.-uv.y/960.,2.),level).rgb;
+    float distanceError=abs(m.b*64.+20.-frame.z);
+    coverage=influence*smoothstep(.03,.54,m.g)*(1.-smoothstep(.77,2.03,distanceError));
+    float detail=clamp(.999+2.17*(m.r-.5),.26,1.68);
+    float stain=(m.g-.71)*smoothstep(.25,.65,m.g);
+    tint*=mix(vec3(1.),vec3(1.+.31*stain,1.-.18*stain,1.-.32*stain),coverage);
+    band=mix(band,detail,.955*coverage);
+    cutDepth=mix(cutDepth,(detail-1.)*.51,coverage);
+    photoSlope*=1.-.74*coverage;
+    return tint;
+}
 vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
     // Estimate a pixel's world size without the slope discontinuity
@@ -384,6 +458,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
         land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
     }
+    float registered=0.;
+    land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
     // Surface-gradient bump mapping of the blended rock field. Use the
     // derivatives of the final crossfaded sample so the relief follows the
     // fractures across triplanar transitions and does not swim with the eye.
@@ -406,6 +482,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float micro=1.-smoothstep(65.,280.,d);
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
     float cliffDetail=mix(1.,rock.b*2.04,.50-.25*closeRange)*mix(1.,outcrop.b*2.04,.40-.17*closeRange)*band*mix(1.,grain.b*2.04,micro*.26*(1.-wall));
+    cliffDetail=mix(cliffDetail,band,.87*registered);
     float detail=mix(sandDetail,cliffDetail,steep*(.84+.16*toe));
     land*=mix(1.,clamp(detail,.32,1.85),.69+micro*.28);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
@@ -477,7 +554,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         topo=normalize(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength));
         land*=1.+.13*survey.w*strength;
     }
-    rough*=(1.-.57*wall)*(1.-.55*polished);
+    rough*=(1.-.53*registered)*(1.-.57*wall)*(1.-.55*polished);
     N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);

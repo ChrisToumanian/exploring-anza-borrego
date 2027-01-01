@@ -10,7 +10,7 @@ export function readShelves(buffer,expected=4){
   const word=()=>{offset+=4;return data.getInt32(offset-4,true)}
   const version=word(),count=word()
   const changes=word()
-  const formatOK=(version===6&&expected===3)||(version===5&&(expected===2||expected===4))||
+  const formatOK=(version===6&&(expected===1||expected===3))||(version===5&&(expected===2||expected===4))||
                  (version===4&&expected===4)
   if(!formatOK||count!==expected||count<1||count>4||changes<0||changes>8192||(expected!==4&&changes!==0))throw Error('Invalid shelf header')
   const scale=version===6 ? .002 : .001
@@ -117,12 +117,14 @@ function volume(data,side,layers){
 // fades before switching to another set of rock volumes.
 const sites=[
   {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4,prefetch:850},
+  {file:'land/cliffs/tower.bin',x:32604,z:-1449,width:56,count:1,prefetch:694},
   {file:'land/cliffs/elephant.bin',x:32897,z:-2494,width:66,count:2,prefetch:694},
   {file:'land/cliffs/north.bin',x:32872,z:-3264,width:128,count:3,prefetch:694}
 ]
 export function shelves(scene,material,restoreFloor,uniforms){
   const origins=Array.from({length:4},()=>new T.Vector3())
   const shade=uniforms.shelfShade={value:volume(new Uint8Array(4),1,1)}
+  const strength=uniforms.shelfStrength={value:0}
   const zone=new T.Vector4(0,0,1,0)
   uniforms.shelfOrigin={value:origins}
   uniforms.shelfZone={value:zone}
@@ -152,7 +154,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
     }
   }
   function update(x,z){
-    let closest=null,best=Infinity
+    let closest=null,best=Infinity,next=Infinity
     for(const bank of banks){
       const d2=(x-bank.x)**2+(z-bank.z)**2
       if(!bank.texture&&!bank.pending&&d2<bank.prefetch**2&&performance.now()>=bank.cooldown){
@@ -162,12 +164,17 @@ export function shelves(scene,material,restoreFloor,uniforms){
           bank.cooldown=performance.now()+15000
         }).finally(()=>{bank.pending=false})
       }
-      if(bank.texture&&d2<best){closest=bank;best=d2}
+      if(d2<best){closest=bank;next=best;best=d2}
+      else if(d2<next)next=d2
       for(const mesh of bank.surfaces)mesh.visible=(x-mesh.position.x)**2+(z-mesh.position.z)**2<640**2
     }
-    // Only choose the atlas here. A late network response while travelling
-    // between banks must never switch the shade over a nearby exposure.
-    if(closest&&closest!==active){
+    // A single texture serves every site. The tower and southern shelves
+    // meet well inside the shader's distance fade, so fade local occlusion
+    // over the last 50 m of a straight drive to the bisector. Select by
+    // location even while loading, regardless of request completion order.
+    if(!closest?.texture){strength.value=0;return}
+    strength.value=T.MathUtils.smoothstep(Math.sqrt(next)-Math.sqrt(best),0,100)
+    if(closest!==active){
       if(!active)shade.value.dispose()
       active=closest
       shade.value=active.texture

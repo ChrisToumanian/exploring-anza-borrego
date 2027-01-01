@@ -11,6 +11,8 @@ const stops={
   gravel:{x:32884.75,z:-2473.36,heading:-2.79}, // left, southern exposure
   wall3:{x:32886.960,z:-2476.008,heading:-2.75980}, // left, middle reach
   wall4:{x:32659.088,z:-1870.349,heading: 2.95640}, // right, before the fold
+  tower:{x:32606.4,z:-1404.8,heading:-.63,view:{look:.47,pitch:-.17,distance:11.65,framing:-.12}},
+  closeTower:{x:32603,z:-1441,heading:-1.01,view:{look:1.23,pitch:-.19,distance:10.7}},
   recess:{x:32694.45,z:-1219.42,heading:-2.43860},
   lip:{x:32690.65,z:-1210.81,heading:-2.50},
   wall5:{x:32700.496,z:-1226.536,heading:-2.43860}  // right, past the fold

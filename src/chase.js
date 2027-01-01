@@ -2,8 +2,9 @@ import {clamp} from './drive.js'
 const {sin,cos,exp,abs,max,min}=Math
 const smooth=t=>t*t*(3-2*t)
 export function chase(camera,s,heightAt,wallDistance) {
-  let angle=s.heading, look=s.anticline?1.72:0, pitch=s.anticline?-.195:.274, distance=s.anticline?11.6:9.15, zoom=distance
-  let framing=s.anticline?.213:0
+  const opening=s.view??(s.anticline?{look:1.72,pitch:-.195,distance:11.6,framing:.213}:{})
+  let angle=s.heading,look=opening.look??0,pitch=opening.pitch??.274
+  let distance=opening.distance??9.15,zoom=distance,framing=opening.framing??0
   let eye=s.y, pause=0, reach=Infinity
   return (dt,c)=>{
     if(c.looking)pause=2.15

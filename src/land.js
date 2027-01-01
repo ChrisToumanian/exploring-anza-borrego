@@ -5,6 +5,7 @@ import {washDatum} from './wash.js'
 import {trails} from './trails.js'
 import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
+import {eye,projector} from './tower.js'
 import {applyFloor} from './shelves.js'
 
 const base=import.meta.env.BASE_URL
@@ -74,7 +75,7 @@ async function materialArray(width,height,names){
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.setTransform(1,0,0,-1,0,height)
   await Promise.all(names.map(async(name,index)=>{
-    const t=await loadImage('materials/'+name+'.jpg')
+    const t=await loadImage('materials/'+name+(name==='tower'?'.webp':'.jpg'))
     ctx.drawImage(t.image,0,0,width,height)
     buffer.set(ctx.getImageData(0,0,width,height).data,index*width*height*4)
     t.dispose()
@@ -84,7 +85,7 @@ async function materialArray(width,height,names){
 async function materials(){
   const [aggregate,rock]=await Promise.all([
     materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand']),
-    materialArray(3072,960,['fish_creek','shelves'])
+    materialArray(3072,960,['fish_creek','shelves','tower'])
   ])
   return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
@@ -102,6 +103,8 @@ export async function createLand(scene,start,renderer) {
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   const uniforms={
     sunlight:{value:1},
+    towerProjection:{value:projector},
+    towerEye:{value:eye.clone().sub(new THREE.Vector3(32768,128,-2048))},
     center:{value:new THREE.Vector2(start.x,start.z)},
     origin:{value:new THREE.Vector2()},
     roadMap:{value:roads.texture}, roadCorner:{value:roads.origin},

@@ -42,10 +42,11 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
       uniform vec4 shelfZone;
+      uniform float shelfStrength;
       varying float skylight;
       float shelter(vec3 point,vec3 face){
         vec2 delta=abs(point.xz-shelfZone.xy);
-        if(shelfZone.w<1. || max(delta.x,delta.y)>136.)return 1.;
+        if(shelfStrength<=0. || max(delta.x,delta.y)>136.)return 1.;
         float openSky=1.;
         for(int i=0;i<4;i++){
           if(float(i)>=shelfZone.w)break;
@@ -58,7 +59,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float fraction=signal.r/127.+1.68*dot(blocked,face.xz);
           openSky*=1.-clamp(fraction*.92,0.,.70);
         }
-        return max(.28,openSky);
+        return mix(1.,max(.28,openSky),shelfStrength);
       }
     `+cloud+stone+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
