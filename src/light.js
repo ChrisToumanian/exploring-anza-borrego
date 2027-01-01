@@ -9,6 +9,20 @@ const elevation=Math.PI*(.5-954/2048)
 export const sunset=new THREE.Vector3(Math.cos(bearing),Math.tan(elevation),Math.sin(bearing))
 const sunVector=sunset.clone().normalize()
 
+// The terrain shader divides by this value to apply its own sun visibility.
+// Leave a positive denominator. A larger residual can light clearcoat
+// through the canyon even when the sun is completely behind the rock.
+const blocked=.0005
+export function directSun(s,heightAt){
+  let fade=1
+  for(let i=2;i<1600;i*=1.18) {
+    const slope=(heightAt(s.x+sunset.x*i,s.z+sunset.z*i)-s.y-1)/i
+    fade=Math.min(fade,1-THREE.MathUtils.smoothstep(slope,sunset.y-.026,sunset.y+.026))
+    if(!fade)break
+  }
+  return blocked+fade*(1-blocked)
+}
+
 export async function light(scene,renderer,progress) {
   const [sky,clouds]=await loadGroup(['sunset','sky'].map(file=>
     new HDRLoader().loadAsync(import.meta.env.BASE_URL+'materials/'+file+'.hdr')),progress)
@@ -91,12 +105,7 @@ export async function light(scene,renderer,progress) {
   return (s,heightAt)=>{
     sun.target.position.set(s.x,s.y,s.z)
     sun.position.copy(sun.target.position).addScaledVector(sunVector,75)
-    let fade=1
-    for(let i=2;i<1600;i*=1.18) {
-      const slope=(heightAt(s.x+sunset.x*i,s.z+sunset.z*i)-s.y-1)/i
-      fade=Math.min(fade,1-THREE.MathUtils.smoothstep(slope,sunset.y-.026,sunset.y+.026))
-    }
-    const amount=.038+fade*.962
+    const amount=directSun(s,heightAt)
     sun.intensity=amount*4.05
     return amount
   }

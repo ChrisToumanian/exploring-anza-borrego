@@ -259,7 +259,25 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             }
             blockOffset=outward*strength*room*clamp(relief,-.39,.43);
           }
-          float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
+          float laser=clamp(.82*survey.w,-.24,.24);
+          // A single grid interval can cross both sides of an undercut.
+          // Filter the signed offsets through its height only on coarse
+          // low banks. Use the original downhill rise before vRise caps it.
+          if(!upper&&rise<4.&&dist<64.&&confidence>.18&&objectNormal.y<.64){
+            float toe=(1.-smoothstep(2.5,4.,rise))*(1.-smoothstep(48.,64.,dist));
+            toe*=smoothstep(.45,1.05,spacing/max(.05,objectNormal.y));
+            toe*=smoothstep(.18,.60,confidence)*(1.-smoothstep(.38,.64,objectNormal.y));
+            if(toe>.001){
+              vec3 vertical=vec3(0.,.68,0.);
+              vec4 below=surveyAt(vGround-vertical,dist);
+              vec4 above=surveyAt(vGround+vertical,dist);
+              // Retain the measured offset at the end of a scan.
+              toe*=smoothstep(.12,.44,min(length(below.xyz),length(above.xyz)));
+              vec2 neighbours=clamp(.82*vec2(below.w,above.w),-.24,.24);
+              laser=mix(laser,(laser+neighbours.x+neighbours.y)/3.,toe);
+            }
+          }
+          laser*=1.-smoothstep(65.,112.,dist);
           vec3 offset=(objectNormal*(laser+fine+gap)+blockOffset)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);
           // Extend the low bed into the blind strip above the sand,

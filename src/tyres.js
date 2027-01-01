@@ -141,9 +141,18 @@ const treadColour=`
   // tread blocks to .70 outboard. Dirt reaches the raised blocks from
   // below across their full width, even on the sheltered half of a tyre.
   float access=mix(outside,1.,.80*pad);
-  float coating=mix(.018+.067*powder,.065+.16*powder,shoulder);
-  coating=mix(coating,mix(.024+.034*powder,.095+.21*powder,pad),belt);
-  float deposit=coating*(.43+.57*relief)*(.67+.33*access);
+  // The outboard ends of the lugs turn down at 110–125 mm from
+  // the hub plane. Catch a little dust on those rolled edges without
+  // treating the steep walls between the blocks as road contact.
+  float rolled=smoothstep(.107,.118,axial)*smoothstep(.370,.382,r)
+               *smoothstep(.44,.74,tyreArc.w);
+  float pickup=max(pad,.42*rolled);
+  float coating=mix(.038+.110*powder,.080+.189*powder,shoulder);
+  coating=mix(coating,mix(.030+.040*powder,.145+.255*powder,pickup),belt);
+  // Sky access falls across the tread but its dusty contact width
+  // does not. Retain the original cavity shading below the deposit.
+  float retention=mix(.43+.57*relief,.80+.20*relief,.52*pickup);
+  float deposit=coating*retention*(.67+.33*access);
   deposit*=max(.1,1.-.73*embossed-.29*rib.x+.57*grain);
   diffuseColor.rgb*=.93+.18*grain+.08*rib.x;
   vec3 earth=mix(vec3(.18,.123,.087),vec3(.25,.173,.115),film.g);
@@ -195,7 +204,7 @@ export function wheelLighting(root){
     m.specularIntensity=.76
     if(m.map)m.map.anisotropy=4
     if(m.normalMap)m.normalMap.anisotropy=4
-    m.customProgramCacheKey=()=> 'defender-rubber-tread'
+    m.customProgramCacheKey=()=> 'defender-rubber-dust'
     m.onBeforeCompile=shader=>{
       prepare(shader)
       shader.uniforms.rubberGrain={value:grain}

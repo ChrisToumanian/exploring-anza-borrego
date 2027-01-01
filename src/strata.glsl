@@ -37,7 +37,31 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
                -.136*chipFace+.057*split.z+.135*max(-.3,flake);
     // Stagger principal contacts around 2.19 m apart. The seed and
     // datum align the broad breaks on the photographed eastern wall.
-    float level=(y+14.034+.32*mass.z+.111*wear.g-.182*chipFace+.057*split.r)/2.19+.5;
+    // Measured contacts at 139.2, 142.8, 153.5 and 156.4 m on the
+    // east tower. Ease the existing irregular field toward those traces.
+    // The lower weathered plates and distant washes keep their own dip.
+    float datum=q.y-.151*q.x-.026*q.z;
+    float locality=(1.-smoothstep(13.,42.,length(q.xz)))
+                  *smoothstep(-24.,-12.,q.x+.17*q.z)
+                  *(1.-smoothstep(12.,25.,abs(.75*q.z-.66*q.x)));
+    float cut=y+14.034+.32*mass.z+.111*wear.g-.182*chipFace+.057*split.r;
+    float panel=0.,shelf=0.,traced=0.;
+    if(locality>0.&&datum> -12.6&&datum<13.5){
+        float red=min(abs(datum+5.2),abs(datum-5.5));
+        float buff=min(abs(datum+8.8),abs(datum-8.4));
+        float interval=locality*smoothstep(-12.6,-9.3,datum)*(1.-smoothstep(9.1,13.5,datum));
+        // Allow for the procedural field's local 61 cm offset. The
+        // central sill and the two buff contacts depart in opposite senses.
+        float guide=datum-.612+.316*(smoothstep(0.,1.52,buff)-smoothstep(0.,1.52,red))
+                   -.201*(1.-smoothstep(.26,1.63,abs(datum-8.4)));
+        cut=mix(cut,guide+14.034,.658*interval);
+        float middle=min(min(abs(datum+7.7),abs(datum+4.1)),abs(datum-6.9));
+        panel=locality*(1.-smoothstep(.86,1.66,middle));
+        traced=locality*(1.-smoothstep(.52,1.35,min(red,buff)));
+        float notch=1.-smoothstep(.35,1.38,abs(datum-5.5));
+        shelf=traced*(.305+.324*notch+.36*smoothstep(-.37,.28,chip.x+.74*mass.z));
+    }
+    float level=cut/2.19+.5;
     float k=floor(level);
     k-=float(level<k+.195+.61*stoneHash(k+3902.).x);
     vec3 low=stoneHash(k+3902.),high=stoneHash(k+3903.);
@@ -49,8 +73,13 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float erosion=.36+.79*mass.z-.81*chip.b+.48*drift.y+.87*wear.z-.83*chipFace+.34*split.x;
     float lip=smoothstep(.03,.99,erosion+.61*(low.g-.41));
     float cave=smoothstep(.03,.99,erosion+.61*(high.g-.41));
+    // Hold the overhang over the full run of a resistant layer. Both
+    // sides of the boundary see the same strength, taper and setback.
+    lip=mix(lip,1.,shelf);
+    cave=mix(cave,1.,shelf);
     float edge=.061+.59*width;
-    float nose=smoothstep(.0,.097+edge,base)*(1.-smoothstep(.24+.17*wear.g,.65+.21*chip.g,base))*lip;
+    float nose=smoothstep(.0,.097+edge-.055*shelf,base)
+              *(1.-smoothstep(.24+.17*wear.g+.115*shelf,.65+.21*chip.g+.105*shelf,base))*lip;
     float under=smoothstep(.0,.084+edge,top)*(1.-smoothstep(.105,.46,top))*cave;
     float seam=(1.-smoothstep(.0,edge,base))*lip+(1.-smoothstep(.0,edge,top))*cave;
     // Change the direction of the shorter cross joints at each bed.
@@ -68,12 +97,22 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // Let the joint terminations lean by different amounts on each bed.
     float lean=.5*(base-top);
     along+=distant*(lean*(.49*low.y-.245)+.158*wear.g-.12*chip.z+.09*split.z);
+    // The three cross joints below the eastern cleft lean east by
+    // 0.3–0.5 m over a two metre rise. Keep this direction through
+    // a whole slab, with the erosion confined to the edges.
+    // The calibrated contact indices are 2 (buff), 4 (red) and 9 (cap).
+    // Change joint family only at a bed boundary where both sides fade.
+    float resistant=locality*float(k==2.||k==4.||k==9.);
+    float straight=q.x-.182*q.y+.14*q.z+.52*drift.z+.16*chip.x+.18*mass.y+.074*wear.b;
+    float redPanel=float(k==4.);
+    straight-=redPanel*(.112*q.x+.41-.031*q.y);
+    along=mix(along,straight,resistant);
     float span=1.81+1.14*low.y;
     float t=along/span+low.z*27.;
     float cell=floor(t),seed=513.+17.*k;
     // Jitter plus lean stays inside each cell. The minimum spacing
     // (.17 * 1.81 m) exceeds the joint inset even at maximum footprint.
-    vec2 tilt=vec2(.53,.60*(base/(base+top)-.5));
+    vec2 tilt=vec2(.53,(.60-.32*redPanel*resistant)*(base/(base+top)-.5));
     cell-=float(t<cell+.5+dot(tilt,stoneHash(cell+seed).xy-.5));
     vec3 a=stoneHash(cell+seed),b=stoneHash(cell+seed+1.);
     float left=(t-cell-.5-dot(tilt,a.xy-.5))*span;
@@ -87,6 +126,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // parts of a joint. Reserve fine variation for the chipped edge.
     float splitBed=smoothstep(-.42,.29,.87*chip.g+.44*mass.z+.17*wear.g+.18*chip.x);
     fissure=mix(fissure,.151+.37*splitBed+.479*fissure,distant);
+    fissure=mix(fissure,.27+.62*splitBed,resistant);
     float joint=((1.-smoothstep(.0,inset,left))*(.18+.82*a.z)+(1.-smoothstep(.0,inset,right))*(.18+.82*b.z))
                *exposed*fissure;
     // An eroded diagonal chamfer breaks away the corner where the two
@@ -116,6 +156,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // than inflating each face. Keep one common recessed floor where
     // the two sides meet. Low, broad beds carry a few resistant slabs.
     float strong=smoothstep(.13,.85,low.y+.24*chip.y+.091*drift.z);
+    strong=mix(strong,.82,resistant);
     float cap=mix(.087,.35,a.z)+.12*width+.049*chipFace;
     float bevelDepth=min(bed*1.38,side*1.19);
     bevelDepth=min(bevelDepth,.68*(side+bed)-cap*.31);
@@ -123,8 +164,11 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float face=firm*(stack*.81+fissure*mix(-.176,stepBack*1.21,planar));
     float cutWeight=strong*(.37+.58*fade);
     float body=mix(plate,face,cutWeight)-.14*broken-.119*joint;
+    float solid=panel*core;
+    shape=mix(shape,.18*buttress+.097*mass.x+.036*wear.g,.40*solid);
     float height=shape*(.76-.31*core*strong)+.221*nose-.227*under-.116*seam+.05+body*(.74+.26*fade);
-    float pocket=(1.-firm)*(.67*lip+.33*cave)+firm*fissure*(1.-reveal);
+    float pocket=(1.-firm)*mix(lip,cave,smoothstep(-.14,.14,base-top))
+                +firm*fissure*(1.-reveal);
     float occlusion=.44*ravine+.54*under+.53*seam+.46*joint+.38*broken+.29*pocket;
     // Read the same neighbouring seeds as the geometry, so the high
     // side stays exposed and shade falls into the lower block. Taper
@@ -138,6 +182,29 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float shade=(fromLeft+fromRight)*firm*smoothstep(.0,.064,side);
     shade+=firm*(stepShade(top,overhang)+.41*stepShade(base,beneath));
     occlusion+=.97*shade;
+    // A resistant outer flake splits obliquely from the corner between a
+    // joint and a bed. Keep both cuts in that block's own coordinate frame
+    // so the broken face persists as the view moves around the outcrop.
+    float rind=0.;
+    if(width<.26&&distant>.001){
+        vec3 fault=stoneHash(cell+seed+237.1);
+        float u=fault.z<.5?left:right;
+        float v=a.x<.59?base:top;
+        float extent=.22+.94*fault.y;
+        float trace=max(.43*u+v-.84*extent,u+(.24+.53*b.y)*v-extent)
+                    +.12*wear.y+.046*split.x+.21*chip.r;
+        float weight=distant*smoothstep(.14,.68,fault.x+.25*mass.x)*
+            smoothstep(.0,.11+.35*width,bed)*smoothstep(.0,.08+.35*width,side);
+        weight*=1.-smoothstep(.085,.26,width);
+        float range=.033+.81*width;
+        float slot=(1.-smoothstep(.002,range,abs(trace)))*.043/(range+.01);
+        float shoulder=1.-smoothstep(-range,.34*range,trace);
+        float shift=.061+.14*b.x;
+        float baseCut=weight*(shift*shoulder+.073*slot);
+        height-=baseCut;
+        occlusion+=weight*(.63*slot+.61*shoulder*stepShade(abs(trace),shift));
+        rind=weight*(.64*shoulder-.28*slot);
+    }
     if(width<.119){
         // Within weaker beds a stack of thin plates develops. Their dip
         // crosses some joints while the unsupported edge of each plate
@@ -146,8 +213,13 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
         float rate=3.49+1.86*low.x+.53*low.z;
         float plane=y+.21*mass.z+.048*wear.g-.062*chipFace+.043*split.r;
         float line=rate*plane+11.51*low.y+.41*a.z+.21*max(0.,.54*split.y-wear.b);
+        // Keep the measured stack at the tower. Elsewhere the rock
+        // splits in patches with a local rake, including unbroken beds.
+        // Offset in fractions of a layer, never in screen coordinates.
+        line+=distant*(.47*wear.b+.31*chip.x+.24*mass.z+.18*split.r
+                       +(.23-.46*b.z)*rake+.18*lean*(a.x-.5));
         vec3 grain=stoneHash(floor(line)+173.5+13.*k);
-        float delta=fract(line)-(.28+.44*grain.x);
+        float delta=fract(line)-(.5+(.44+.18*distant)*(grain.x-.5));
         float decay=smoothstep(-.21,.54,.76*chip.z+.44*mass.y+.39*wear.r+.62*low.z-.045);
         float scar=abs(left-(.06+.88*grain.g)*(left+right)+.41*split.z+.23*wear.r);
         float brokenEdge=min(side,scar+.19*grain.x);
@@ -156,12 +228,15 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
         float chipEnd=smoothstep(.04,.31,brokenEdge+.21*split.x+.17*delta);
         float plates=core*decay*smoothstep(-.01,.86,grain.b+.57*wear.r+.34*chip.b+.92*split.g+.04);
         plates*=.12+.88*chipEnd;
-        float detail=1.-smoothstep(.023,.119,width);
+        float detail=(1.-smoothstep(.023,.119,width))*(1.-.40*solid);
         // Each contact has a sharp rim with a recess just below. Its
         // support ends before the neighbouring random interval can change.
-        float hood=1.-smoothstep(.067+.069*grain.g,.277,abs(delta));
+        // Keep the full support inside the random interval. The minimum
+        // distance to its end is .28 at the tower and .19 elsewhere.
+        float hood=1.-smoothstep(.067+.069*grain.g,.277-.09*distant,abs(delta));
         float rim=smoothstep(-.057,.085,delta);
-        float parting=hood*plates*detail;
+        float seamStrength=smoothstep(.29,.78,grain.g+.51*mass.x-.36*chip.y+.48*wear.y);
+        float parting=hood*plates*detail*mix(1.,.67*seamStrength,distant);
         height+=parting*(.050*rim-.031)-.064*crack*detail;
         occlusion+=.38*parting*(1.-rim)+.47*crack*detail;
     }
@@ -169,12 +244,13 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // lips and cracks wholly into the continuous surface gradient.
     float broad=.05+.178*buttress+.091*mass.x+.028*wear.y;
     float bell=smoothstep(0.,.45+.35*width,bed);
-    float rounded=broad+.105*(nose-under)+bell*(stack+.86*fissure*stepBack*reveal);
+    float rounded=broad+(.105+.039*shelf)*(nose-under)+bell*(stack+.86*fissure*stepBack*reveal);
     height=mix(height,rounded,broadWeight);
-    float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core;
+    float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core-.57*rind;
     // Neighbouring beds alternate plain durable slabs and thinner,
     // friable cuts. A bare face is allowed its own unbroken interior.
     float intact=firm*reveal*(1.-broken)*(.25+.75*smoothstep(.21,.78,.63*low.z+.52*a.x+.24*strong));
+    intact=max(intact,solid*(1.-.46*broken));
     return vec4(height*inversesqrt(1.+2.48*height*height),clamp(occlusion,0.,1.),clamp(stain,-1.,1.),intact);
 }
 float shelfHeight(vec3 r,float span3d){

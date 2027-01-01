@@ -145,7 +145,16 @@ export function finishPaint(material, gravellySand) {
         float side=smoothstep(.54,.80,abs(bodyPoint.x));
         float radius=length(vec2(abs(bodyPoint.z)-1.189,height-.392));
         float arch=side*(1.-smoothstep(.68,.91,radius));
-        float sill=(1.-smoothstep(.56,.91,height))*(.56+.44*side);
+        // The scan's brightness controls how much sediment adheres. Using
+        // that same signal to lower the dust line cancels its variation on
+        // the flat doors. Let the filtered slopes break up the line while
+        // keeping the original 77 mm limit and the upper panels untouched.
+        float sillHeight=height;
+        #ifdef PAINT_SCAN
+          float drift=dot(film.rg-vec2(.505,.498),vec2(.315,.135));
+          sillHeight=bodyPoint.y+clamp(.041*variation-drift,-.077,.077);
+        #endif
+        float sill=(1.-smoothstep(.56,.91,sillHeight))*(.56+.44*side);
         float rear=smoothstep(1.60,1.79,bodyPoint.z)*(1.-smoothstep(.77,1.37,height));
         // A thin layer from the wash survives above the dense sill dust.
         // Its coverage also controls how sharply the varnish reflects.
