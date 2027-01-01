@@ -271,3 +271,17 @@ Run scripts/landmark-survey.py after fetching the USGS San Diego D24 OPR rasters
 On browsers with Web Locks, a second copy on the same origin waits for a manual retry. The local server and production are separate origins. Graphics loss stops the drive with an explicit low-quality restart. Fences limit in-flight work, wheel travel integrates on the fixed physics clock and initial reflection capture is staged. These are precautions. No specific hardware or driver failure is established.
 
 The CPU suite passed 341 tests and offline glslang linked 34 programs. ZIPFX production build passed with the existing bundle size warning. No browser render or hardware stress test was run after the display incident. Further scenery work includes road grades at missing bridge decks.
+
+## January 1, 2027 · Roads, terrain and the vehicle
+
+[In-game gallery](gallery.md) · [Drive locally](../README.md#run-locally)
+
+- Added streamed [4 m and 8 m elevation pages](midrange.md) around the vehicle, [Salton Sea shoreline and distant relief](salton.md), the [Main Street Event Center](main-street.md) and three [mud cave entrances](mud-caves.md). The smaller features at the shelters and inside cave mouths are reconstructions.
+- Relit two local photographs for the [Clark Dry Lake crust](clark.md). [Blowsand](dunes.md) and other wind deposits now affect suspension height and wheel slip on slopes. [Driving measurements](sand-physics.md) compare the same line with and without the sand response.
+- Fitted [paved bends, grades and bridge approaches](grades.md) and rounded [2,758 unpaved bends](dirt-paths.md). [Distant surfaces and roadside clearance](roadside.md) use the same routes. Vehicles can use the road and the lower wash at four crossings.
+- Added [rollover, bank escape and Squeeze checks](drive-recovery.md), [longer recovery searches and 15 mm wide view](camera-and-reset.md), automatic and manual [gearing](powertrain.md), high and low range, and a larger, more open dial. A 2.20 m test envelope cleared the Squeeze through 18 passes. Seven of 540 steep downhill stress placements still needed a different line or recovery.
+- Added [six body colors](defender-design.md) and [two personalized rear plate designs](plate.md). The original body, roof, wheels and suspension remain in the rig. Rendered badges and spare-cover lettering are gone.
+
+The source verification passed 434 tests and all 34 offline shader links. Both local and ZIPFX builds completed with the existing large-bundle warning. The local preview returned 26 byte-matched responses, including both JavaScript bundles, the terrain worker, the vehicle and representative terrain data. Chrome screenshots were captured sequentially using software WebGL. These checks do not establish frame rates on a hardware GPU. A separate layout pass checked the map, dial and range hit target at 11 viewport sizes.
+
+The close rear view on Clark Dry Lake exposed a reflection failure. In one 1280 × 720 software render, 60 invalid texels across two cubemap faces preceded 69,760 scene pixels with a channel below −0.1. A guard now substitutes a diffuse desert tone for invalid terrain lighting before haze and mip generation. The vehicle reflection samplers fall back to filtered sky light for invalid values or values outside the scene's expected range. The same view then recorded zero invalid texels and zero scene pixels below −0.1. This reproduces the close-up glare. It does not establish the cause of earlier display-driver incidents.

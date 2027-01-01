@@ -150,9 +150,10 @@ export function createFilm(renderer,camera){
     if(frame.width!==size.x || frame.height!==size.y || !pixel.x) {
       frame.setSize(size.x,size.y)
       pixel.set(1/size.x,1/size.y)
-      const y=Math.tan(camera.fov*Math.PI/360)
-      frustum.set(y*camera.aspect,y)
     }
+    // Projection changes during optical zoom even at a fixed resolution.
+    const y=Math.tan(camera.fov*Math.PI/360)
+    frustum.set(y*camera.aspect,y)
     renderer.setRenderTarget(frame)
     renderer.render(scene,camera)
     const {calls,triangles}=renderer.info.render

@@ -73,11 +73,15 @@ for(const [index,side] of [1,-1,-1,1,1].entries()){
     assert.ok(confidence(point)>.5,'weak laser coverage')
 
     // One second parked, then 4.25 s on the 300Tdi torque curve.
-    for(let tick=0;tick<630;tick++){
+    // A sandy runout can take up to 5 s to cover the same 35 metres.
+    let sandy=false
+    for(let tick=0;tick<720;tick++){
       if(tick===120)controls.throttle=1
       step(1/120,controls)
+      sandy||=s.softness>.25
       if(tick%2===0)follow(1/60,controls)
       assert.ok(!s.airborne&&eye.y-heightAt(eye.x,eye.z)>1)
+      if(tick>=629&&(!sandy||Math.hypot(s.x-start.x,s.z-start.z)>35))break
     }
     assert.ok(Math.hypot(s.x-start.x,s.z-start.z)>35&&s.speed>12)
   })

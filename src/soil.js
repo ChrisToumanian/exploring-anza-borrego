@@ -15,22 +15,28 @@ function noise(x,z){
   return a*(1-v)+b*v
 }
 
-// The DEM identifies the floor. Tracks can compact an existing patch but
-// cannot create one on a summit, a flat plain or a paved road.
-export function createSoil(heightAt,roads){
+// Channel deposits need a floor between banks. Windblown sand can cover
+// an entire slope, including the crest, where the survey supports it.
+export function createSoil(heightAt,roads,playaAt,duneAt){
   return function soilAt(x,z){
     if(roads.pavement(x,z)>0)return 0
+    const dune=duneAt?.(x,z)??0
     const broad=noise((5*x+3*z)/64+13.5,(5*z-3*x)/64+7.25)
     const fine=noise((4*x-7*z)/32-3.5,(4*z+7*x)/32+33.5)
-    const pocket=ramp(.51,.855,.76*broad+.24*fine)
-    if(!pocket)return 0
+    const deposit=.76*broad+.24*fine
+    const pocket=Math.max(ramp(.51,.855,deposit),.49*ramp(.34,.735,.5*(broad+fine)))
+    if(!pocket&&!dune)return 0
 
     // Same half-metre normal stencil as the fine mesh under the wheels.
     const dx=heightAt(x+.51,z)-heightAt(x-.51,z)
     const dz=heightAt(x,z+.51)-heightAt(x,z-.51)
     const up=1.02/Math.sqrt(dx*dx+dz*dz+1.02*1.02)
     const gentle=ramp(.988,.9968,up)
-    if(!gentle)return 0
+    const dry=1-(playaAt?.(x,z)??0)
+    if(!dry)return 0
+    const track=roads.mask(x,z)
+    const wind=dune*ramp(.76,.90,up)*(.73+.27*deposit)*(1-.12*track)
+    if(!gentle||!pocket)return wind*dry
 
     // Require higher banks on opposite sides of at least one crossing.
     // Reject benches and ridge tops with a drop on the remaining axes.
@@ -39,8 +45,8 @@ export function createSoil(heightAt,roads){
     const b=Math.min(heightAt(x,z+47),heightAt(x,z-47))-h
     const c=Math.min(heightAt(x+33,z+33),heightAt(x-33,z-33))-h
     const d=Math.min(heightAt(x+33,z-33),heightAt(x-33,z+33))-h
-    const banks=ramp(.65,2.9,Math.max(a,b,c,d))
+    const banks=ramp(.42,2.3,Math.max(a,b,c,d))
     const floor=ramp(-2.2,-.9,Math.min(a,b,c,d))
-    return pocket*gentle*banks*floor*(1-.38*roads.mask(x,z))
+    return Math.max(wind,pocket*gentle*banks*floor*(1-.38*track))*dry
   }
 }

@@ -1,5 +1,5 @@
 import {DataTexture,FloatType,RGFormat,LinearFilter} from 'three'
-import routes from './roads.json' with {type:'json'}
+import routes from './dirt-paths.js'
 import {gorgeHeight} from './gorge.js'
 
 // Smooth reference elevation of the dry channel between the surveyed banks.

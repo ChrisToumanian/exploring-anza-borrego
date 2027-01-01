@@ -1,0 +1,87 @@
+# Exploring Anza Borrego
+
+These frames come from the running game in Chrome at sunset. They span the terrain, vehicle and instrument updates, so earlier frames show the smaller dial and the original bodywork. The vehicle and scenery are rendered together. The images are full-frame JPEG exports.
+
+Use [local setup](../README.md#run-locally) for the links below. The `start` parameter selects a driving location. Development builds also accept `check` for a specific angle. Keep one drive open and give the surrounding elevation pages time to arrive.
+
+## Fonts Point
+
+![Looking southeast from the rim at full camera extension](screenshots/fonts-wide.jpg)
+
+[Pull back on the rim](http://127.0.0.1:5178/?check=fonts-wide) and follow the shadows between the ridges. The gullies visible beyond the first few hills come from the [intermediate elevation pages](midrange.md).
+
+![Closer view from the driving position at Fonts Point](screenshots/fonts.jpg)
+
+[Start at Fonts Point](http://127.0.0.1:5178/?start=fonts). The Defender starts back from the edge so there is room to turn around.
+
+## The Squeeze
+
+![The Defender between the two rock shoulders](screenshots/slot.jpg)
+
+[Approach the gap](http://127.0.0.1:5178/?start=squeeze) or [check the narrow section](http://127.0.0.1:5178/?check=slot). The [clearance tests](drive-recovery.md) follow the actual mirror tips and a wider 2.20 m profile through both directions.
+
+## Mud caves
+
+![Plunge Pool Cave from the wash](screenshots/mud.jpg)
+
+[Drive up to Plunge Pool](http://127.0.0.1:5178/?start=mud). The cavity is built into the bank. Its diminishing sky exposure provides the shadow under the lip. Two other [entrances](mud-caves.md) are farther downstream.
+
+## SR 78 and the washes
+
+![Centerlines and barriers following the canyon road](screenshots/state-route-78.jpg)
+
+[Drive the paved approach](http://127.0.0.1:5178/?check=state-route-78). The [road profiles](grades.md) span drainage cuts where a bare-earth survey would send the pavement down the bank.
+
+![Driving west on the long straight toward the setting sun](screenshots/long-78.jpg)
+
+[Try the long straight](http://127.0.0.1:5178/?start=sr78). The centerline and edges follow the asphalt as it narrows in the distance. The [vegetation checks](roadside.md) keep the shoulders clear.
+
+![Looking across the bends near the county line from above the roadway](screenshots/high-78.jpg)
+
+[Look down the alignment](http://127.0.0.1:5178/?check=high-78&still). This elevated lens shows the fitted bends from above.
+
+![A view toward the underside of the crossing from Palm Wash](screenshots/palm-wash.jpg)
+
+[Approach from Palm Wash](http://127.0.0.1:5178/?check=palm-wash) to see the two different driving surfaces at the same map location.
+
+## Ocotillo Wells
+
+![Shelters, tables, trees and a fire ring inside the event center](screenshots/plaza.jpg)
+
+[Enter Main Street](http://127.0.0.1:5178/?start=ocotillo) or [look across the plaza](http://127.0.0.1:5178/?check=plaza). The [site notes](main-street.md) distinguish measured roof locations from inferred details.
+
+![Sand accumulating on the slope at Blowsand Hill](screenshots/blowsand.jpg)
+
+[Climb Blowsand Hill](http://127.0.0.1:5178/?start=blowsand). Try the slope in high range and again in first gear with low range selected. The [dune model](dunes.md) controls tire sink and rolling resistance.
+
+![Full side view as the Defender starts uphill in first gear](screenshots/slip-side.jpg)
+
+![Left rear tread meeting the sand and leaving a dark track uphill](screenshots/slip-tread-side.jpg)
+
+This close angle catches the truck starting uphill in first gear. The rear tires have settled about 4 cm into the dune. [See the slip measurements](sand-physics.md#blowsand-wheel-close-up) for the camera position and the difference between tread speed and vehicle speed.
+
+## Across the Salton Sea
+
+![Hazy mountain ranges across the water](screenshots/salton-north.jpg)
+
+[Look across the northern shore](http://127.0.0.1:5178/?check=salton-north&still). See the [shoreline reconstruction](salton.md) for details about the imagery and lake level.
+
+## Clark Dry Lake and the gearbox
+
+![Cracked clay around the tires, with first gear and low range selected](screenshots/clark-crust.jpg)
+
+[Start on the lakebed](http://127.0.0.1:5178/?start=clark) or [check the cracks up close](http://127.0.0.1:5178/?check=clark-crust). The [clay texture](clark.md) comes from two photographs taken on the lakebed in May 2026.
+
+![Selecting manual shifting on the pause screen](screenshots/controls.jpg)
+
+Pause to choose Manual. Use Q/E or Numpad −/+ to change gear and click HI/LO in the dial at 5 mph or less to change range. Automatic and Manual both use the same five-speed gearbox.
+
+## California plates
+
+![Default green body and white California script plate](screenshots/registration.jpg)
+
+[Inspect the standard plate](http://127.0.0.1:5178/?check=registration) with Green, White plate and `BORREGO` selected.
+
+![Blue body and black California plate with gold ANZA 90 lettering](screenshots/legacy.jpg)
+
+[Check the left rear panel](http://127.0.0.1:5178/?check=legacy) with Blue, Black plate and `ANZA 90` selected. The [rear plate](plate.md) has a rolled rim and raised lettering. The preset camera angles leave your saved registration and choices alone.

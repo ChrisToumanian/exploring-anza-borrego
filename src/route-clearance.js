@@ -1,4 +1,4 @@
-import roads from './roads.json' with {type:'json'}
+import roads from './dirt-paths.js'
 import highways from './highways.json' with {type:'json'}
 
 const inner=8.5,outer=15,step=4

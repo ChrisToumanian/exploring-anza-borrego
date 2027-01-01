@@ -1,3 +1,5 @@
+import {customization} from './customization.js'
+
 // Scale the 3D view independently of the HTML instruments. Pixel ceilings
 // keep a high-DPI display from undoing the savings of a lower preset.
 export const presets=[
@@ -8,6 +10,7 @@ export const presets=[
 ]
 export const maximum=presets[3]
 const key='anza-borrego.graphics'
+const shiftKey='anza-borrego.shifting'
 const clamp=n=>Math.min(3,Math.max(0,n))
 
 // A first visit must reach the pause screen even on a low-memory device.
@@ -39,18 +42,37 @@ export function applyQuality(level,scene,land,desert){
 }
 
 export function pauseMenu(panel){
+  const vehicle=customization(panel)
   const slider=panel.querySelector('#graphics-level')
   const resolution=panel.querySelector('#graphics-resolution')
   const stops=panel.querySelectorAll('.graphics-stops span')
   const reset=panel.querySelector('#vehicle-reset')
+  const auto=panel.querySelector('#mode-auto')
+  const manual=panel.querySelector('#mode-manual')
   const message=panel.querySelector('#recovery-message')
   let requested=false,remaining=0
-  let saved,held=0,repeat=0
+  let saved,held=0,repeat=0,manualMode=false
   try{
     saved=localStorage.getItem(key)
+    manualMode=localStorage.getItem(shiftKey)==='manual'
   }catch{ /* Storage may be disabled. The setting still works for this drive. */ }
   let level=startupLevel(saved,globalThis.location?.search,globalThis.navigator)
   let width,height,dpr,busy=false
+  function setMode(mode,save=true){
+    manualMode=mode
+    manual.checked=mode
+    auto.checked=!mode
+    if(save)try{localStorage.setItem(shiftKey,mode?'manual':'auto')}catch{ /* Session only. */ }
+  }
+  function toggleShifting(){
+    if(busy||panel.hidden)return
+    setMode(!manualMode)
+    const choice=manualMode?manual:auto
+    choice.focus()
+  }
+  auto.addEventListener('change',()=>setMode(false))
+  manual.addEventListener('change',()=>setMode(true))
+  setMode(manualMode,false)
   function preview(){
     if(!width)return
     const ratio=renderRatio(presets[level],width,height,dpr)
@@ -84,11 +106,25 @@ export function pauseMenu(panel){
   show()
 
   return {
+    get paint(){return vehicle.paint},
+    get plate(){return vehicle.plate},
+    get legacy(){return vehicle.legacy},
+    vehiclePad(pressed){return !busy&&vehicle.pad(pressed)},
     get level(){return level},
+    get manual(){return manualMode},
+    toggleShifting,
     get open(){return !panel.hidden},
+    searching(active){
+      busy=active
+      vehicle.disable(active)
+      slider.disabled=reset.disabled=auto.disabled=manual.disabled=active
+      remaining=0
+      message.textContent=active?'Searching for level ground…':''
+    },
     preparing(active){
       busy=active
-      slider.disabled=reset.disabled=active
+      vehicle.disable(active)
+      slider.disabled=reset.disabled=auto.disabled=manual.disabled=active
       preview()
     },
     resize(renderer,camera,viewport,active=level){
@@ -106,7 +142,7 @@ export function pauseMenu(panel){
       message.textContent=''
       held=Math.abs(axis)>.32?null:0
       if(open)slider.focus()
-      else {slider.blur();reset.blur()}
+      else {slider.blur();reset.blur();auto.blur();manual.blur();vehicle.blur()}
     },
     takeReset(){
       const pending=requested
@@ -116,7 +152,7 @@ export function pauseMenu(panel){
     recover(attempt){
       if(panel.hidden)return false
       if(attempt())return true
-      message.textContent='No safe ground nearby. Try again from another spot.'
+      message.textContent='No safe ground within 960 m. Resume and click the map to relocate.'
       remaining=3.5
       return false
     },
@@ -124,17 +160,33 @@ export function pauseMenu(panel){
       if(busy){event.preventDefault();return}
       // Native Enter and Space still activate the focused reset button.
       const {code}=event
+      if(code==='Tab'){
+        event.preventDefault()
+        const order=[vehicle.selected,vehicle.field,vehicle.style,manualMode?manual:auto,slider,reset]
+        const index=order.indexOf(event.target)
+        order[(index+(event.shiftKey?-1:1)+order.length)%order.length].focus()
+        return
+      }
+      // Allow ordinary text selection, typing M/R and arrow navigation.
+      if(event.target===vehicle.field){
+        if(code==='Enter'||code==='NumpadEnter'){
+          event.preventDefault()
+          slider.focus()
+        }
+        return
+      }
+      if(code==='KeyM'){
+        if(!event.repeat)toggleShifting()
+        event.preventDefault()
+        return
+      }
       if(code==='KeyR'){
         if(!event.repeat)requested=true
         event.preventDefault()
         return
       }
-      if(code==='Tab'){
-        event.preventDefault()
-        const next=event.target===slider?reset:slider
-        next.focus()
-        return
-      }
+      // Keep the native radio group's arrow and space navigation.
+      if(event.target===manual||event.target===auto||vehicle.buttons.includes(event.target)||vehicle.styles.includes(event.target))return
       if(code==='ArrowLeft'||code==='ArrowDown')choose(level-1)
       else if(code==='ArrowRight'||code==='ArrowUp')choose(level+1)
       else if(code==='Home')choose(0)

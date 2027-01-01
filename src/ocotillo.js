@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import tracks from './roads.json' with {type:'json'}
+import tracks from './dirt-paths.js'
 import {randomFor,stoneGrain} from './flora.js'
 import {ledgeHeight} from './ledge-height.js'
 

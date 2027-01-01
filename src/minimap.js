@@ -2,7 +2,7 @@ import {site} from './fold-data.js'
 import {destinations} from './destinations.js'
 import {boundary} from './boundary.js'
 import {mapPointer,width,height,defaultScale,nextScale} from './map-pointer.js'
-import roads from './roads.json' with {type:'json'}
+import roads from './dirt-paths.js'
 import paved from './highways.json' with {type:'json'}
 
 // North up. The projection uses the same number of metres per pixel along both
@@ -10,11 +10,9 @@ import paved from './highways.json' with {type:'json'}
 const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
 const places=[
-  ...destinations.map(([,name,x,z])=>[x,z,[name],true]),
-  [16995.5,-38777.1,['Clark Dry Lake']],
+  ...destinations.map(([id,name,x,z])=>[x,z,id==='mud'?['Arroyo Tapiado','Mud Caves']:[name],true,id]),
   [36874.2,-22681.2,['Shell Reef']],
   [36809.1,-26350.1,['Pumpkin Patch']],
-  [28670.5,-19393.4,['Blowsand Hill']],
   [32945.3,-21561.7,["Devil’s Slide"]],
   [site.x,site.z,['Split Mountain','Anticline']],
   [32356,-893,['Wind Caves','Trailhead']],
@@ -309,20 +307,22 @@ function captions(c,routes,x,z,previous,scale,metres) {
   callouts(false)
   function callouts(priority){
   setFont(priority?11.9:11.4)
-  for(const [px,pz,lines,featured=false] of places){
+    for(const [px,pz,lines,featured=false,id] of places){
     if(priority!==featured)continue
+      if(metres>=16&&(id==='chasm'||id==='careys'))continue
+      const caption=id==='mud'&&metres<16?['Plunge Pool Cave']:lines
     // The four Fish Creek landmarks are only a few pixels apart at
     // regional scale. Keep one callout for the cluster until zoomed in.
     if(metres>=40&&['Fish Creek','Wind Caves','Elephant Knees'].includes(lines[0]))continue
     if(!priority&&overview&&hypot(px-x,pz-z)<14*metres)continue
     const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
     if(sx<5||sy<5||sx>width-5||sy>height-5)continue
-    const w=max(...lines.map(str=>c.measureText(str).width))
+      const w=max(...caption.map(str=>c.measureText(str).width))
     const offset=w*.5+21, spacing=6.2*scale
     let place
     for(const [ox,oy] of [[offset,-6],[-offset,-6],[offset+20,-6],[-offset-20,-6],[offset,16],[-offset,16],[0,-31],[0,31]]){
       const lx=clamp(sx+ox,w*.5+12,width-w*.5-12),ly=clamp(sy+oy,22,height-22)
-      const bubbles=(lines[1]?[-spacing,spacing]:[0]).flatMap(d=>points(lx,ly+d,0,w-6))
+        const bubbles=(caption[1]?[-spacing,spacing]:[0]).flatMap(d=>points(lx,ly+d,0,w-6))
       if(bubbles.some(occupied)||hypot(lx-sx,ly-sy)<19)continue
       const onTrail=!overview&&routes.some(({lines})=>bubbles.some(([a,b])=>lines.some(line=>segmentDistance(a,b,line)<7)))
       if(!place||!onTrail)place={lx,ly,bubbles}
@@ -338,8 +338,8 @@ function captions(c,routes,x,z,previous,scale,metres) {
       c.strokeStyle=priority?'#ffcc79cb':'#e6d8b8ad'
       c.lineWidth=1
       c.stroke()
-      ink(c,lines[0],lx,ly-(lines[1]?spacing:0),priority?'#ffda91':ivory)
-      if(lines[1])ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
+        ink(c,caption[0],lx,ly-(caption[1]?spacing:0),priority?'#ffda91':ivory)
+        if(caption[1])ink(c,caption[1],lx,ly+spacing,'#e6d9c0')
       blocked.push(...bubbles,[sx,sy,5])
     }
     if(near>14&&(place||priority)){

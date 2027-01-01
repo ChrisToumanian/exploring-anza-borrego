@@ -1,6 +1,13 @@
 // Keep the keyboard and standard gamepad active together, as in Polar Bare Run.
 const axis = (v=0) => Math.sign(v) * Math.max(0, (Math.abs(v)-.14)/.86)
 const clamp = (x,a,b) => Math.max(a,Math.min(b,x))
+const gearboxKeys=new Map([
+  ['KeyQ','shiftDown'],['NumpadSubtract','shiftDown'],
+  ['KeyE','shiftUp'],['NumpadAdd','shiftUp'],
+  ['KeyL','toggleRange']
+])
+const gearboxPad=[[2,'shiftDown'],[1,'shiftUp'],[3,'toggleRange']]
+const menuButtons=[0,4,5,12,13,14,15]
 export function readPad(p) {
   const b = i => p?.buttons[i]?.value || 0
   return {
@@ -25,6 +32,13 @@ export function controls(canvas,menu) {
   const active = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
   const menuEdge=pauseEdge()
   const inhibited=new Set()
+  const shifts=[]
+  let heldButtons=0
+  function enqueue(action){
+    // Preserve two quick taps between frames. Never accumulate input
+    // during a long stall or apply a menu press to the transfer case.
+    if(shifts.length<4)shifts.push(action)
+  }
   let escape=false,resetHeld=false
   let dragging = false, dx=0, dy=0, wheel=0
   window.addEventListener('keydown',e=>{
@@ -35,8 +49,13 @@ export function controls(canvas,menu) {
     }
     if(e.altKey || e.ctrlKey || e.metaKey)return
     if(menu?.open){
-      if(down.has(e.code))e.preventDefault()
+      if(down.has(e.code)&&e.repeat)e.preventDefault()
       else menu.key(e)
+      return
+    }
+    if(gearboxKeys.has(e.code)){
+      e.preventDefault()
+      if(!e.repeat)enqueue(gearboxKeys.get(e.code))
       return
     }
     if (!active.has(e.code)) return
@@ -48,6 +67,8 @@ export function controls(canvas,menu) {
   window.addEventListener('keyup',e=>down.delete(e.code))
   window.addEventListener('blur',()=>{
     down.clear()
+    shifts.length=0
+    heldButtons=-1
     menu?.takeReset()
     escape=false
     dragging=false
@@ -71,18 +92,23 @@ export function controls(canvas,menu) {
   const key = (a,b) => Number(down.has(a)||down.has(b))
   function release(){
     down.clear()
+    shifts.length=0
+    escape=false
+    heldButtons=-1
     dragging=false
     dx=dy=wheel=0
     for(const k of ['throttle','reverse','brake','steer','yaw','pitch','zoom'])inhibited.add(k)
   }
   function read(dt){
-    let p,start=false,resetPressed=false,menuAxis=0
+    let p,start=false,resetPressed=false,menuAxis=0,buttons=0
     try {
       for (const pad of document.hasFocus() ? (navigator.getGamepads?.() ?? []) : []) {
         if (!pad?.connected) continue
         if(pad.buttons[9]?.pressed||pad.buttons[9]?.value>.5)start=true
+        for(const [i] of gearboxPad)if(pad.buttons[i]?.pressed||pad.buttons[i]?.value>.5)buttons|=1<<i
         if(menu){
           const button=i=>pad.buttons[i]?.pressed||pad.buttons[i]?.value>.5
+          for(const i of menuButtons)if(button(i))buttons|=1<<i
           if(button(3))resetPressed=true
           const x=Number(button(15))-Number(button(14))||pad.axes[0]||0
           if(Math.abs(x)>Math.abs(menuAxis))menuAxis=x
@@ -92,6 +118,17 @@ export function controls(canvas,menu) {
     } catch { /* Ignore missing Gamepad permission, keyboard remains available. */ }
     const c=readPad(p)
     c.pause=menuEdge(start,escape)
+    const pressed=buttons&~heldButtons
+    const editing=menu?.open&&!c.pause&&menu.vehiclePad?.(pressed)
+    // X selects shifting mode only while paused. Use the same button
+    // edge as a downshift so holding it across Start never does both.
+    if(menu?.open&&!c.pause&&((buttons&~heldButtons)&(1<<2)))menu.toggleShifting()
+    if(c.pause||menu?.open)shifts.length=0
+    else{
+      for(const [i,action] of gearboxPad)if((buttons&~heldButtons)&(1<<i))enqueue(action)
+      if(shifts.length)c[shifts.shift()]=true
+    }
+    heldButtons=buttons
     escape=false
     if(menu){
       c.menuAxis=menuAxis
@@ -101,13 +138,17 @@ export function controls(canvas,menu) {
         if(menu.open){
           down.clear()
           if(Math.abs(menuAxis)>.32)inhibited.add('steer')
+          if(buttons&1)inhibited.add('brake')
+          if(buttons&48)inhibited.add('zoom')
+          if(buttons&(1<<12))inhibited.add('throttle')
+          if(buttons&(1<<13))inhibited.add('reverse')
           // A reset must not reapply a held trigger, brake or camera
           // gesture. Rearm each channel independently when released.
           if(c.reset)release()
         }
         dragging=false
         dx=dy=wheel=0
-      }else if(menu.open)menu.pad(dt,menuAxis)
+      }else if(menu.open)menu.pad(dt,editing?0:menuAxis)
       for(const k of inhibited){
         if(Math.abs(c[k])<=.03)inhibited.delete(k)
         c[k]=0
@@ -125,5 +166,6 @@ export function controls(canvas,menu) {
     return c
   }
   read.release=release
+  read.toggleRange=()=>{if(!menu?.open)enqueue('toggleRange')}
   return read
 }

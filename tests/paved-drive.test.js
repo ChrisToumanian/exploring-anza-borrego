@@ -3,6 +3,9 @@ import {inflateSync} from 'node:zlib'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {driver} from '../src/drive.js'
+import {arrival} from '../src/destinations.js'
+import {duneField} from '../src/dunes.js'
+import {clarkBed} from '../src/playa.js'
 import {inspectionStart} from '../src/inspection.js'
 import {trails} from '../src/trails.js'
 import {createSoil} from '../src/soil.js'
@@ -52,4 +55,41 @@ test('Split Mountain Road covers 1.4 km through five gears on the surveyed grade
   assert.ok(distance>=1400&&travel>=distance&&travel-distance<.8)
   assert.ok(Math.abs(timeTo60-13.50)<.25)
   assert.ok(Math.abs(fastest/.44704-85.71)<.5)
+})
+
+test('the 128 m Blowsand climb loses speed against the same surveyed drive without sand',t=>{
+  const start=arrival('blowsand'),roads=trails()
+  const surface=(x,z)=>({track:roads.mask(x,z)})
+  const dune=duneField(inflateSync(file('dunes.bin')))
+  const sand=createSoil(ground,roads,clarkBed(file('clark.bin')),dune.at)
+  const command={steer:0,throttle:1,brake:0,reverse:0}
+  function run(soil,low){
+    roads.update(start.x,start.z)
+    const {state:s,step,shift}=driver(start,ground,surface,soil,roads.pavement)
+    if(low)shift({manual:true,toggleRange:true})
+    const y=s.y
+    let depth=0,slip=0,soft=0
+    for(let tick=1;tick<=120*40;tick++){
+      if(tick%20===0)roads.update(s.x,s.z)
+      step(1/120,command)
+      assert.ok(!s.airborne&&!s.bodyRotation&&s.heading===start.heading)
+      depth=Math.max(depth,...s.sink)
+      slip=Math.max(slip,s.slip)
+      soft+=s.softness
+      if(Math.hypot(s.x-start.x,s.z-start.z)>=128){
+        assert.ok(s.y-y>25&&s.y-y<28)
+        const time=tick/120,mean=soft/tick
+        t.diagnostic(time.toFixed(2)+' s, '+(s.y-y).toFixed(2)+' m rise, '
+          +(depth*1000).toFixed(1)+' mm sink, mean softness '+mean.toFixed(3))
+        return {time,depth,slip,mean,speed:s.speed}
+      }
+    }
+    assert.fail('Blowsand drive stopped short of the summit')
+  }
+  const firm=run(undefined,false),auto=run(sand,false),low=run(sand,true)
+  assert.ok(Math.abs(firm.time-12.43)<.4&&firm.depth===0)
+  assert.ok(auto.time>firm.time+2&&Math.abs(auto.time-15.37)<.8)
+  assert.ok(auto.depth>.035&&auto.depth<=.055&&auto.mean>.68)
+  assert.ok(auto.speed<firm.speed-2)
+  assert.ok(Math.abs(low.time-32.38)<1&&low.slip<auto.slip&&low.speed>3.6)
 })

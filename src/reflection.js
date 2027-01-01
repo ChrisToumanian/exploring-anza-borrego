@@ -9,13 +9,14 @@ export function reflectionUniforms(){
   }
 }
 
-// A single invalid half-float can propagate through a whole mip chain.
-// Test the sampled RGB before any blend (even a zero weight propagates
-// NaN). Preserve every finite HDR value, including real black shadows.
+// Invalid half-floats can spread into a whole mip chain. Some drivers
+// return large negative finite samples after filtering. ACES can map
+// those to white. Check before mixing, keeping black and the solar disk.
 export const probeSafety=`
   vec3 probeOr(vec3 hdr,vec3 fallback){
-    uvec3 bits=floatBitsToUint(abs(hdr));
-    return any(greaterThanEqual(bits,uvec3(0x7f800000u)))?fallback:hdr;
+    // Linear reflected light is nonnegative. Unsigned bits above 32.0
+    // include negative values, infinities and NaNs of either sign.
+    return any(greaterThan(floatBitsToUint(hdr),uvec3(0x42000000u)))?fallback:hdr;
   }
 `
 
@@ -189,6 +190,12 @@ export function mountReflections(renderer,scene,root) {
     const previousTarget=renderer.getRenderTarget()
     try{
       for(const mesh of hide)mesh.visible=false
+      // PCF shaders require a depth comparison texture even on the first
+      // cube face and after a graphics switch releases the shadow target.
+      // A null shadow atlas binds an ordinary texture to sampler2DShadow.
+      if(!face&&renderer.shadowMap.enabled&&scene.children.some(
+        light=>light.isDirectionalLight&&light.castShadow&&!light.shadow.map
+      ))renderer.shadowMap.needsUpdate=true
       renderer.shadowMap.autoUpdate=false
       // Spread even the startup sweep over six separate GPU submissions.
       {

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import * as T from 'three'
 import {controls} from '../src/controls.js'
+import {paints,normalizePlate} from '../src/customization.js'
 import {presets,maximum,renderRatio,pauseMenu,applyQuality} from '../src/graphics.js'
 import {createFilm} from '../src/film.js'
 import {mountReflections} from '../src/reflection.js'
@@ -22,12 +23,23 @@ function fixture(t,initial=null){
   const resolution={}
   const reset=Object.assign(new EventTarget(),{focus(){this.focused=true},blur(){this.focused=false}})
   const message={}
-  const nodes={'#graphics-level':slider,'#graphics-resolution':resolution,'#vehicle-reset':reset,'#recovery-message':message}
+  const radio=()=>Object.assign(new EventTarget(),{
+    focus(){this.focused=true},
+    blur(){if(this.focused)this.dispatchEvent(new Event('blur'));this.focused=false}
+  })
+  const auto=radio(),manual=radio()
+  const nodes={'#graphics-level':slider,'#graphics-resolution':resolution,'#vehicle-reset':reset,'#recovery-message':message,
+    '#mode-auto':auto,'#mode-manual':manual,'#plate-hint':{textContent:'Plate'},'#paint-name':{},
+    '#plate-white':radio(),'#plate-black':radio(),
+    '#registration':Object.assign(radio(),{classList:{toggle(k,v){this[k]=v}},setSelectionRange(i,j){this.selectionStart=i;this.selectionEnd=j}})}
+  for(const name of Object.keys(paints)){
+    nodes['#paint-'+name]=Object.assign(radio(),{style:{setProperty(k,v){this[k]=v}}})
+  }
   const panel={hidden:true,querySelector:id=>nodes[id],querySelectorAll:()=>stops}
   const saved={
     value:initial,
-    getItem(){return this.value},
-    setItem(key,value){this.value=value}
+    getItem(key){return key==='anza-borrego.graphics'?this.value:this[key]},
+    setItem(key,value){if(key==='anza-borrego.graphics')this.value=value;else this[key]=value}
   }
   for(const [key,value] of Object.entries({
     window:events,document:{hasFocus:()=>true},navigator:{getGamepads:()=>[first,null,pad]},localStorage:saved
@@ -53,8 +65,131 @@ function fixture(t,initial=null){
     events.dispatchEvent(e)
     return e
   }
-  return {graphics,slider,panel,resolution,stops,saved,pad,first,poll,key,reset,message,events}
+  return {graphics,slider,panel,resolution,stops,saved,pad,first,poll,key,reset,message,events,auto,manual,nodes}
 }
+
+test('paint, plate style and text survive reopening and never consume shortcuts while typing',t=>{
+  const {graphics,nodes,key,poll,panel,saved}=fixture(t,'2')
+  assert.deepEqual([graphics.paint,graphics.plate,graphics.legacy],['Green','BORREGO',false])
+  key('Escape');poll()
+  const field=nodes['#registration']
+  field.focus()
+  for(const code of ['KeyM','KeyR','ArrowLeft','ArrowRight','Space','KeyL','NumpadAdd']){
+    graphics.key({code,target:field,preventDefault(){assert.fail(code)}})
+  }
+  assert.ok(!graphics.takeReset()&&!graphics.manual)
+  field.value='mR! 3-xx234'
+  field.selectionStart=6
+  field.dispatchEvent(new Event('input'))
+  assert.equal(field.selectionStart,4)
+  assert.equal(field.value,'MR 3XX2')
+  field.blur()
+  for(const id of ['#paint-Blue','#plate-black','#plate-white','#plate-black']){
+    const input=nodes[id]
+    input.checked=true
+    input.dispatchEvent(new Event('change'))
+    assert.equal(graphics.plate,'MR 3XX2')
+    assert.equal(field.classList.legacy,graphics.legacy)
+  }
+  assert.equal(saved.value,'2')
+  key('Escape');poll()
+  const restored=pauseMenu(panel)
+  assert.deepEqual([restored.paint,restored.plate,restored.legacy],['Blue','MR 3XX2',true])
+  assert.equal(normalizePlate('   ! '),'BORREGO')
+  saved['anza-borrego.paint']='toString'
+  saved['anza-borrego.plateStyle']='missing'
+  const fallback=pauseMenu(panel)
+  assert.equal(fallback.paint,'Green')
+  assert.equal(fallback.legacy,false)
+})
+
+test('pause controller switches finishes, edits a plate and leaves graphics and gearing alone',t=>{
+  const {graphics,nodes,key,poll,pad}=fixture(t,'2')
+  key('Escape');poll()
+  function tap(n){
+    pad.buttons[n].pressed=true
+    poll();poll()
+    pad.buttons[n].pressed=false
+    poll()
+  }
+  tap(4)
+  assert.equal(graphics.paint,'Tan')
+  tap(5);tap(5);tap(1)
+  assert.equal(graphics.paint,'Blue')
+  assert.equal(graphics.legacy,true)
+  tap(0);tap(12);tap(15);tap(13);tap(0)
+  assert.equal(graphics.plate,'CNRREGO')
+  assert.equal(nodes['#plate-hint'].textContent,'Plate')
+  assert.equal(graphics.level,2)
+  assert.equal(graphics.manual,false)
+  key('Escape');poll()
+  assert.equal(poll().shiftUp,undefined)
+  assert.equal(poll().brake,0)
+})
+
+test('select shifting explicitly in pause and save it separately from graphics',t=>{
+  const {graphics,panel,pad,poll,key,saved,auto,manual,slider,reset}=fixture(t,'2')
+  assert.ok(auto.checked&&!graphics.manual)
+  key('KeyM')
+  assert.equal(graphics.manual,false)
+  key('Escape');poll()
+  manual.dispatchEvent(new Event('change'))
+  assert.ok(graphics.manual&&manual.checked&&!auto.checked)
+  assert.equal(saved.value,'2')
+  const tab=(target,shiftKey=false)=>graphics.key({code:'Tab',target,shiftKey,preventDefault(){}})
+  tab(slider,true)
+  assert.ok(manual.focused)
+  tab(manual,true)
+  tab(panel.querySelector('#plate-white'),true)
+  tab(panel.querySelector('#registration'),true)
+  tab(panel.querySelector('#paint-Green'),true)
+  assert.ok(reset.focused)
+  key('KeyM');key('KeyM',true)
+  assert.equal(graphics.manual,false)
+  pad.buttons[2].pressed=true
+  poll();poll()
+  assert.ok(graphics.manual)
+  key('Escape');poll()
+  assert.equal(poll().shiftDown,undefined)
+  assert.equal(pauseMenu(panel).manual,true)
+  assert.equal(pauseMenu(panel).level,2)
+})
+
+test('Q/E, L and X/B/Y send one command per press and never leak from pause',t=>{
+  const {graphics,pad,poll,key,events}=fixture(t)
+  key('KeyE');key('KeyE',true);key('KeyE');key('KeyQ')
+  assert.equal(poll().shiftUp,true)
+  assert.equal(poll().shiftUp,true)
+  assert.equal(poll().shiftDown,true)
+  assert.equal(poll().shiftUp,undefined)
+  key('NumpadAdd');key('NumpadAdd',true);key('NumpadSubtract')
+  assert.equal(poll().shiftUp,true)
+  assert.equal(poll().shiftDown,true)
+  assert.equal(poll().shiftUp,undefined)
+  key('Equal');key('Minus')
+  assert.equal(poll().shiftDown,undefined)
+  key('ArrowUp');key('KeyL')
+  const drive=poll()
+  assert.equal(drive.throttle,1)
+  assert.equal(drive.toggleRange,true)
+  assert.equal(drive.shiftUp,undefined)
+  for(const [i,k] of [[1,'shiftUp'],[2,'shiftDown'],[3,'toggleRange']]){
+    pad.buttons[i].value=1
+    assert.equal(poll()[k],true)
+    assert.equal(poll()[k],undefined)
+    pad.buttons[i].value=0
+    poll()
+  }
+  key('KeyL');events.dispatchEvent(new Event('blur'))
+  assert.equal(poll().toggleRange,undefined)
+  key('Escape');poll()
+  pad.buttons[3].pressed=true
+  const reset=poll()
+  assert.ok(graphics.open&&reset.reset&&!reset.toggleRange)
+  key('NumpadAdd');key('KeyL');key('Escape');poll()
+  assert.equal(poll().shiftUp,undefined)
+  assert.equal(poll().toggleRange,undefined)
+})
 
 test('four labelled range stops match the runtime budgets and preserve the full-quality cap',()=>{
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
@@ -356,6 +491,32 @@ test('low-end fallback still draws the scene when float targets are unavailable'
     assert.equal(b,camera)
   }}
   assert.equal(createFilm(renderer,camera)(frame,presets[0]),stats)
+})
+
+test('a shadow comparison texture exists on the first cube face and after a resize',()=>{
+  const scene=new T.Scene(),sun=new T.DirectionalLight(),root=new T.Group()
+  sun.castShadow=true
+  scene.add(sun)
+  let builds=0
+  const renderer={
+    coordinateSystem:T.WebGLCoordinateSystem,shadowMap:{enabled:true,autoUpdate:true},
+    getRenderTarget:()=>null,setRenderTarget(){},
+    render(){
+      if(this.shadowMap.needsUpdate){
+        builds++
+        sun.shadow.map={dispose(){}}
+        this.shadowMap.needsUpdate=false
+      }
+      assert.ok(sun.shadow.map)
+    }
+  }
+  const reflect=mountReflections(renderer,scene,root)
+  for(let i=0;i<6;i++)reflect(1)
+  assert.equal(builds,1)
+  sun.shadow.map=null
+  reflect.invalidate()
+  for(let i=0;i<6;i++)reflect(1)
+  assert.equal(builds,2)
 })
 
 test('preset cadence throttles moving reflections but always completes the initial cube',()=>{

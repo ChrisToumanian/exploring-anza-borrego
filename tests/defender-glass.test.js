@@ -77,6 +77,15 @@ test('the additional glass return remains below a clear slab at every incidence 
   }
 })
 
+test('glass and paint keep real highlights but reject invalid filtered radiance before tone mapping',()=>{
+  const ceiling=Number(parallaxGLSL.match(/greaterThan\(floatBitsToUint\(hdr\),uvec3\((0x[\da-f]+)u/i)[1])
+  const value=new Float32Array(1),bits=new Uint32Array(value.buffer)
+  for(const channel of [NaN,Infinity,-Infinity,-65504,-.001,0,.02,1,16,20,32,33,65504]){
+    value[0]=channel
+    assert.equal(bits[0]>ceiling,!(channel>=0&&channel<=32))
+  }
+})
+
 test('invalid probe depths cannot introduce a non-finite correction into paint or glass',()=>{
   const threshold=Number(parallaxGLSL.match(/floatBitsToUint\(d\)>(0x[\da-f]+)u/i)[1])
   const value=new Float32Array(1),bits=new Uint32Array(value.buffer)

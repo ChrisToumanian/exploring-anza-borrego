@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {constrain} from '../src/boundary.js'
-import {findRecovery,footingScore} from '../src/recovery.js'
+import {findRecovery,footingScore,recoveryRange,recoverySweep,searchRecovery} from '../src/recovery.js'
 import {axle,width} from '../src/drive.js'
 import {startupLevel} from '../src/graphics.js'
 
@@ -49,4 +49,28 @@ test('a Low link or small device can load reduced assets before the pause menu',
   assert.equal(startupLevel(null,'',{deviceMemory:8,hardwareConcurrency:12}),3)
   assert.equal(startupLevel('2','',{deviceMemory:4}),2)
   assert.equal(startupLevel('3','?quality=low',{}),0)
+})
+
+test('staggered searches can reach isolated sections of wash well beyond the old radius',()=>{
+  for(const [cx,cz] of [[-200,-120],[410,200],[242,835]]){
+    const h=(x,z)=>132+.86*Math.max(0,Math.hypot(x-s.x-cx,z-s.z-cz)-24)
+    const from={...s,y:h(s.x,s.z)}
+    const sweep=recoverySweep(from,h)
+    let batch=sweep.next(),steps=0
+    while(!batch.done){
+      batch=sweep.next()
+      steps++
+    }
+    const p=batch.value
+    assert.ok(steps>=10&&steps<600)
+    assert.ok(p&&distance(s,p)>112&&distance(s,p)<=recoveryRange)
+    assert.ok(Math.hypot(p.x-s.x-cx,p.z-s.z-cz)<24)
+    assert.ok(Number.isFinite(footingScore(p,h)))
+  }
+})
+
+test('recovery does not continue sampling if the active game is released',async()=>{
+  const controller=new AbortController()
+  controller.abort()
+  await assert.rejects(searchRecovery(s,()=>assert.fail('cancelled search'),null,[],flat,controller.signal),{name:'AbortError'})
 })

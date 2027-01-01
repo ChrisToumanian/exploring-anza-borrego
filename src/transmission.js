@@ -1,5 +1,5 @@
-// Engine speed for the audio only. These are broad off-road ranges rather
-// than a second source of wheel torque. Leave the suspension and pedals alone.
+// Automatic high keeps its established broad off-road audio bands.
+// Selected gearing follows the physical engine throughout each shift.
 const up=[11.25,20.25]
 const down=[6.2,13.0]
 const ratios=[146,86,62]
@@ -24,6 +24,9 @@ export function dieselDrive(){
           pending=held=0
         }
       }
+    }
+    if((s.manual||s.lowRange)&&Number.isFinite(s.engineRPM)){
+      return {gear:s.gear>0?s.gear-1:0,rpm:Math.max(780,s.engineRPM)}
     }
     const ratio=s.speed<0?162:ratios[gear]
     const clutch=throttle*(s.airborne?430:135)

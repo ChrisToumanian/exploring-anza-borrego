@@ -19,7 +19,8 @@ float deposit(vec2 p,float altitude,vec3 N){
     if(d2>=14400.||N.y<=.988)return 0.;
     float broad=soilNoise(vec2(5.*p.x+3.*p.y,5.*p.y-3.*p.x)/64.+vec2(13.5,7.25));
     float fine=soilNoise(vec2(4.*p.x-7.*p.y,4.*p.y+7.*p.x)/32.+vec2(-3.5,33.5));
-    float pocket=smoothstep(.51,.855,.76*broad+.24*fine);
+    float fill=.76*broad+.24*fine;
+    float pocket=max(smoothstep(.51,.855,fill),.49*smoothstep(.34,.735,.5*(broad+fine)));
     if(pocket<=0.)return 0.;
 
     vec2 axis=vec2(47.,0.),diag=vec2(33.,33.),crossing=vec2(33.,-33.);
@@ -29,6 +30,6 @@ float deposit(vec2 p,float altitude,vec3 N){
                     min(elevation(p+crossing),elevation(p-crossing)))-altitude;
     float higher=max(max(banks.x,banks.y),max(banks.z,banks.w));
     float lower=min(min(banks.x,banks.y),min(banks.z,banks.w));
-    float bottom=smoothstep(.65,2.9,higher)*smoothstep(-2.2,-.9,lower);
+    float bottom=smoothstep(.42,2.3,higher)*smoothstep(-2.2,-.9,lower);
     return pocket*smoothstep(.988,.9968,N.y)*bottom*(1.-smoothstep(9216.,14400.,d2));
 }

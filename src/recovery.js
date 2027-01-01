@@ -1,5 +1,7 @@
 import {constrain} from './boundary.js'
 import {axle,width} from './drive.js'
+import roads from './dirt-paths.js'
+import highways from './highways.json' with {type:'json'}
 
 // Check the four contact patches, both bumpers, the underbody and free
 // space above them. A flat point on the cap of a very narrow rock or the
@@ -36,26 +38,105 @@ export function footingScore({x,z,heading},heightAt,wallDistance){
   return slope*44+rough*35
 }
 
-// Sweep rings around the car, preferring level, close positions with a
-// modest change of elevation. Preserve the driver's bearing on open ground.
-export function findRecovery(s,heightAt,wallDistance,rejected=[]){
-  let best=null,cost=Infinity
-  for(let radius=4;radius<=112&&radius<cost;radius+=radius<20?1.5:radius<48?3:5){
-    const count=Math.min(92,Math.ceil(2*Math.PI*radius/2))
-    for(let i=0;i<count;i++){
-      const a=s.heading+2*Math.PI*i/count
-      const x=s.x+radius*Math.sin(a),z=s.z-radius*Math.cos(a)
-      if(rejected.some(p=>Math.hypot(p.x-x,p.z-z)<3))continue
-      const rise=Math.abs(heightAt(x,z)-s.y)
-      const base=radius+.85*rise
-      if(base>=cost||rise>radius*.9+2||constrain(x,z,4.7).blocked)continue
-      for(const turn of [0,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4]){
-        const heading=s.heading+turn
-        const score=base+(turn?3:0)+footingScore({x,z,heading},heightAt,wallDistance)
-        if(score<cost){best={x,z,heading};cost=score}
-        if(!turn&&score<Infinity)break
+// The active 2x2 terrain grid includes at least a kilometre in every
+// direction. Stay within it, including room for the bumper checks.
+export const recoveryRange=960
+function* nearbyRoads(x,z){
+  // The full network would leave ~195,000 reset poses in memory. Reject
+  // segments by their bounds first and only sample the local pieces.
+  const points=[]
+  const minX=x-recoveryRange,maxX=x+recoveryRange,minZ=z-recoveryRange,maxZ=z+recoveryRange
+  let visited=0
+  for(const {points:line} of [...roads,...highways]){
+    for(let i=1;i<line.length;i++){
+      if(++visited%2048===0)yield
+      const [x0,z0]=line[i-1],[x1,z1]=line[i]
+      if(x0<minX&&x1<minX||x0>maxX&&x1>maxX||z0<minZ&&z1<minZ||z0>maxZ&&z1>maxZ)continue
+      const dx=x1-x0,dz=z1-z0
+      const count=Math.ceil(Math.hypot(dx,dz)/7)
+      const heading=Math.atan2(dx,-dz)
+      for(let j=0;j<count;j++){
+        const u=x0+dx*j/count,v=z0+dz*j/count
+        const distance=Math.hypot(u-x,v-z)
+        if(distance>=4&&distance<=recoveryRange)points.push({x:u,z:v,heading,distance})
       }
     }
   }
+  return points.sort((a,b)=>a.distance-b.distance)
+}
+
+// Spread a long search over frames in the pause menu. Keep a synchronous
+// entry point for CPU tests and offline route checks.
+export function* recoverySweep(s,heightAt,wallDistance,rejected=[],terrainAt=heightAt){
+  let best=null,cost=Infinity
+  const turns=[0,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4]
+  function probe(x,z,radius,roadAngle){
+    if(rejected.some(p=>Math.hypot(p.x-x,p.z-z)<3))return
+    // Reject steep terrain with four inexpensive samples before doing
+    // per-tyre, overhang and exact boundary tests at alternative bearings.
+    if(radius>40){
+      const dx=terrainAt(x+1,z)-terrainAt(x-1,z)
+      const dz=terrainAt(x,z+1)-terrainAt(x,z-1)
+      if(dx*dx+dz*dz>.40*.40)return
+    }
+    const rise=Math.abs(heightAt(x,z)-s.y)
+    const base=radius+.85*rise
+    if(base>=cost||!Number.isFinite(base))return
+    const road=roadAngle!==undefined
+    for(const turn of road?[0,Math.PI]:turns){
+      const heading=(road?roadAngle:s.heading)+turn
+      const score=base+(turn?3:0)+footingScore({x,z,heading},heightAt,wallDistance)
+      if(score<cost){
+        if(constrain(x,z,4.7).blocked)return
+        best={x,z,heading};cost=score
+      }
+      if(!turn&&score<Infinity)break
+    }
+  }
+  let checked=0,ring=0,access
+  for(let radius=4;radius<=recoveryRange&&radius<cost;
+      radius+=radius<20?1.5:radius<48?3:radius<146?5:radius<325?7:radius<610?10:13){
+    if(radius>=112&&!access){
+      yield radius
+      access=yield* nearbyRoads(s.x,s.z)
+      for(const p of access){
+        if(p.distance>=cost)break
+        let heading=p.heading
+        if(Math.cos(s.heading-heading)<0)heading+=Math.PI
+        probe(p.x,p.z,p.distance,heading)
+        if(++checked%64===0)yield radius
+      }
+    }
+    const count=radius<=112?Math.min(92,Math.ceil(Math.PI*radius)):
+      Math.min(320,Math.ceil(Math.PI*radius/3.5))
+    // Stagger outer samples to avoid blind radial strips in narrow washes.
+    const phase=radius<=112?0:++ring*2.39996323
+    for(let i=0;i<count;i++){
+      const a=s.heading+phase+2*Math.PI*i/count
+      probe(s.x+radius*Math.sin(a),s.z-radius*Math.cos(a),radius)
+      if(++checked%64===0)yield radius
+    }
+  }
   return best
+}
+
+export function findRecovery(...args){
+  const it=recoverySweep(...args)
+  let next
+  do next=it.next();while(!next.done)
+  return next.value
+}
+
+export async function searchRecovery(s,heightAt,wallDistance,rejected,terrainAt,signal){
+  const it=recoverySweep(s,heightAt,wallDistance,rejected,terrainAt)
+  let start=performance.now()
+  while(true){
+    signal.throwIfAborted()
+    const next=it.next()
+    if(next.done)return next.value
+    if(performance.now()-start>=6){
+      await new Promise(done=>requestAnimationFrame(done))
+      start=performance.now()
+    }
+  }
 }

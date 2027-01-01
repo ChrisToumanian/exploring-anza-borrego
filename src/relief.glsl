@@ -3,8 +3,11 @@ uniform highp sampler2DArray corridor,localDEM;
 uniform vec4 layers,intervals;
 uniform vec4 landmarkGrid;
 uniform sampler2D ranges;
-varying vec3 vGround,vSlope;
-varying float vAmbient;
+// Long, nearly level triangles at the far lip of a playa can cover a
+// single MSAA sample. Sample within the triangle so position and exposure
+// cannot extrapolate across the eye plane at the pixel centre.
+centroid varying vec3 vGround,vSlope;
+centroid varying float vAmbient;
 float surveyWeight(vec2 p,float d,out vec2 at) {
     at=(p-landmarkGrid.xy)*landmarkGrid.z;
     vec2 edge=min(at,1023.-at);
@@ -14,7 +17,14 @@ float elevation(vec2 p) {
     vec2 diff=abs(p-center);
     float d=length(diff);
     float farHeight=textureLod(ranges,((p+vec2(18432.,61440.))/20.+.5)/5120.,0.).r;
-    if(d>=992.) return farHeight;
+    if(d>590.&&d<7980.){
+        vec3 at;
+        float w=middlePage(p,d,true,at);
+        if(w>0.)farHeight=mix(farHeight,textureLod(midDEM,at,0.).r,w);
+        w=middlePage(p,d,false,at);
+        if(w>0.)farHeight=mix(farHeight,textureLod(midDEM,at,0.).r,w);
+    }
+    if(d>=992.) return lakeHeight(p,farHeight);
     vec2 uv=(p-origin)/2048.;
     if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(2.))))return farHeight;
     int page=int(uv.x)+2*int(uv.y);

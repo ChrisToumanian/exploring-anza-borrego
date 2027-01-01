@@ -104,6 +104,8 @@ test('the shared ground program fits the 16-unit texture budget including the dy
     for(const [,names] of file.matchAll(/uniform\s+(?:highp\s+)?[iu]?sampler\w+\s+([\w, ]+);/g))
       for(const name of names.split(','))units.add(name.trim())
   }
-  assert.ok(units.has('sunAtlas')&&units.has('imagery')&&units.has('ranges'))
+  // The shared lake helper from salton.js also samples the fixed sky.
+  units.add('lakeSky')
+  assert.ok(units.has('sunAtlas')&&units.has('imagery')&&units.has('ranges')&&units.has('midDEM'))
   assert.ok(units.size+1<=16,[...units].join(', '))
 })

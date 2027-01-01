@@ -1,21 +1,21 @@
 uniform sampler2D satellite;
+uniform sampler2D ranges;
 uniform highp sampler2DArray imagery;
 uniform vec3 skySun;
-uniform sampler2D roadMap;
 uniform highp sampler2DArray aggregateFields;
 uniform highp sampler2DArray localDEM;
 uniform vec4 layers,intervals;
 uniform vec2 origin,center,roadCorner;
 varying float vSand;
-varying vec3 vGround,vSlope;
-varying float vAmbient;
+centroid varying vec3 vGround,vSlope;
+centroid varying float vAmbient;
 
-vec3 ortho(vec2 p) {
+vec4 ortho(vec2 p) {
     vec2 at=(p-origin)/2048.;
     vec2 uv=fract(at);
     vec2 gx=dFdx(at),gy=dFdy(at);
     int page=(at.x<1.?0:1)+(at.y<1.?0:2);
-    return textureGrad(imagery,vec3(uv,layers[page]),gx,gy).rgb;
+    return textureGrad(imagery,vec3(uv,layers[page]),gx,gy);
 }
 // Preserve the 1 m lidar relief even where mesh triangles span several samples.
 vec3 slope(int page,vec2 at){
@@ -292,8 +292,39 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     vec2 p=vGround.xz;
     float d=distance(center,p);
     vec3 baseN=surfaceUnit(vSlope,vec3(0.,1.,0.));
-    vec3 topo=baseN;
+    // Resolve small gullies from the existing 20 m elevation grid. The
+    // outer triangles can span 128 m. Use a fixed baseline so driving past
+    // a clip ring doesn't drag the lighting along the side of the hill.
+    if(d>1100.){
+        vec2 uv=((p+vec2(18432.,61440.))/20.+.5)/5120.;
+        vec2 e=vec2(.70/5120.,0.);
+        vec2 slope=vec2(textureLod(ranges,uv-e,0.).r-textureLod(ranges,uv+e,0.).r,
+                        textureLod(ranges,uv-e.yx,0.).r-textureLod(ranges,uv+e.yx,0.).r);
+        vec3 bank=normalize(vec3(slope.x,28.,slope.y));
+        float rim=max(abs(p.x-center.x),abs(p.y-center.y));
+        float weight=smoothstep(1100.,2550.,d)*(1.-smoothstep(11900.,14300.,rim));
+        baseN=normalize(mix(baseN,bank,weight));
+    }
     float ao=1.;
+    if(d>595.&&d<7980.)for(int band=1;band>=0;band--){
+        vec3 at;
+        float confidence=middlePage(p,d,band==1,at);
+        if(confidence>0.){
+            // Keep fine slope and skylight through the 8, 16 and 32 m
+            // triangle rings. Ridge crests and hollows stay in world space.
+            vec3 e=vec3(.75/1025.,0.,0.);
+            at.xy=clamp(at.xy,vec2(1.25/1025.),vec2(1023.75/1025.));
+            vec4 h=vec4(textureLod(midDEM,at-e,0.).r,textureLod(midDEM,at+e,0.).r,
+                        textureLod(midDEM,at-e.yxz,0.).r,textureLod(midDEM,at+e.yxz,0.).r);
+            float scale=band==1?2.:1.;
+            vec3 normal=normalize(vec3(h.x-h.y,6.*scale,h.z-h.w));
+            float curve=(dot(h,vec4(.25))-textureLod(midDEM,at,0.).r)*normal.y/scale;
+            float w=confidence*smoothstep(595.,930.,d);
+            baseN=normalize(mix(baseN,normal,w));
+            ao=mix(ao,clamp(1.-.52*curve,.67,1.22),w);
+        }
+    }
+    vec3 topo=baseN;
     if(d<970.&&d>8.) {
         vec2 at=(p-origin)/2048.,uv=fract(at);
         vec3 n=slope(int(at.x)+2*int(at.y),uv);
@@ -305,24 +336,46 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         w*=1.-smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(54.,115.,d));
         w*=smoothstep(.16,.67,topo.y);
         topo=surfaceUnit(mix(topo,surfaceUnit(n,topo),w),topo);
-        ao=mix(1.,length(n),w);
+        ao=mix(ao,length(n),w);
     }
     N=topo;
     vec3 rgb=texture2D(satellite,((p+vec2(18432.,61440.))/20.+.5)/5120.).rgb;
-    rgb=mix(ortho(p),rgb,smoothstep(510.,970.,d));
+    vec4 aerial=ortho(p);
+    rgb=mix(aerial.rgb,rgb,smoothstep(510.,970.,d));
     float lum=dot(rgb,vec3(.30,.57,.13));
     // Avoid lighting strong, pre-existing photographic shadows a second time.
     rgb=mix(rgb,vec3(.60,.51,.44)+rgb*.12,.85*(1.-smoothstep(.18,.67,lum)));
     rgb=mix(vec3(lum),rgb,1.07);
     vec3 land=mix(rgb,vec3(.665,.59,.51),.19)*vec3(.805,.773,.76);
     land=pow(max(vec3(.075),land),vec3(2.3))*ao;
-    if(d>3500.)return land;
+    vec4 farRoad=vec4(0.);
+    if(d>174.&&d<6100.)farRoad=highway(p,dPdx.xz,dPdy.xz,pixelSize,d);
+    if(d>3500.)return mix(land,farRoad.rgb,farRoad.a);
     vec3 distant=land;
     vec2 coord=(p-roadCorner)/512.;
-    vec2 road=texture2D(roadMap,coord).rg*8.;
-    road=mix(road,vec2(8.),smoothstep(144.,182.,d));
-    float asphalt=1.-smoothstep(3.65,3.95,road.y);
-    float wash=1.-smoothstep(1.65,3.9,road.x);
+    vec2 road=textureLod(roadMap,vec3(coord,0.),0.).rg*8.;
+    road.x=mix(road.x,8.,smoothstep(144.,182.,d));
+    // The second page is independently snapped to multiples of 384 m.
+    // Hand off to the world-fixed vector road before reaching its directory.
+    vec2 wideOrigin=floor((roadCorner+448.)/384.)*384.-768.;
+    vec2 wideRoad=textureLod(roadMap,vec3((p-wideOrigin)/1536.,1.),0.).rg;
+    float roadVisibility=1.-smoothstep(216.,276.,d);
+    road.y=mix(road.y,wideRoad.r*8.,smoothstep(144.,182.,d));
+    float overhead=0.;
+    if(wideRoad.r>.93&&road.y<6.8){
+        // Below a separate deck, the wide page carries pier proximity.
+        // The moving shadow map still handles the direct beam of sunlight.
+        float pier=1.-smoothstep(.01,.50,wideRoad.g);
+        float roof=(1.-smoothstep(4.1,6.8,road.y))*(1.-smoothstep(106.,157.,d));
+        overhead=(.53+.28*pier)*roof;
+        road.y=8.;
+    }
+    float asphalt=max(farRoad.a,roadVisibility*(1.-smoothstep(3.65,3.95,road.y)));
+    // Crossfade the near wheel marks to the same world routes in the
+    // aerial mipmaps. Filtering coverage keeps thin trails from blinking.
+    float corridor=(1.-aerial.a)*smoothstep(72.,148.,d)*(1.-smoothstep(670.,960.,d));
+    corridor*=smoothstep(.82,.98,topo.y)*(1.-asphalt);
+    float wash=max(1.-smoothstep(1.65,3.9,road.x),corridor);
     float steep=smoothstep(.023,.28,1.-topo.y);
     // Orthophotos only see the tops of near-vertical ledges. Transition to
     // a neutral rock albedo before projecting field textures along the wall.
@@ -733,8 +786,8 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             vec2 lane=coord+(drift.xy*1.36+old.yz*.79)/512.;
             float fan=smoothstep(-.25,.34,old.z+.65*drift.z);
             vec2 braid=lane+((old.xy-drift.yz*.31)*mix(.89,5.4,fan))/512.;
-            float mainDist=textureLod(roadMap,lane,0.).r*8.;
-            float sideDist=textureLod(roadMap,braid,0.).r*8.;
+            float mainDist=textureLod(roadMap,vec3(lane,0.),0.).r*8.;
+            float sideDist=textureLod(roadMap,vec3(braid,0.),0.).r*8.;
             float wear=(1.-smoothstep(4.,6.,road.x))*smoothstep(.94,.99,topo.y);
             float edge=min(mainDist,sideDist+.54)-.48*drift.y-.68*old.x;
             edge+=clamp(bar*3.3+.74*(broad.b-.49),-.48,.48);
@@ -762,8 +815,8 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             float older=resolved*smoothstep(-.075,.35,old.z-drift.y*.52-bar*1.55);
             passes=imprint*(.059*lip-.108*tire)-.081*older*faded*(1.-.8*tire);
             vec2 stepUV=vec2(.25/512.,0.);
-            vec2 crossSlope=vec2(textureLod(roadMap,lane+stepUV,0.).r,
-                                 textureLod(roadMap,lane+stepUV.yx,0.).r)*8.-mainDist;
+            vec2 crossSlope=vec2(textureLod(roadMap,vec3(lane+stepUV,0.),0.).r,
+                                 textureLod(roadMap,vec3(lane+stepUV.yx,0.),0.).r)*8.-mainDist;
             rutSlope=-crossSlope*sign(fresh)*imprint*lip*.45;
         }
         chips*=1.-loose;
@@ -783,38 +836,108 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
                   vec3(.92,.93,.96),chips),ground);
     }
     #endif
-    // Bilinear interpolation across an unsigned 25 cm grid rounds off
-    // the centre of the road. Straddle the line by 2.5 texels. At least
-    // one axis crosses both stripes, so its half-difference recovers the
-    // perpendicular distance even when the centre falls between texels.
-    float paintDist=road.y;
-    if(road.y<.42&&d<144.){
-        vec2 offset=vec2(.625/512.,0.);
-        vec2 plus=vec2(textureLod(roadMap,coord+offset,0.).g,
-                       textureLod(roadMap,coord+offset.yx,0.).g);
-        vec2 minus=vec2(textureLod(roadMap,coord-offset,0.).g,
-                        textureLod(roadMap,coord-offset.yx,0.).g);
-        vec2 delta=4.*abs(plus-minus);
-        paintDist=mix(max(delta.x,delta.y),road.y,smoothstep(.26,.42,road.y));
+    if(corridor>0.){
+        float bed=dot(land,vec3(.25,.61,.14));
+        vec3 trackTint=vec3(1.14,1.01,.85)*(.122+.77*bed);
+        land=mix(land,trackTint,corridor*(.70+.13*fold.g));
     }
-    float aa=clamp(.55*fwidth(paintDist),.012,.21);
-    if(asphalt>0.){
-        // Keep the local ortho variation subtle where it contains sand
-        // from the shoulder. Use finer aggregate than the adjacent wash.
-        float bleach=smoothstep(.34,.85,lum+.21*fold.z+.14*(broad.b-.49));
-        float shoulder=smoothstep(2.76,3.83,road.y+.36*fold.x);
-        float gray=.075+.021*bleach+.015*shoulder;
-        float fleck=.61*(sand.b-.49)+.24*(grain.b-.49)+.12*(vein.b-.49);
-        vec3 paving=vec3(1.035,1.,.976)*gray*(1.+fleck+.064*fold.y);
-        // Box-filter the line width, conserving paint coverage as it
-        // shrinks below a pixel. Fade before the far road mask contracts.
-        bool yellow=paintDist<1.;
-        float halfWidth=yellow?.057:.073;
-        float dist=abs(paintDist-(yellow?.13:3.27));
-        float stripe=clamp((halfWidth+aa-dist)/(2.*aa),0.,min(1.,halfWidth/aa));
-        vec3 paint=yellow?vec3(.62,.41,.073):vec3(.74,.71,.65);
-        float coverage=stripe*(1.-smoothstep(106.,144.,d))*min(1.,.795+.45*fleck+.064*fold.x);
-        land=mix(land,mix(paving,paint,coverage),asphalt);
+    // The near distance field has no sign. At the crown, sample on
+    // opposite sides of the centre so sub-texel lines keep their width.
+    float paintDist=road.y;
+    if(road.y<.56&&d<220.){
+        bool wide=d>161.;
+        vec2 uv=wide?(p-wideOrigin)/1536.:coord;
+        vec2 off=vec2(2.5/2048.,0.);
+        vec2 channel=wide?vec2(4.,0.):vec2(0.,4.);
+        float layer=wide?1.:0.;
+        vec2 delta=vec2(
+            dot(textureLod(roadMap,vec3(uv+off,layer),0.).rg-
+                textureLod(roadMap,vec3(uv-off,layer),0.).rg,channel),
+            dot(textureLod(roadMap,vec3(uv+off.yx,layer),0.).rg-
+                textureLod(roadMap,vec3(uv-off.yx,layer),0.).rg,channel));
+        paintDist=mix(max(abs(delta.x),abs(delta.y)),road.y,smoothstep(.31,.56,road.y));
+    }
+    vec2 roadDx=dFdx(p),roadDy=dFdy(p);
+    float paintAA=clamp(max(.55*fwidth(paintDist),.27*pixelSize),.01,.55);
+    float roadAA=clamp(.48*fwidth(road.y),.01,.62);
+    if(road.y<6.7&&roadVisibility>0.){
+        // Bleached gravel grades back to the original ortho. Use one
+        // stable field for the encroaching wash and the ragged tar edge.
+        float stones=gravel.b-.49, dust=sand.b-.49;
+        float bars=clamp(.5+.86*fold.z+.6*(broad.b-.49),0.,1.);
+        float ragged=.33*stones+.14*dust+.12*(broad.b-.49);
+        float verge=road.y+1.7*ragged+.29*(bars-.5);
+        float apron=(1.-smoothstep(4.12,5.94,verge))*roadVisibility;
+        float value=clamp(dot(land,vec3(.27,.59,.14)),.102,.35);
+        vec3 shoulder=vec3(1.18,1.01,.815)*(.068+.52*value);
+        shoulder*=clamp(1.+1.46*stones+.52*dust+.22*(bars-.5),.53,1.58);
+        land=mix(land,shoulder,.74*apron);
+        float seal=roadVisibility*(1.-smoothstep(3.65-roadAA,3.95+roadAA,road.y+.82*ragged));
+        if(seal>.001){
+            // Fine scan chips, sun-bleached binder and darker wheel paths.
+            // Reserve normal contrast for the fine aggregate on pavement.
+            vec3 stone=grain;
+            float repair=0.,renewal=0.;
+            #ifndef LOW_TERRAIN
+            if(d<95.){
+                stone=textureGrad(aggregateFields,vec3(rot*p*.72,0.),rot*roadDx*.72,rot*roadDy*.72).rgb;
+                vec3 lots=washDrift(p*.086+fold.xy*.32);
+                vec3 chips=washDrift(rot*p*.61+lots.xy*.43);
+                float close=1.-smoothstep(48.,95.,d);
+                // A sparse network of crack seals and feathered resurfacing
+                // patches. The two scales avoid a repeating asphalt tile.
+                float line=abs(lots.x+.05*chips.y+.004*stones);
+                float width=.0036+.0018*chips.z;
+                float blur=clamp(.047*max(length(roadDx),length(roadDy)),.001,.085);
+                float dark=1.-smoothstep(width-blur,width+blur,line);
+                repair=dark*min(1.,width/blur)*smoothstep(-.03,.27,lots.z)*close;
+                renewal=close*smoothstep(.189,.219,lots.y+.034*chips.x+.012*stones);
+                // Occasional rectangular cuts. Orient the repair to the road
+                // at its fixed centre so the corners stay straight on a bend.
+                vec2 cell=floor(p*.125);
+                vec3 seed=washHash(cell+vec2(83.,219.));
+                if(seed.z>.27&&d<67.){
+                    vec2 at=(cell+.5)*8.+seed.xy*2.;
+                    vec2 uv=(at-roadCorner)/512.,tap=vec2(.75/512.,0.);
+                    vec2 side=vec2(
+                        textureLod(roadMap,vec3(uv+tap,0.),0.).g-textureLod(roadMap,vec3(uv-tap,0.),0.).g,
+                        textureLod(roadMap,vec3(uv+tap.yx,0.),0.).g-textureLod(roadMap,vec3(uv-tap.yx,0.),0.).g);
+                    float valid=smoothstep(.001,.021,dot(side,side))*(1.-smoothstep(39.,67.,d));
+                    side*=inversesqrt(max(.0001,dot(side,side)));
+                    vec2 q=p-at;
+                    vec2 box=abs(vec2(dot(q,side),dot(q,vec2(-side.y,side.x))))-vec2(.82+.47*seed.x,1.76+.69*seed.y);
+                    float margin=max(box.x,box.y)+.056*chips.y+.035*(stone.b-.49);
+                    float soft=.012+clamp(.44*max(length(roadDx),length(roadDy)),.003,.12);
+                    renewal=max(renewal,valid*(1.-smoothstep(-soft,soft,margin)));
+                    float seam=1.-smoothstep(.013,.024+soft,abs(margin));
+                    repair=max(repair,.74*valid*seam*min(1.,.023/soft));
+                }
+            }
+            #endif
+            float bleach=smoothstep(.14,.83,lum+.40*fold.y+.18*(vein.b-.49));
+            float fleck=.72*(stone.b-.49)+.24*dust+.13*(broad.b-.49);
+            float rut=abs(abs(road.y-1.68)-.765+.10*fold.y);
+            float wear=(1.-smoothstep(.02,.40,rut))*(.45+.56*bars);
+            float gray=.068+.029*bleach+.011*fold.x;
+            gray*=1.-.085*wear-.174*renewal-.42*repair;
+            vec3 paving=vec3(1.024,1.,.982)*gray*clamp(1.+fleck,.47,1.58);
+            float sandLip=smoothstep(2.79,4.16,verge)*(.12+.40*bars);
+            paving=mix(paving,shoulder,sandLip);
+            // Yellow on the left of a divided carriageway, a broken
+            // white divider on 86 and double yellow on two-way roads.
+            float ink=(wideRoad.g*255.-128.)/127.;
+            bool yellow=ink<0.,middle=paintDist<1.32;
+            float axis=middle?(yellow?.13:0.):3.27;
+            float halfWidth=middle&&yellow?.058:.073;
+            float gap=abs(paintDist-axis);
+            float stripe=clamp((halfWidth+paintAA-gap)/(2.*paintAA),0.,min(1.,halfWidth/paintAA));
+            float paint=stripe*smoothstep(.22,.77,abs(ink))*(1.-smoothstep(216.,220.,d));
+            paint*=clamp(.80+.52*fleck+.20*fold.x-.18*wear-.21*repair,.28,1.);
+            vec3 colour=yellow?vec3(.66,.408,.061):vec3(.745,.723,.676);
+            land=mix(land,mix(paving,colour,paint),seal);
+            grain.rg=mix(grain.rg,.5+.56*(stone.rg-.5),seal);
+            broad.rg=mix(broad.rg,vec2(.5),.72*seal);
+        }
     }
     vec2 fine=((grain.rg*2.-1.)*micro+(broad.rg*2.-1.)*.30)*(1.-.64*packedSand);
     vec2 cliff=(rock.rg*2.-1.)*1.18+(outcrop.rg*2.-1.)*.82;
@@ -857,7 +980,102 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     ledgeSky=washReturn(N,wall*buff*(1.-registered));
     ledgeSky*=1.+profile*orientation*(.285+.146*orientation);
     #endif
+    ledgeSky*=1.-vec3(.92,1.,1.035)*overhead;
+    // Wind deposits climb slopes where a fluvial sand mask correctly
+    // vanishes. Retain the underlying survey brightness and gravel margins.
+    if(d<950.&&p.x>25440.&&p.x<60368.&&p.y> -22950.&&p.y<5900.){
+        float drift=mappedSand(p)*smoothstep(.76,.90,baseN.y);
+        float cover=smoothstep(.02,.86,drift)*(1.-asphalt)*(1.-smoothstep(600.,950.,d));
+        if(cover>.001){
+            float ripple=0.,swell=0.,rut=0.;
+            vec2 scrape=vec2(0.);
+            float footprint=max(length(dPdx.xz),length(dPdy.xz));
+            if(footprint<.43&&d<124.){
+                vec2 q=p-(p.x<50000.?vec2(28672.,-19400.):vec2(58400.,2600.));
+                // Large sweeps of sand run across the fall line. The stoss
+                // side rises gently, and a narrower lee edge catches shadow.
+                vec2 wind=mat2(.56,.83,.83,-.56)*q;
+                vec3 curl=warpRock(wind*vec2(.42,.16)+.35*fold.xy);
+                vec3 rolls=warpRock(wind*vec2(1.27,.29)+curl.xz*1.56);
+                float show=(1.-smoothstep(.14,.43,footprint))*(1.-smoothstep(82.,124.,d));
+                swell=show*(.32*curl.g+.83*rolls.r)*(1.-.63*wash);
+                if(footprint<.15){
+                    // Vary crest spacing, inclination and exposure together.
+                    // Fading patches leave breaks between adjacent ripples.
+                    float resolved=1.-smoothstep(.029,.125,footprint);
+                    vec3 crossing=warpRock(mat2(1.61,-.49,.79,.87)*wind+curl.xy);
+                    float split=crossing.r+.42*rolls.g;
+                    float t=fract(wind.x*3.68+1.76*curl.r+.69*rolls.b+.31*crossing.b
+                                  +.36*smoothstep(-.18,.18,split));
+                    float up=smoothstep(.09,.55,t)*(1.-smoothstep(.55,.66,t));
+                    float lee=smoothstep(.55,.69,t)*(1.-smoothstep(.69,.94,t));
+                    float rough=smoothstep(-.25,.20,rolls.g+.48*curl.b+.64*crossing.g);
+                    float exposed=(.12+.88*rough)*(.28+.72*smoothstep(.01,.13,abs(split)));
+                    ripple=show*resolved*exposed*(.79*up-1.2*lee)*(1.-.76*wash);
+                }
+                // The displaced lips and ruts wander together. A second,
+                // older pair diverges and disappears beneath blown sand.
+                if(road.x<4.8&&footprint<.24){
+                    vec3 arc=warpRock(q*.087+.39*fold.xy);
+                    vec2 lane=coord+(arc.xy*1.55+fold.yz*.91)/512.;
+                    vec2 old=lane+(arc.zx*3.7-fold.xy*2.9)/512.;
+                    float a=textureLod(roadMap,vec3(lane,0.),0.).r*8.;
+                    float b=textureLod(roadMap,vec3(old,0.),0.).r*8.;
+                    float worn=show*(1.-smoothstep(3.2,4.8,road.x))*(1.-smoothstep(.075,.24,footprint));
+                    float edge=a-.803+.027*rolls.r;
+                    float tyre=1.-smoothstep(.062,.21,abs(edge));
+                    float rim=1.-smoothstep(.02,.113,abs(abs(edge)-.22));
+                    float tracing=worn*(.64+.68*arc.g+.35*curl.y);
+                    float older=worn*(1.-smoothstep(.079,.288,abs(b-.766)))*smoothstep(-.27,.36,arc.r+curl.g);
+                    rut=tracing*(.128*rim-.233*tyre)-.152*older*(1.-tyre);
+                    vec2 stepUV=vec2(.25/512.,0.);
+                    vec2 axis=vec2(textureLod(roadMap,vec3(lane+stepUV,0.),0.).r,
+                                   textureLod(roadMap,vec3(lane+stepUV.yx,0.),0.).r)*8.-a;
+                    scrape=-axis*sign(edge)*tracing*rim*.74;
+                }
+            }
+            float bed=clamp(.169*ao+.435*dot(distant,vec3(.3,.57,.13)),.18,.335);
+            vec3 grains=vec3(1.30,1.015,.707)*bed;
+            grains*=1.+.77*(sand.b-.49)+.34*(broad.b-.49)+.112*fold.g
+                    +.152*ripple+.231*swell+.106*wash+rut;
+            land=mix(land,grains,.96*cover);
+            vec2 grainSlope=(sand.rg-.5)*vec2(.32,-.32)+vec2(.56,.83)*(.19*ripple+.27*swell)+scrape;
+            N=surfaceUnit(mix(N,baseN+vec3(grainSlope.x,0.,grainSlope.y),cover),baseN);
+            ledgeSky=mix(ledgeSky,vec3(1.),cover);
+        }
+    }
+    // Only the connected, gently tilted floor of Clark Dry Lake dries to
+    // these plates. Keep the silt fans and dry stream mouths in the ortho.
+    if(d<890.&&p.x>14336.&&p.x<20468.&&p.y> -40960.&&p.y< -36868.){
+        vec2 lake=p-vec2(14336.,-40960.);
+        float hardpan=vPlaya;
+        hardpan*=smoothstep(.94,.998,baseN.y)*(1.-asphalt)*(1.-smoothstep(420.,880.,d));
+        if(hardpan>.001){
+            // About fifteen major fissures across the rectified tile.
+            // A typical complete plate spans roughly a shoe length.
+            const float patchSize=3.7;
+            vec2 uv=lake/patchSize+.012*fold.xy+.009*(broad.rg-.5);
+            // Use the unwarped footprint. A sharp transition in a warped
+            // coordinate should never blur a thin fissure into a dark band.
+            vec2 du=dPdx.xz/patchSize,dv=dPdy.xz/patchSize;
+            vec3 plate=textureGrad(aggregateFields,vec3(uv,3.),du,dv).rgb;
+            mat2 turn=mat2(.6,.8,-.8,.6);
+            vec3 other=textureGrad(aggregateFields,vec3(turn*uv*.90+.35,3.),turn*du*.90,turn*dv*.90).rgb;
+            other.rg=transpose(turn)*(other.rg-.5)+.5;
+            float phase=smoothstep(-.048,.048,fold.x+.39*(broad.b-.5));
+            plate=mix(plate,other,phase);
+            float scuff=1.-.45*wash;
+            float split=(plate.b-.735)*scuff;
+            float chalk=clamp(.47+fold.z+.47*(broad.g-.5),0.,1.);
+            vec3 silt=mix(vec3(.209,.181,.151),vec3(.302,.265,.219),chalk);
+            silt=mix(silt,distant,.21+.79*smoothstep(85.,530.,d));
+            silt*=clamp(1.+1.52*split,.32,1.25);
+            land=mix(land,silt,hardpan);
+            vec2 curl=1.23*(plate.rg-.5)*scuff;
+            N=surfaceUnit(mix(N,baseN+vec3(curl.x,0.,curl.y),hardpan),baseN);
+        }
+    }
     float haze=smoothstep(2800.,3500.,d);
     N=surfaceUnit(mix(N,baseN,haze),baseN);
-    return mix(land,distant,haze);
+    return mix(mix(land,distant,haze),farRoad.rgb,farRoad.a);
 }

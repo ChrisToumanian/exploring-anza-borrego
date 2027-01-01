@@ -4,7 +4,7 @@ export function sceneRedraw(scene,land,camera,reflect){
   let shelf=land.shelter,survey=land.survey,objects=scene.children.length
   let moving=false,last,hold=0,next=0
   return (now,s,c,particles,changed,force)=>{
-    const motion=!!(s.speed||s.wheelSpeed||s.airborne||s.landing||particles)
+    const motion=!!(s.tumbling||s.speed||s.wheelSpeed||s.airborne||s.landing||particles)
     // A stopped cube can retain the last cloud of dust. Capture the clean
     // scene once after it clears and after each completed terrain change.
     if(changed||shelf!==land.shelter||survey!==land.survey||
@@ -17,7 +17,7 @@ export function sceneRedraw(scene,land,camera,reflect){
     moving=motion
     const p=camera.position,q=camera.quaternion
     const pose=[s.x,s.y,s.z,s.heading,s.pitch,s.roll,s.steer,s.brake,...s.offsets,...s.sink,
-      p.x,p.y,p.z,q.x,q.y,q.z,q.w,c.steer,c.brake]
+      p.x,p.y,p.z,q.x,q.y,q.z,q.w,c.steer,c.brake,camera.fov??0]
     // Compare to the last visible state so slow changes accumulate. Leave
     // grace for the camera to damp out and for inputs between physics steps.
     if(force||motion||c.pause||c.looking||c.yaw||c.pitch||c.zoom||

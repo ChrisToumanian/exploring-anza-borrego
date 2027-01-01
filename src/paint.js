@@ -1,4 +1,5 @@
 import {parallaxGLSL,reflectionUniforms,probeSafety} from './reflection.js'
+import {paints} from './customization.js'
 
 // The material atlas holds normal XY in RG and relative brightness in B.
 // Keep a single sampler for the two finishes and for the unpacked test scan.
@@ -101,7 +102,7 @@ export function finishRoof(material,gravellySand){
 // Keep a weaker, broader lobe in the pigment under the varnish. Stacking
 // two full dielectric reflections leaves a milky band on the door roll.
 export function finishPaint(material, gravellySand) {
-  material.color.set(0x456554)
+  material.color.setHex(paints.Green)
   // Solid enamel over metal. The pigment is opaque and the clear film
   // supplies the narrow, neutral reflection above its broader highlight.
   material.metalness=0

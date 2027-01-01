@@ -1,5 +1,6 @@
 import {constrain} from './boundary.js'
 import {powertrain,roadLoad} from './powertrain.js'
+import {startTumble} from './tumble.js'
 
 const {sin,cos,atan2,abs,max,min,sign,tan,hypot,exp} = Math
 export const clamp = (v,a,b) => min(max(v,a),b)
@@ -17,9 +18,21 @@ for(const end of [-1,1]){
   guards.push([end*1.94,0,.69],[0,end*.91,.47])
 }
 guards.push([-2.23,0,.91])
+// Lower bumper lips, side rails and spare from the supplied exterior.
+// These additional checks only run during a sideways tyre scrub.
+const hull=[[1.85,-.82,.55],[1.85,0,.55],[1.85,.82,.55],
+  [-1.85,-.82,.51],[-1.85,.82,.51],[-2.136,0,.79],[0,-.83,.54],[0,.83,.54]]
 function ramp(x,lo,hi) {
   const t=clamp((x-lo)/(hi-lo),0,1)
   return t*t*(3-2*t)
+}
+
+// On a twisted patch the high diagonal reaches its bump stops before the
+// other two tyres can seat. Keep the chassis and its guards on the same
+// support plane. A single rock cannot lift the whole body without bound.
+function supportHeight(fl,fr,rl,rr){
+  const twist=abs(fl+rr-fr-rl)*.25
+  return (fl+fr+rl+rr)*.25+clamp(twist-compression,0,.16)
 }
 
 export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
@@ -27,8 +40,9 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
   const seats=[0,0,0,0],fall=[0,0,0,0]
   let power
   let wheels=[0,0,0,0],next=[0,0,0,0],crossGrade=0
-  let vr,vp,accel,yawRate,previousGround,flightScale
+  let vr,vp,accel,yawRate,previousGround,flightScale,belly
   let pressure,shiftTime,shiftDir,driveDir,wheelSpin,spin
+  let tumble,tipTime,priorLoad,endTime
   function contacts(out,x,z,dx,dz){
     for(let i=0;i<4;i++){
       const r=(i%2-.5)*width, f=(i<2?.5:-.5)*axle
@@ -38,10 +52,13 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
   function reset({x,z,heading}){
     // The camera, tyres and effects keep references to this state and its arrays.
     Object.assign(s,{x,z,heading,speed:0,steer:0,brake:0,softness:0,slip:0,wheelSpeed:0,
+      tumbling:false,overturned:false,bodyCenter:null,bodyRotation:null,bodySpin:0,impact:0,
       airborne:false,airTime:0,verticalSpeed:0,clearance:0,landing:0})
+    tumble=null
+    tipTime=priorLoad=endTime=0
     s.sink.fill(0)
     s.offsets.fill(0)
-    vr=vp=accel=yawRate=previousGround=0
+    vr=vp=accel=yawRate=previousGround=belly=0
     flightScale=1
     pressure=shiftTime=shiftDir=driveDir=wheelSpin=spin=0
     power=powertrain(s,radius)
@@ -59,7 +76,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const [fl,fr,rl,rr]=next
     const grade=(fl+fr-rl-rr)*.5/axle
     const side=(fr+rr-fl-rl)*.5/width
-    const y=(fl+fr+rl+rr)*.25
+    const y=supportHeight(fl,fr,rl,rr)
     // A jumping car can clear obstacles below its flight path. A vertical
     // wall reaching above the vehicle still stops horizontal motion.
     const pitch=s.airborne?tan(s.pitch):grade
@@ -71,12 +88,28 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       if(h<=base+f*pitch+r*roll+limit)continue
       const u=sin(oldHeading),v=-cos(oldHeading)
       const px=s.x+u*f-v*r,pz=s.z+v*f+u*r
-      const climb=h-heightAt(px,pz)
+      const previous=heightAt(px,pz),climb=h-previous
       if(climb<=1e-7)continue
+      if(s.airborne||climb>rise)return true
+      // An uphill tyre can raise the bumper faster than the terrain
+      // rises. Allow an existing contact to separate when backing out.
+      const before=supportHeight(wheels[0],wheels[1],wheels[2],wheels[3])
+      if(h-(base+f*pitch+r*roll)<previous-(before+f*s.grade+r*crossGrade))continue
+      // The broad check above uses a level footprint. At a breakover
+      // the uphill overhang draws in as the body pitches down. Check
+      // the actual rotated probe before pinning it against a slope.
+      if(pitch*pitch+roll*roll>.04){
+        const cp=1/hypot(1,pitch),sp=pitch*cp
+        const cr=1/hypot(1,roll*cp),sr=roll*cp*cr
+        const vertical=r*sr+limit*cr,across=r*cr-limit*sr
+        const along=f*cp-vertical*sp
+        const surface=heightAt(x+dx*along-dz*across,z+dz*along+dx*across)
+        if(surface<=base+f*sp+vertical*cp)continue
+      }
       // A dropping axle lowers the fitted plane under the sill. The lip it
       // just left may still slope gently uphill under a shoulder or bumper.
       // Reject steep entries, including the outer corner's sweep in a turn.
-      if(s.airborne||climb>.72*hypot(gx-px,gz-pz))return true
+      if(climb>.72*hypot(gx-px,gz-pz))return true
       const dir=sign((gx-px)*dx+(gz-pz)*dz)
       const high=max(fl,fr,rl,rr)
       if(dir*grade<-.075 && h<=high+.15)continue
@@ -96,7 +129,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const dx=sin(s.heading),dz=-cos(s.heading),speed=abs(s.speed)
     const fore=clamp(.028*accel+.16*s.grade,-.26,.26)
     const right=clamp(.031*yawRate*s.speed+.16*crossGrade,-.24,.24)
-    const depth=.036-.01*ramp(speed,2,14)+.015*ramp(s.slip,.025,.18)+.008*s.landing
+    const depth=.036-.012*ramp(speed,2,14)+.011*ramp(s.slip,.025,.19)+.008*s.landing
     const press=1-exp(-dt*(5+min(speed,15)))
     const release=1-exp(-dt*(16+min(speed,25)*2))
     let total=0
@@ -106,7 +139,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       total+=soft
       const load=1+(i<2?-fore:fore)+(i%2?-right:right)
       const contact=1-ramp(-s.offsets[i],.09,droop)
-      const target=min(.055,soft*depth*load**.75*contact)
+      const target=min(.055,soft*(depth+.007*soft*soft)*load**.8*contact)
       const nextDepth=s.sink[i]+(target-s.sink[i])*(target>s.sink[i]?press:release)
       s.sink[i]=nextDepth<1e-6?0:nextDepth
     }
@@ -151,9 +184,18 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       fall[i]=0
     }
     const [fLeft,fRight,rLeft,rRight]=seats
-    const y=(fLeft+fRight+rLeft+rRight)*.25
+    let y=supportHeight(fLeft,fRight,rLeft,rRight)
     const bedGrade=(fLeft+fRight-rLeft-rRight)*.5/axle
     const bedSide=(fRight+rRight-fLeft-rLeft)*.5/width
+    // A narrow crest between the axles can bear on the crossmember
+    // before any tyre reaches a bump stop. Allow no more than a spring's
+    // extension and fade the low-speed support out before a launch.
+    if(speed<8&&!s.airborne){
+      const crest=heightAt(s.x,s.z)-y-.28*hypot(1,bedGrade,bedSide)
+      const lift=clamp(crest,0,droop)*(1-ramp(speed,4,8))
+      belly=dt?approach(belly,lift,1.3*dt):lift
+      y+=belly
+    }else belly=0
     const pitch=atan2(bedGrade,1)+accel*.0025
     const roll=atan2(bedSide,hypot(1,bedGrade))+yawRate*s.speed*.004
     if(!dt) {s.pitch=pitch;s.roll=roll;s.y=y}
@@ -279,11 +321,25 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     // and release it in 80 ms. Partial trigger travel meters the force.
     pressure=approach(pressure,s.brake,dt*(pressure<s.brake?6.25:12.5))
     const traction=surfaceAt(s.x,s.z).track
-    const sand=s.softness*s.softness
-    const resist=terrainLoad(a,traction)
-      +sand*.28*ramp(a,0,3)
+    // Packing shallow wash sand costs a little energy. Pushing a wedge
+    // of very loose sand ahead of each tread costs considerably more.
+    // Remove that resistance at rest so a tyre can always start rolling.
+    const sand=s.softness*s.softness,loose=sand*sand
+    let resist=terrainLoad(a,traction)
+      +(sand*.28+loose*(1.05+.021*min(a,22)+.36*s.slip))*ramp(a,0,3)
     driveDir=s.brake?0:sign(intent)
-    const propel=power(dt,s.brake?0:intent)*(1-.065*sand)
+    const efficiency=1-.065*sand-.095*loose
+    const required=loose>.025?max(0,resist+gravity*s.grade/hypot(1,s.grade))/efficiency:0
+    let propel=power(dt,s.brake?0:intent,required)*efficiency
+    const selected=s.manual||s.lowRange
+    if(selected&&!s.brake){
+      // Low-range pedal travel meters the governor between idle and
+      // full revs. Compression braking restrains an overrun downhill,
+      // without imposing an instantaneous speed change on a downshift.
+      const limit=power.speedAt(s.lowRange?780+3720*abs(intent):4500)
+      if(s.lowRange)propel*=1-ramp(a,.92*limit,limit)
+      resist+=min(8,max(0,a-limit)*12)
+    }
     spin=0
     if(!s.brake) {
       let push=propel-gravity*s.grade/hypot(1,s.grade)
@@ -292,39 +348,51 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
         // anticipates the bank without treating a brief bump as a wall.
         const dx=sin(s.heading)*driveDir,dz=-cos(s.heading)*driveDir
         const lead=(heightAt(s.x+dx*1.8,s.z+dz*1.8)-heightAt(s.x,s.z))/1.8
-        const grade=max(0,driveDir*s.grade,lead*.77)
-        const slope=hypot(grade,crossGrade)
+        // A bank ahead can call for low range but cannot put weight on
+        // the axles until the tread reaches it.
+        const grade=max(0,driveDir*s.grade),lookAhead=max(grade,lead*.77)
+        const slope=hypot(selected?s.grade:grade,crossGrade)
         // A fast run up a bank stays in high range. Keep the low-speed
         // traction limit on cliffs and near the vehicle's climbing limit.
         const fast=ramp(a,5,10)*(1-ramp(grade,.70,1))
-        const low=max(ramp(grade,.33,.65),ramp(slope,.85,1.08)*ramp(grade,.05,.3))*(1-fast)
-        // In reverse on a steep descent, engine braking makes it possible
-        // to back off a failed climb without racing down in high gear.
-        if(driveDir<0&&s.grade>.32){
-          const crawl=1.2+2.3*abs(intent)
-          const braking=clamp((-crawl-v)*3,-4,12)
-          push+=(braking-push)*ramp(s.grade,.32,.65)
+        const low=max(ramp(lookAhead,.33,.65),ramp(slope,.85,1.08)*ramp(grade,.05,.3))*(1-fast)
+        // Engine braking in low range meters a steep descent in either
+        // direction. Blend it out above crawl speed to preserve a run-up.
+        const downhill=-driveDir*s.grade
+        if(!selected&&downhill>.16){
+          const crawl=1.2+(driveDir<0?2.3:3.05)*abs(intent)
+          const braking=driveDir*clamp((crawl-driveDir*v)*3,-7,4)
+          push+=(braking-push)*ramp(downhill,.16,.37)*(1-ramp(a,6.5,12.5))
         }
-        if(low>0){
+        if(low>0||selected){
           const normal=gravity/hypot(1,slope)
           const friction=1.046+.074*traction-.055*min(1,s.rough*1.5)-.035*sand
           // Some grip is already keeping the vehicle from sliding sideways.
           // An oblique approach cannot turn a sheer face into an easy climb.
           const available=normal*Math.sqrt(max(0,friction*friction-crossGrade*crossGrade))
-          const demand=12*abs(intent)*clamp(1-max(0,v*driveDir)/14,0,1)
+          // Selected gears use actual crank torque and both gear sets.
+          // Only automatic high retains the assisted steep-bank crawl.
+          let demand=selected?abs(propel):12*abs(intent)*clamp(1-max(0,v*driveDir)/14,0,1)
+          // Meter clutch take-up in low. Use the extra grunt against the
+          // grade without launching at more than a g on flat pavement.
+          if(s.lowRange)demand=min(demand,5.4+normal*grade)
           const limit=min(demand,available)
           // The tyres can scrub only as hard as the surface grips. Without
           // this bound a fast run-up loses several g on a short launch ramp.
           const drag=min(available,.27*a*a+.10*a)
           const crawlLoad=.58+.055*a+.0035*a*a-roadLoad(a)
-          const climb=limit-normal*grade-sign(v*driveDir)*(drag+crawlLoad)
-          push+=(driveDir*climb-push)*low
+          if(selected){
+            push=driveDir*limit-normal*s.grade-sign(v)*low*(drag+crawlLoad)
+          }else{
+            const climb=limit-normal*grade-sign(v*driveDir)*(drag+crawlLoad)
+            push+=(driveDir*climb-push)*low
+          }
           const excess=ramp(demand-available,0,3.5)
           spin=driveDir*excess*ramp(slope,.56,friction+.02)*abs(intent)
         }
         // The same shaft slip drives tread rotation, dust and engine load.
         // Sand and a slope may both ask for slip. Avoid counting it twice.
-        const scrub=.15*sand*ramp(abs(intent),.25,1)*(1-.75*ramp(a,3,16))
+        const scrub=(.15*sand+.035*loose)*(s.lowRange?.7:1)*ramp(abs(intent),.25,1)*(1-.75*ramp(a,3,16))
         if(scrub>abs(spin))spin=driveDir*scrub
       }
       v+=dt*push
@@ -334,7 +402,9 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
         v=-driveDir*min(-v*driveDir,1.7*ramp(s.grade*driveDir,.25,.94))
       }
     }
-    const coast=!intent&&!s.brake?min(6,abs(s.grade)*gravity)+.4+.025*a:0
+    // A released accelerator can hold a mild incline. On a steep bank
+    // gravity overcomes compression braking and the vehicle creeps.
+    const coast=!intent&&!s.brake?min(4.95+.96*a,abs(s.grade)*gravity+.4+.025*a):0
     v=approach(v,0,dt*(resist+coast+7.6*pressure))
     // Only a completed stop starts the change of direction. Releasing the
     // trigger or commanding the original direction cancels the pending shift.
@@ -352,7 +422,67 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     s.heading+=yawRate*dt
     return v
   }
+  // A truck at rest on a bank can be upright relative to its four tyres
+  // while leaning more than 34 degrees relative to the horizon. Restore
+  // driving only if reseating on that bank is within suspension travel.
+  function seatedOnBank(){
+    if(abs(s.roll)>.78||abs(s.pitch)>.96)return false
+    contacts(next,s.x,s.z,sin(s.heading),-cos(s.heading))
+    const [fl,fr,rl,rr]=next
+    const grade=(fl+fr-rl-rr)*.5/axle
+    const side=(fr+rr-fl-rl)*.5/width
+    const roll=atan2(side,hypot(1,grade))
+    return abs(roll)<.78 && abs(grade)<1.3 &&
+      abs(s.y-supportHeight(fl,fr,rl,rr))<droop &&
+      abs(s.pitch-atan2(grade,1))<.15 && abs(s.roll-roll)<.15
+  }
+  function hullDepth(x,z,dx,dz,[fl,fr,rl,rr]){
+    const base=supportHeight(fl,fr,rl,rr)
+    const grade=(fl+fr-rl-rr)*.5/axle,side=(fr+rr-fl-rl)*.5/width
+    const cp=1/hypot(1,grade),sp=grade*cp,cr=1/hypot(1,side*cp),sr=cr*side*cp
+    let depth=0
+    for(const [f,r,limit] of hull){
+      const vertical=r*sr+limit*cr,across=r*cr-limit*sr
+      const along=f*cp-vertical*sp
+      const surface=heightAt(x+dx*along-dz*across,z+dz*along+dx*across)
+      depth=max(depth,surface-base-f*sp-vertical*cp)
+    }
+    return depth
+  }
+  function scrubDownhill(dt){
+    // Spinning treads lose lateral grip. At a blocked axle a deliberate
+    // steering input can let the other end slip down a loose bank. Never
+    // turn in place, or move uphill, under braking or on a flat surface.
+    if(!driveDir||s.airborne||s.brake||s.slip<.45||s.wheelSpeed*driveDir<2||
+      abs(s.steer)<.20||abs(crossGrade)<.18||pavementAt?.(s.x,s.z)>.5)return
+    const travel=dt*.48*ramp(abs(crossGrade),.18,.55)*ramp(s.slip,.42,.86)*ramp(abs(s.steer),.14,.50)
+    const old=s.heading,dx=sin(old),dz=-cos(old),side=-sign(crossGrade)*travel
+    const p=constrain(s.x-dz*side,s.z+dx*side,3)
+    if(p.blocked)return
+    s.heading+=sign(driveDir*s.steer)*travel/axle
+    const fx=sin(s.heading),fz=-cos(s.heading)
+    contacts(next,p.x,p.z,fx,fz)
+    if(supportHeight(...next)>supportHeight(...wheels)||
+       hitsWall(p.x,p.z,fx,fz,travel,old)||
+       hullDepth(p.x,p.z,fx,fz,next)>max(.04,hullDepth(s.x,s.z,dx,dz,wheels))){
+      s.heading=old
+      return
+    }
+    s.x=p.x;s.z=p.z
+    const swap=wheels;wheels=next;next=swap
+  }
   function step(dt,c) {
+    if(tumble){
+      s.brake=c.brake
+      const result=tumble(dt)
+      if(result==='wheels'||result==='rest'&&seatedOnBank()){
+        const speed=s.speed
+        reset(s)
+        s.speed=s.wheelSpeed=speed
+        if(result==='wheels')s.landing=.45
+      }
+      return
+    }
     // Flight preserves the launch heading and horizontal velocity regardless
     // of pedal or stick input. The mapped boundary still applies in midair.
     const oldHeading=s.heading
@@ -365,7 +495,9 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       const dir=sign(v)
       const rise=heightAt(s.x+fx*dir*1.8,s.z+fz*dir*1.8)-heightAt(s.x,s.z)
       if(rise>2.75)v=0
-      else if(rise>2.)v=approach(v,0,dt*48*ramp(rise,2.,2.75))
+      // Slow the approach to a steep face. Leave enough speed to ease
+      // away at full lock. The wheel and corner sweeps still reject walls.
+      else if(rise>2.&&abs(v)>.8)v=approach(v,dir*.8,dt*48*ramp(rise,2.,2.75))
     }
     const dist=v*dt*(s.airborne?flightScale:1/hypot(1,s.grade))
     const p=constrain(s.x+fx*dist,s.z+fz*dist,3)
@@ -380,12 +512,44 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       const swap=wheels;wheels=next;next=swap
       if (p.blocked) v*=max(0,1-abs(fx*p.nx+fz*p.nz))
     }
+    if(!v)scrubDownhill(dt)
     accel+=(clamp((v-s.speed)/dt,-12,9)-accel)*(1-exp(-dt*8))
     s.speed=v
+    const wasFlying=s.airborne,down=-s.verticalSpeed
     stance(dt)
     wheelSpin=s.airborne?0:approach(wheelSpin,spin,dt*(s.brake?11:abs(spin)>abs(wheelSpin)?2.5:4.8))
     s.slip=abs(wheelSpin)
-    s.wheelSpeed=v+wheelSpin*7.35
+    const slipSpeed=s.lowRange?clamp(power.speedAt(4400)-v*sign(wheelSpin),0,7.35):7.35
+    s.wheelSpeed=v+wheelSpin*slipSpeed
+    // Resolve gravity and cornering force into the actual cross-slope.
+    // Tip only after a sustained unload or a hard one-sided touchdown.
+    // A steep longitudinal climb by itself never triggers a side roll.
+    if(!s.airborne){
+      const bank=crossGrade/hypot(1,s.grade)
+      const load=yawRate*v/gravity
+      // As the steering crosses through centre, extension on one side
+      // adds to the load transfer. A steady high-speed bend is tyre-limited.
+      const transfer=clamp((load-priorLoad)*(.075+.145*ramp(-load*priorLoad,.04,.36)),-.24,.24)
+      priorLoad+=(load-priorLoad)*(1-exp(-dt*4))
+      const lateral=bank+load+transfer
+      const normal=max(.22,1-bank*load)
+      const excess=abs(lateral)-1.05*normal
+      const impact=wasFlying&&down>3.8&&abs(bank)>.56&&abs(bank-s.roll)>.31
+      tipTime=excess>0?tipTime+dt*(1+min(2,excess*4)):max(0,tipTime-4*dt)
+      // Beyond the end of the wheelbase the mass centre can tip over
+      // the downhill axle even if the side-to-side loads are balanced.
+      // Require both the suspended body and the bed to stay that steep.
+      const overhang=abs(tan(s.pitch))-1.6
+      endTime=overhang>0&&abs(s.grade)>1.48?endTime+dt*(1+min(1,overhang)):max(0,endTime-4*dt)
+      if(endTime>.22){
+        tumble=startTumble(s,heightAt,clamp(vr,-.44,.44),sign(s.grade)*.38+clamp(vp,-1.1,1.1),yawRate)
+      }else if(tipTime>.22||impact){
+        const signTip=impact?sign(bank):sign(lateral)
+        const turnRate=min(2.7,abs(load)*2.77+abs(transfer))
+        const angular=impact?min(3.45,.30*down):.32+turnRate
+        tumble=startTumble(s,heightAt,signTip*angular+clamp(vr,-.62,.62),clamp(vp,-.8,.8),yawRate)
+      }
+    }
   }
-  return {state:s,step,reset}
+  return {state:s,step,reset,shift:c=>power.select(c)}
 }

@@ -2,7 +2,8 @@ import * as THREE from 'three'
 import { randomFor, shrub, ocotillo, stoneGrain } from './flora.js'
 import { ledgeHeight } from './ledge-height.js'
 import { clast, clastBlend } from './clasts.js'
-import routes from './roads.json' with {type:'json'}
+import routes from './dirt-paths.js'
+import {roadClearance} from './road-clearance.js'
 
 const TILE = 16
 const UP = new THREE.Vector3(0, 1, 0)
@@ -10,6 +11,12 @@ const TAU = Math.PI * 2
 const { sin, cos, floor, max, min } = Math
 const clamp01 = x => max(0, min(1, x))
 const ramp = (lo,hi,x) => THREE.MathUtils.smoothstep(x,lo,hi)
+
+// Keep the windward face clear while allowing scattered gravel near the
+// margins. Use each candidate's existing seed so adjacent tiles stay put.
+function buried(surf,seed,amount=1) {
+  return surf.dune>0 && seed<amount*ramp(.14,.72,surf.dune)
+}
 
 // The raised bar to the right of the driving line in DSC_3918, traced
 // by intersecting the foreground camera rays with the half-metre grid.
@@ -331,12 +338,13 @@ export function nearbyStones(meshes,x,z) {
   return ledgeHeight({geo,x,z})
 }
 
-export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt, slabAt) {
+export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt, slabAt, exclude) {
   const group = new THREE.Group()
   group.name = 'Anza • desert scrub and stone'
   scene.add(group)
   const center = new THREE.Vector2()
   const FAR = 184, MID = 68, NEAR = 28
+  const blocked=roadClearance()
   const atlas = await new THREE.TextureLoader().loadAsync((import.meta.env?.BASE_URL ?? '/') + 'desert/scrub.png')
   atlas.colorSpace = THREE.SRGBColorSpace
   atlas.anisotropy = 2
@@ -438,6 +446,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       const shape = random(), value = random()
       if (roll > .84) continue
       const surf = surfaceAt(x, z)
+      if (exclude?.(x,z) || surf.playa > shape || buried(surf,shape,.94)) continue
       const track = surf.track ?? 0
       const density = habitat(x, z, surf)
       if (track > .12 || roll > density * (1 - 6 * track)) continue
@@ -448,6 +457,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       const tint = new THREE.Color(1 + warmth, 1, 1 - warmth).multiplyScalar(.57 + value * .49)
       if (type < .017 && track < .02) {
         const h = 1.8 + size * 2.45, w = h * (.71 + .41 * shape)
+        if(blocked(x,z,.55*w))continue
         const form = shape > .5 ? 0 : 1
         place(out, tall[form], x, y, z, dir, w, h, w, tint)
         place(out, spines[form], x, y, z, dir, w, h, w, tint)
@@ -455,6 +465,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       } else {
         const family = type < .3 ? 0 : type < .61 ? 1 : type < .87 ? 2 : 3
         const w = (.5 + 1.69 * size * size) * (family === 0 ? 1.15 : .88)
+        if(blocked(x,z,.69*w))continue
         const h = w * (.45 + shape * .43)
         place(out, vegetation[family], x, y, z, dir, w, h, w * (.68 + value * .39), tint)
         // A tangent can disappear into a hollow around the stem. Estimate
@@ -478,7 +489,8 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
   const spin = new THREE.Quaternion()
   function deposit(out, x, z, w, axis, origin, random, wall = 0, settled, river = false) {
     const talus = wall > 0
-    if (surfaceAt(x,z).track) return
+    const surface=surfaceAt(x,z)
+    if (surface.track || surface.playa>.25 || surface.dune>.48 || exclude?.(x,z) || blocked(x,z,w*.86)) return
     const bed = footing(x,z,max(.21,.61*w),talus ? .76 : river ? .51 : .38)
     if (!bed || !clearOfTrail(x,z,w)) return
     const { y, dx, dz, slope, bend } = bed
@@ -684,9 +696,10 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       const roll = random(), size = random(), dir = TAU * random()
       const shape = random(), tint = random()
       const surf = surfaceAt(x, z), track = surf.track ?? 0
-      if (track > 0) continue
+      if (track > 0 || exclude?.(x,z) || surf.playa > tint || buried(surf,tint,.985)) continue
       const straw = roll < .52
       if (straw ? roll > habitat(x, z, surf) * .62 : roll < .917) continue
+      if(blocked(x,z,.36))continue
       const bed = footing(x, z, straw ? .36 : .23, straw ? .53 : .65)
       if (!bed) continue
       const { y, dx, dz } = bed
@@ -722,7 +735,8 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         const w = .026 + .116 * random() ** 2 * (1-.55*Math.abs(t))
         const h = w * (.35 + .53 * random()), dir = TAU * random()
         const tint = palette[floor(palette.length * random())]
-        if (surfaceAt(x,z).track) continue
+        const surf=surfaceAt(x,z)
+        if (surf.track || surf.playa>.5 || buried(surf,dir/TAU,.985) || blocked(x,z,.12)) continue
         const bed = footing(x,z,.2,.66)
         if (!bed || !clearOfTrail(x,z,w)) continue
         const color = rockTone(x,z,tint.clone().lerp(parent,.34))
@@ -746,8 +760,10 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         const x=(i+random())*TILE,z=(j+random())*TILE
         const cover=screeAt(x,z)
         if(random()>=cover*cover)continue
+        if(surfaceAt(x,z).dune>.45)continue
         const coarse=screeAt(x,z,1)
         const w=base+size*random()**2*(.31+.69*coarse)
+        if(blocked(x,z,w))continue
         const bed=footing(x,z,max(.27,.48*w),1.16)
         if(!bed||bed.slope<.0625||bed.slope>.94||bed.bend>.26*w+.048)continue
         const {dx,dz,y,bend}=bed
@@ -790,7 +806,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         this.update(x,lastZ,lastHeading,lastClearance)
       }
     },
-    grain,rockAt:(x,z)=>support(x,z),
+    atlas,grain,rockAt:(x,z)=>support(x,z),
     update(x, z, heading = 0, clearance = 0) {
       center.set(x, z)
       lastHeading=heading

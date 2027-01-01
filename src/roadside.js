@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import highways from './highways.json' with {type:'json'}
-import tracks from './roads.json' with {type:'json'}
+import tracks from './dirt-paths.js'
+import {decks} from './openings.js'
+import {roadClearance} from './road-clearance.js'
 
 // All distances are metres on the game UTM grid. Signs are reconstructed,
 // not a catalogue of individual sign positions. 86 follows OSM one-way order.
@@ -46,30 +48,6 @@ function bucket(size){
   }
 }
 
-// The pavement lookup is a small moving texture. Also check all mapped
-// centerlines here, even for objects several hundred metres ahead of it.
-function exclusion(paved,dirt){
-  const grid=bucket(96)
-  for(const {name,points} of [...paved,...dirt]){
-    const clearance=name==='State Route 86'?6:routes[name]?4.85:3.4
-    for(let i=1;i<points.length;i++){
-      const [x,z]=points[i-1],[u,v]=points[i],dx=u-x,dz=v-z
-      const n=Math.ceil(Math.hypot(dx,dz)/80)
-      const s={x,z,dx,dz,inv:1/(dx*dx+dz*dz),clearance}
-      const radius=Math.max(Math.abs(dx),Math.abs(dz))/(2*n)+8
-      for(let j=0;j<n;j++)grid.add(s,x+dx*(j+.5)/n,z+dz*(j+.5)/n,radius)
-    }
-  }
-  return (x,z,r=0)=>{
-    let blocked=false
-    grid.near(x,z,0,s=>{
-      const a=x-s.x,b=z-s.z,t=Math.max(0,Math.min(1,(a*s.dx+b*s.dz)*s.inv))
-      if((a-t*s.dx)**2+(b-t*s.dz)**2<(s.clearance+r)**2)blocked=true
-    })
-    return blocked
-  }
-}
-
 function measured(points) {
   const arc=[0]
   for(let i=1;i<points.length;i++){
@@ -91,7 +69,7 @@ function measured(points) {
 }
 
 export function roadFurniture(paved=highways,dirt=tracks){
-  const blocked=exclusion(paved,dirt), items=[]
+  const blocked=roadClearance(paved,dirt), items=[]
   for(const {name,points} of paved){
     const route=routes[name]
     if(!route||points.length<2)continue
@@ -109,6 +87,12 @@ export function roadFurniture(paved=highways,dirt=tracks){
       const offset=(freeway?6.95:5.8)+(kind==='post'?0:kind==='guide'?2.65:1.15)
       const x=u-dz*offset,z=v+dx*offset
       if(blocked(x,z,kind==='guide'?1.85:kind==='post'?.18:.65))return
+      // The parapets carry their own reflectors. A shoulder post beside
+      // the suspended section would be planted down in the wash.
+      if(freeway&&kind==='post'&&decks.some(p=>{
+        const a=x-p.x,b=z-p.z,s=a*p.dx+b*p.dz
+        return s>=0&&s<=p.len&&Math.abs(b*p.dx-a*p.dz)<9
+      }))return
       if(kind==='post'&&signs.some(s=>(x-s.x)**2+(z-s.z)**2<17**2))return
       const p={kind,route,x,z,dx,dz,label,shield}
       if(kind!=='post')signs.push(p)

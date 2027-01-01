@@ -33,20 +33,23 @@ def slot(h,x,z):
     # D24 sees the north wall but interpolates across the rock shoulders.
     # Restore two rounded buttresses and leave the surveyed drop in the road.
     t=x-14255.5
-    r=z+6982.62-.16*t-.07*np.sin(1.15*t)
-    surface=map_coordinates(h,[(np.broadcast_to(-6982.62+.16*t,z.shape)-z[0,0])*4,
+    # Line up the two approaches. Keep the measured climb and the ledge
+    # behind it while moving only the reconstructed toes of the rocks.
+    line=-6985-(x-14242)/np.tan(1.746)
+    r=z-line-.035*np.sin(1.15*t)
+    surface=map_coordinates(h,[(line-z[0,0])*4,
                          (x-x[0,0])*4],order=1)
-    near=smooth((8-abs(t))/3)
-    open_lane=near*smooth((1.39-abs(r))/.39)
-    bed=surface+.035*r+.025*np.sin(t*3+.4*r)
+    near=smooth((16-abs(t))/5)
+    open_lane=near*smooth((1.93-abs(r))/.48)
+    bed=surface+.027*r+.021*np.sin(t*3+.4*r)
     h+=open_lane*(bed-h)
     for side,center,extent,rise in [(1,-.24,2.92,1.68),(-1,.46,3.36,2.47),(1,-3.7,1.94,.75)]:
         u=(t-center)/extent
-        v=(r*side-(2.32 if rise>1 else 2.93))/1.30
+        v=(r*side-(2.67 if rise>1 else 3.11))/1.28
         d=(abs(u)**2.6+abs(v)**3.2)
         shape=np.maximum(0,1.-d)**.38
         rock=rise*shape*(1.+.045*np.sin(4*t+r)-.05*np.cos(t+3*r))
-        h+=near*smooth((side*r-1.01)/.28)*smooth(shape/.45)*np.maximum(bed+rock-h,0)
+        h+=near*smooth((side*r-1.40)/.34)*smooth(shape/.45)*np.maximum(bed+rock-h,0)
 
 def ruts(h,x,z,name,lo,hi,depth):
     # Fine paired cuts follow the mapped corridor. The measured longitudinal

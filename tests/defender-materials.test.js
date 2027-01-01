@@ -41,7 +41,7 @@ test('exposed satin is confined to the rear crossmember despite the shared GLB m
   assert.match(shader.fragmentShader,/indirectSpecular\*=computeSpecularOcclusion/)
 })
 
-test('canvas dust excludes the printed badge, lettering and retaining band',async()=>{
+test('plain spare cover suppresses both the original printed ink and raised logo before adding dust',async()=>{
   const cover=parts.get(77)
   const m=json.materials.find(m=>m.name===cover.material.name)
   const tex=json.textures[m.pbrMetallicRoughness.baseColorTexture.index]
@@ -59,6 +59,10 @@ test('canvas dust excludes the printed badge, lettering and retaining band',asyn
   assert.ok(sample(.083,1.33).green<.022)
   assert.ok(sample(.083,1.12).green>.036&&sample(.083,1.174).green>.036)
   assert.ok(sample(-.17,.89).depth<2.075)
+  const fragment=program(77).fragmentShader
+  assert.ok(fragment.indexOf('float plain=')<fragment.indexOf('float canvas='))
+  assert.ok(fragment.includes('diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.012,.013),plain)'))
+  assert.ok(fragment.includes('normal=normalize(mix(normal,fabricNormal,plain))'))
   assert.match(program(77).fragmentShader,/canvas=\(1\.-smoothstep\(\.022,\.036,diffuseColor.g\)\)\*smoothstep\(2\.075,2\.117,trimLight.z\)/)
 })
 

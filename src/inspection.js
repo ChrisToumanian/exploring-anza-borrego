@@ -2,6 +2,18 @@
 // reloading ?check=wall1 … wall5 reproduces the view without orbit input.
 // Coordinates are in scene metres, heading in radians clockwise from north.
 const stops={
+  'registration':{x:16995.5,z:-38777.1,heading:-1.94,view:{pitch:.09,distance:4.25,look:.16,framing:.10}},
+  'legacy':{x:16995.5,z:-38777.1,heading:-1.2,view:{pitch:.08,distance:4.25,look:.43,framing:.09}},
+  'long-78':{x:45743.764,z:-15699.130,heading:-1.58457,view:{pitch:.20,distance:10.2}},
+  'high-78':{x:34164.401,z:-16906.622,heading:1.93234,view:{pitch:.18}},
+  'slot':{x:14253.5,z:-6982.96,heading:1.746,view:{pitch:.55,distance:7.3,look:-.13,framing:-.07}},
+  // Inside the east gate, with the service roof behind the camera.
+  'plaza':{x:29176.14,z:-18300.18,heading:-1.39,view:{pitch:.205,distance:10.65,look:-.15,framing:.27}},
+  'salton-north':{x:27620,z:-41720,heading:1.22173,view:{pitch:.12}},
+  'clark-crust':{x:16995.5,z:-38777.1,heading:-1.94,view:{pitch:.34,look:2.39,distance:6.4,framing:.17}},
+  'fonts-wide':{x:21426.5,z:-30024.5,heading:2.711,view:{pitch:.32,look:-.5,distance:20}},
+  'palm-wash':{x:44574.02,z:-35601.04,heading:.99481,view:{pitch:.035,look:.19,distance:9.65,framing:.12}},
+  'state-route-78':{x:2649.697,z:-14565.457,heading:.809804,view:{pitch:.19,look:.28,distance:10.8,framing:.1}},
   salton:{x:25248,z:-10012,heading:1.08,view:{pitch:.22,distance:10.3}},
   shore:{x:25248,z:-10012,heading:1.336,view:{pitch:.19,distance:10.3}},
   caves:{x:32882.5,z:-654,heading:1.28,view:{look:.85,pitch:-.077,distance:9.3}},
@@ -60,6 +72,8 @@ export function inspectionStart(view){
 // Bearings and vertical angles of view are estimates from the photo framing.
 export function fieldCamera(camera,view){
   const poses={
+    'high-78':[34164.4,152,-16906.62,35650,12,-16356,17],
+    'salton-north':[27620,1501.9,-41720,28559.69,1431.97,-42062.02,15],
     salton:[25248,1001.4,-10012,26131,969.4,-10481,15],
     shore:[25248,1001.4,-10012,26221,965.4,-10245,11],
     caves:[32856,220.4,-658,32906,219.05,-635,24],

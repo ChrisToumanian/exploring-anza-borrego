@@ -13,6 +13,7 @@ const asset=import.meta.env?.BASE_URL??'/'
 const wheelNodes=[[6,8,10],[13,15,17],[20,22,24],[27,29,31]]
 
 import {finishPaint,finishRoof} from './paint.js'
+import {paints,validPaint} from './customization.js'
 
 // The converted body has no baked occlusion texture. Use the measured gaps in
 // the supplied sheet metal and the same local HDR capture as the varnish.
@@ -106,15 +107,16 @@ function trimReflection(m,strength){
 // The aluminium tread plates sit below the bonnet. At grazing angles
 // the reflected view runs back into the painted edge, which the vehicle's
 // own reflection capture omits. Fit that edge in the GLB's local metres.
-function wingPlate(m){
+function wingPlate(m,bonnetColor){
   const reflect=trimReflection(m,.88)
   m.customProgramCacheKey=()=> 'defender-wing-plate'
   m.onBeforeCompile=shader=>{
     reflect(shader)
+    shader.uniforms.bonnetColor={value:bonnetColor}
     const varying='varying vec3 platePoint;\n'
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nplatePoint=position;')
-    shader.fragmentShader=varying+'uniform mat3 normalMatrix;\n'+shader.fragmentShader
+    shader.fragmentShader=varying+'uniform mat3 normalMatrix;\nuniform vec3 bonnetColor;\n'+shader.fragmentShader
       .replace('#include <lights_fragment_end>',`
         #ifdef RE_IndirectSpecular
           vec3 bounce=reflect(-geometryViewDir,geometryNormal)*normalMatrix;
@@ -126,8 +128,7 @@ function wingPlate(m){
           float blur=.012+along*material.roughness*material.roughness;
           float blocked=smoothstep(.04,.25,inward)*smoothstep(-1.75,-1.63,q.z)
             *(1.-smoothstep(-.57,-.47,q.z))*(1.-smoothstep(top-blur,top+blur,q.y));
-          // Linear reflectance of the neighbouring green enamel.
-          vec3 bonnet=irradiance*RECIPROCAL_PI*vec3(.060,.130,.089);
+          vec3 bonnet=irradiance*RECIPROCAL_PI*bonnetColor;
           radiance=mix(radiance,bonnet,.82*blocked);
         #endif
         #include <lights_fragment_end>
@@ -274,19 +275,20 @@ function lowerTrim(m,spare,sand){
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+field)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      // Fine dust in the canvas weave and on the rearward face scatters
-      // light. Keep the supplied badge ink and retaining band legible.
-      ${spare?`float canvas=(1.-smoothstep(.022,.036,diffuseColor.g))*smoothstep(2.075,2.117,trimLight.z);
+      // Plain black canvas in place of the printed and embossed oval.
+      // Extend through both edges of the ink, then blend into the original lip.
+      ${spare?`float coverRadius=length(coverXY);
+      float plain=(1.-smoothstep(.175,.194,coverRadius))*smoothstep(2.075,2.11,trimLight.z);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.012,.012,.013),plain);
+      float canvas=(1.-smoothstep(.022,.036,diffuseColor.g))*smoothstep(2.075,2.117,trimLight.z);
       float residue=.040*canvas*(1.-smoothstep(.012,.075,trimLight.x));
-      // The printed oval reaches 171 mm. The GLB steps outward by
-      // 13.5 mm from radius 197 to 233 mm, forming a shallow dust lip.
-      float coverRadius=length(coverXY);
       float surround=canvas*smoothstep(.174,.195,coverRadius);
       float seam=surround*(1.-smoothstep(.002,.022,abs(coverRadius-.198)));
       vec2 coverUV=(coverXY+(trimLight.z-2.)*vec2(.78,-.47))*.194+.42;
       vec3 sediment=${scan?.isDataArrayTexture?'texture(coverSand,vec3(coverUV,2.),1.15).rgb':
                        scan?'texture2D(coverSand,coverUV,1.15).rgb':'vec3(.505,.498,.488)'};
       float patina=clamp(8.*(sediment.b-.488),-.72,.72);
+      residue+=plain*.013*patina;
       residue+=surround*(.019+.034*patina)+seam*.043*(.5-2.*coverXY.y);
       // Follow the real retaining band between its turned edges.
       float band=(1.-smoothstep(2.045,2.072,trimLight.z))*smoothstep(.084,.163,diffuseColor.g);
@@ -315,7 +317,9 @@ function lowerTrim(m,spare,sand){
           metalnessFactor=.54*band*(1.-residue);
           roughnessFactor+=band*(-.145+.078*patina)+.052*lip+.055*patina*surround;
         `).replace('#include <normal_fragment_maps>',`
+          vec3 fabricNormal=normal;
           #include <normal_fragment_maps>
+          normal=normalize(mix(normal,fabricNormal,plain));
           // The band normal map is almost constant outside the clasp.
           // A soft edge roll catches the sky as the camera orbits.
           vec2 grit=(sediment.rg-vec2(.505,.498))*(.26*band+.12*surround);
@@ -504,6 +508,7 @@ export function rigDefender(scene,heightAt,scan) {
   root.name='1997 Land Rover Defender 90'
   const brake={value:0}, reverse={value:0}
   const windows=tintedGlass()
+  const bonnetColor=new T.Color(paints.Green)
   const springs=[],prepared=new Set()
   const hubs=wheelNodes.map((ids,i)=>{
     const hub=new T.Group(),spin=new T.Group()
@@ -528,7 +533,7 @@ export function rigDefender(scene,heightAt,scan) {
       if(m.name.startsWith('RAM_1500TRX'))wheelLight.rubber(m)
       if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,wheelLight)
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)
-      if(m.name==='MetalDiamond_Y_Mat1')wingPlate(m)
+      if(m.name==='MetalDiamond_Y_Mat1')wingPlate(m,bonnetColor)
       if(m.name==='PlasticRoughBlack_Y_Mat1'||m.name==='PlasticSmoothBlack_Mat1')
         blackPlastic(m,m.name==='PlasticRoughBlack_Y_Mat1')
       else if(m.name==='Rubber_Y_Mat1'){
@@ -556,6 +561,9 @@ export function rigDefender(scene,heightAt,scan) {
     if(id===135||id===149||id===87)m=lens(m,id===135?'front':id===149?'rear':'centre',brake,reverse)
     const mesh=new T.Mesh(g,m)
     mesh.name=src.name
+    // The atlas also contains the locks and bumper hardware. Only these
+    // source meshes carry the grille, rear and front-wing emblems.
+    if(id===142||id===150||id===161)mesh.visible=false
     // The supplied Trunk_Z backing and visible Trunk_XY carrier overlap
     // to within 0.1 mm across the rear door. Bias just the opaque backing
     // draw so the shared paint and trim on the rest of the car stay intact.
@@ -589,7 +597,7 @@ export function rigDefender(scene,heightAt,scan) {
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
   const support=tyreSupport(root,hubs,heightAt,wheelLight.seat)
-  function update({dt,speed,wheelSpeed=speed,wheelTravel=dt*wheelSpeed,steer,offsets,brake:pressure,sink,airborne}){
+  function update({dt,speed,wheelSpeed=speed,wheelTravel=dt*wheelSpeed,steer,offsets,brake:pressure,sink,airborne,bodyRotation}){
     wheelLight.update()
     brake.value=pressure
     reverse.value=speed<-.15&&wheelSpeed<0?1:0
@@ -602,8 +610,18 @@ export function rigDefender(scene,heightAt,scan) {
       spin.rotation.x=(spin.rotation.x-wheelTravel/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
     for(const patch of wheelLight.seat)patch.set(0,0,0,0)
-    const travel=heightAt&&sink&&!airborne?support(offsets,sink):offsets
+    const travel=heightAt&&sink&&!airborne&&!bodyRotation?support(offsets,sink):offsets
     for(const spring of springs)spring(travel)
   }
-  return {root,update}
+  function setPaint(name){
+    const finish=validPaint(name)
+    bonnetColor.setHex(paints[finish])
+    for(const m of prepared)if(m.name==='BodyColour_Mat1'){
+      m.color.copy(bonnetColor)
+      // A light aluminium-flake base sits under the same clear varnish.
+      m.metalness=finish==='Silver'?.33:0
+      m.roughness=finish==='Silver'?.34:.295
+    }
+  }
+  return {root,update,setPaint}
 }

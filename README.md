@@ -4,7 +4,9 @@
 
 Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sunset. The game opens beside the folded sandstone on the west wall of Split Mountain Gorge. The camera starts looking at the anticline and settles behind the Defender when you set off. Follow the wash around the bend toward the Wind Caves trailhead.
 
-![Starting beside the folded sandstone](docs/screenshots/split-mountain.jpg)
+![Looking out over the Borrego Badlands from Fonts Point](docs/screenshots/fonts-wide.jpg)
+
+Follow the dirt road out of Fish Creek Wash to Split Mountain Road and turn west on SR 78 for the drive to S2. For a shorter trip, try [Fonts Point](http://127.0.0.1:5178/?start=fonts), [The Squeeze](http://127.0.0.1:5178/?start=squeeze), [Heart Attack Hill](http://127.0.0.1:5178/?start=heart) or [Diablo Drop-Off](http://127.0.0.1:5178/?start=diablo). See the [in-game gallery](docs/gallery.md) for more stops and camera positions.
 
 ## Run locally
 
@@ -17,19 +19,33 @@ npm run dev
 
 Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds ship with the project. No account or subscription is needed. Allow a few seconds for the landscape to load. Chrome may need a click or keypress to start audio. Refresh to start over.
 
+If your system reserves port 5178, run `npx vite --host 127.0.0.1 --port 6178 --strictPort` and use [port 6178](http://127.0.0.1:6178/) for the local links. Keep one game tab open at a time.
+
 | Action | Keyboard and mouse | Standard gamepad |
 | --- | --- | --- |
 | Drive forward | W or ↑ | Right trigger or D-pad up |
 | Brake, then reverse | Hold S or ↓ through a full stop | Hold left trigger or D-pad down |
 | Brake without reversing | Space | Lower face button, A on Xbox |
 | Steer | A and D or ← and → | Left stick or D-pad |
+| Shift down / up in Manual | Q / E or Numpad − / + | X / B |
+| Switch high / low range at 5 mph or less | L or click HI / LO on the dial | Y |
 | Look around | Drag in the direction you want to look | Right stick |
 | Move camera closer or farther | Mouse wheel outside the minimap | Left or right bumper |
 | Zoom the minimap | Mouse wheel over the map | — |
 | Teleport | Click any point inside the driving boundary | — |
 | Pause, see controls and resume | Escape | Start / Menu |
 | Graphics quality while paused | Slider, ← → or Home and End | D-pad or left stick |
+| Select Automatic / Manual while paused | Click a choice or press M | X |
+| Body color while paused | Select a swatch | LB / RB |
+| White or black plate while paused | Select a plate style | B |
+| Personalize the plate while paused | Type in the plate field | A to edit or finish, D-pad left/right for position and up/down for character |
 | Reset vehicle while paused | Reset vehicle button or R | Top face button, Y on Xbox |
+
+**Vehicle appearance** starts with green bodywork and a white California plate reading `BORREGO`. Choose black, silver, white, tan, green or blue. The roof, wheels and trim stay the same. Enter up to seven letters, numbers or spaces and pick white with blue lettering or black with gold lettering. Resume to see the changes. The browser saves each choice separately. See [both plates on the vehicle](docs/gallery.md#california-plates) and [how the plates are rendered](docs/plate.md).
+
+**Shifting** starts in Automatic. The center of the dial shows the physical gear. Use the pause settings to switch to Manual and hold M1 through M5. The browser remembers the selection. The pedals still handle reverse. Both modes support the two-speed transfer case. Choose LO for slow climbs and HI for road speed. A warning appears if a range change is too fast or a downshift would over-rev the engine. The axle symbol indicates permanent four-wheel drive.
+
+The Defender can roll onto its side or roof. Recovery checks locations out to 960 m if necessary. The [camera and reset notes](docs/camera-and-reset.md) explain how to pull back to a 15 mm equivalent and how the search works.
 
 Drag the slider or click Low, Medium, High or Maximum. The resolution previews immediately and the selected preset applies on resume. The browser saves the selection. [Start directly on Low](http://127.0.0.1:5178/?quality=low) to reduce the initial sky download, effects and terrain detail. This link overrides the saved setting on each load. A first shader compilation can take considerably longer than a repeat visit. The reset searches for an open patch near the Defender, checks tyre contact, body clearance and room to move, then resumes at rest. It leaves the game paused if no safe ground is found.
 
@@ -45,8 +61,14 @@ The [close-up rock study](docs/cliff-detail.md) includes five camera positions a
 
 ## World and limits
 
-The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [shallow sand](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
+The [2,748.28 km² driving area](docs/boundary.md) extends past Clark Dry Lake and east to SR 86. You can cross the shoulders of the border roads before reaching the limit. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [sand deposits](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). Landmark placement, rock detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
 
+The game loads a regional surface, then streams finer pages around the vehicle. A drive near Fonts Point uses about 15 MB of the intermediate terrain at High or Maximum. See the [streaming notes](docs/midrange.md), [northern survey](docs/northern-land.md) and [Salton Sea horizon](docs/salton.md).
+
+- [Clark Dry Lake](docs/clark.md), [Ocotillo Wells Main Street](docs/main-street.md) and [Arroyo Tapiado mud caves](docs/mud-caves.md)
+- [Highway grades and bridge clearances](docs/grades.md), [rollovers and recovery](docs/drive-recovery.md) and [Defender gearing](docs/powertrain.md)
+- [SR 78](http://127.0.0.1:5178/?start=sr78), [road visibility and vegetation](docs/roadside.md) and [unpaved bends](docs/dirt-paths.md)
+- [Start at Blowsand Hill](http://127.0.0.1:5178/?start=blowsand) and [read about the dune survey and traction](docs/dunes.md)
 - [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
 - [Bank at the west bend](docs/nose.md), [approach the overhang](http://127.0.0.1:5178/?check=nose) or [see the laser comparison](docs/west-bend.md)
 - [Two more exposures](docs/outcrops.md) at [Elephant Trees north](http://127.0.0.1:5178/?check=elephantNorth) and [the west bank](http://127.0.0.1:5178/?check=west)

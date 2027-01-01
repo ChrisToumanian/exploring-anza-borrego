@@ -15,11 +15,11 @@ The [builder](../scripts/boundary.py) projects WGS 84 coordinates to UTM zone 11
 
 The later expansion supersedes the original hand-drawn east edge and the original restriction north of SR 78. The entire earlier polygon lies within this one. Beginning at the SR 78 and S2 intersection, the northwest side runs through (5100, −26300) to (11800, −42250), west of Clark Dry Lake. The northern line sits about 2.54 km beyond the lake's mapped northern edge. The eastern edge follows the outside of the northbound carriageway of SR 86, continuing for about 13 km beyond the SR 78 junction toward Westmorland. At X 68000, the area closes back southwest through (59900, 5800), beyond Superstition Mountain, to Imperial Highway. The southwest side follows Sweeney Pass Road and S2.
 
-The generator expands the area by 44 m, simplifies within 34 cm and rounds coordinates to centimetres. The closest paved centerline is 43.64 m inside the resulting edge. The [vehicle constraint](../src/boundary.js) adds a 3 m inset for the vehicle centre. Tests verify that a vehicle centre can travel 38 m to either side of each centerline, including both sides of the divided highway. A nominal 8 m from the centerline to the outer pavement edge would leave 30 m beyond the pavement at those test points. Actual shoulder widths vary. The stored precision is not survey accuracy.
+The generator expands the area by 44 m, simplifies within 34 cm and rounds boundary coordinates to centimetres. The closest fitted paved centerline is 43.56 m inside the resulting edge. The [vehicle constraint](../src/boundary.js) adds a 3 m inset for the vehicle centre. Tests verify that a vehicle centre can travel 38 m to either side of each centerline, including both sides of the divided highway. A nominal 8 m from the centerline to the outer pavement edge would leave 30 m beyond the pavement at those test points. Actual shoulder widths vary. Stored coordinates have finer precision than the survey.
 
 ## Networks and sources
 
-The [pavement file](../src/highways.json) contains 9 polylines with 2,609 points covering 260.98 km. Both directions of SR 86 count separately. The [dirt route file](../src/roads.json) contains 340 polylines with 27,197 points and 281 distinct labels, totalling 1,003.10 km. Both files use `{name, points}` with points in `[x,z]` metres. A name can occur on multiple lines. The file determines the surface even where names match.
+The [pavement file](../src/highways.json) contains 9 polylines with 8,941 points covering 260.93 km. Both directions of SR 86 count separately. The [mapped input](../scripts/highways-mapped.json) retains the 2,609 original points for [rebuilding the curves](grades.md). The [dirt route file](../src/roads.json) contains 340 polylines with 27,197 points and 281 distinct labels, totalling 1,003.10 km. Both files use `{name, points}` with points in `[x,z]` metres. A name can occur on multiple lines. The file determines the surface even where names match.
 
 - The U.S. Census Bureau's [TIGERweb large-scale transportation service](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation_LargeScale/MapServer) supplies the S2, Sweeny Pass Rd and Imperial Hwy centerlines. The Census route named Co Hwy S2 turns east onto an older alignment. The game follows the pavement south instead. A 1.35 km straight Census chord near (10060, 1137) misses a bend by up to 40 m. The [USGS 3DEP 1 m elevation tiles](https://www.usgs.gov/3d-elevation-program) x55 and x56 at y365 supplied the road profiles used to correct it. The western intersection snaps to the shared SR 78 node.
 - Boundary and road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The [Overpass](https://overpass-api.de/) snapshots span January 1, 2027, 21:03:44–21:06:51 UTC. They supply SR 78 and its short divided segment, both directions of SR 86, S22 from Peg Leg Road to SR 86, Split Mountain Road, wash tracks, trails and selected unpaved streets. The builder merges ways by name, removes explicit private and prohibited segments and clips tracks inside the game boundary. It discards fragments shorter than 25 m. The game requires no live map data.
@@ -45,12 +45,14 @@ The [pavement file](../src/highways.json) contains 9 polylines with 2,609 points
 
 ## Refresh and verify
 
-Use Python 3.12 with requests, pyproj and Shapely 2 from the repository root. The generator caches upstream replies and writes the three data files to the chosen output folder. For a fresh snapshot, select a new cache directory. Review the preview before rebuilding live terrain and road masks.
+Use Python 3.12 with requests, pyproj, Shapely 2, NumPy, SciPy and Pillow from the repository root. The generator caches upstream replies. A preview outside `src` shows the original projected nodes. When writing to `src`, it archives those nodes, fits the highway curves and updates the mapped bridge indices. For a fresh snapshot, select a new cache directory. Review the preview before rebuilding live terrain and road masks.
 
 ```powershell
 python scripts/boundary.py --cache .cache/road-sources --out .cache/road-preview
 python scripts/boundary.py --cache .cache/road-sources
-node --test tests/boundary.test.js
+python scripts/grades.py
+node scripts/openings.mjs
+node --test tests/boundary.test.js tests/highway-curves.test.js
 ```
 
 The generator checks clearance along complete line segments. The tests check both shoulders at up to 50 m intervals, the corner projections and margins, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.

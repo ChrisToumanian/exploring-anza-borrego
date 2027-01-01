@@ -8,26 +8,28 @@ import strata from './strata.glsl?raw'
 import clasts from './clasts.glsl?raw'
 import stone from './bedrock.glsl?raw'
 import {sunset,terrainSun} from './light.js'
-import {curvature,horizonMaterial,valleyAir} from './salton.js'
+import {curvature,horizonMaterial,valleyAir,basinField,shoreLight,lakeUniforms,shoreGrid} from './salton.js'
 import sunlight from './sunlight.glsl?raw'
 import heights from './relief.glsl?raw'
+import middle from './midrange.glsl?raw'
 import soil from './soil.glsl?raw'
+import {duneLookup} from './dunes.js'
 import cloud from './cliff-volume.glsl?raw'
+import highway from './highway.glsl?raw'
 import surface from './surface.glsl?raw'
-const cliffVaryings='varying float vExposed,vRise,vAxis;\n'
+const cliffVaryings=middle+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
 
-export function clipmap(scene,uniforms,heightAt,restoreFloor) {
+export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.MeshLambertMaterial({dithering:true})) {
   const inner=escarpment(heightAt,R)
   const {coarse,shoulder,bank}=terrainGrids()
   const gridRadius=uniforms.gridRadius={value:R}
-  const material=new THREE.MeshLambertMaterial({dithering:true})
   material.customProgramCacheKey=()=> 'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     shader.uniforms.terrainSun={value:terrainSun}
-    Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=cliffVaryings+curvature+`
-      attribute float cavity;
+    Object.assign(shader.uniforms,uniforms,lakeUniforms)
+    shader.vertexShader=cliffVaryings+curvature+basinField+`
+      attribute vec3 cavity;
       uniform float gridRadius;
       uniform highp sampler2D washDatum;
       uniform vec3 chaseEye;
@@ -37,7 +39,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       uniform vec3 shelfOrigin[4];
       uniform vec4 shelfZone;
       uniform float shelfStrength;
-      varying float skylight;
+      centroid varying float skylight;
       float shelter(vec3 point,vec3 face){
         vec2 delta=abs(point.xz-shelfZone.xy);
         if(shelfStrength<=0. || max(delta.x,delta.y)>136.)return 1.;
@@ -87,16 +89,33 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         bool upper=position.y>0.;
         if(upper)q=p;
         float dist=distance(q,center);
-        float altitude=elevation(q)-planetDrop(dist);
+        float reference=elevation(q);
+        float altitude=reference-planetDrop(dist);
         if(upper)altitude=mix(position.y,min(position.y,altitude-4.),smoothstep(380.,600.,dist));
-        vec3 objectNormal = relief(q,altitude,gridStep,edge);
+        // The neighbours sampled by relief() are still in survey space.
+        // Earth curvature alone would imply a dark, 16 m hollow at 14 km.
+        vec3 objectNormal = relief(q,upper?altitude:reference,gridStep,edge);
         altitude-=kneesDrop(q);
         vGround = vec3(q.x,altitude,q.y);
+        vPlaya=0.;
+        if(q.x>14336.&&q.x<20468.&&q.y> -40960.&&q.y< -36868.){
+          vec2 lake=(q-vec2(14336.,-40960.))/12.;
+          vPlaya=textureLod(midDEM,vec3((lake+vec2(.5,${shoreGrid.w}.5))/1025.,9.),0.).r;
+        }
+        vSunAccess=1.;
         if(upper){
           objectNormal=normalize(normal);
           // Baked visibility reaches inside narrow joints below the
           // resolution of the broader sky visibility volume.
-          vAmbient=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
+          vAmbient=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity.x);
+          if(cavity.y>=1.){
+            // Arroyo Tapiado has a separate sky integral inside the
+            // undercut. Let its sunlit skin share the adjoining hill.
+            float sky=cavity.y-1.;
+            float inside=1.-smoothstep(.045,.53,sky);
+            vAmbient*=mix(1.,.062+.65*sky,inside);
+            vSunAccess=mix(1.,cavity.z,inside);
+          }
         }
         vStone=vGround-wallOrigin;
         vExposed=0.;
@@ -336,7 +355,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+strata+clasts+sunlight+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\ncentroid varying float skylight;\n'+duneLookup+cloud+stone+strata+clasts+sunlight+highway+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal,ledgeSky; diffuseColor.rgb=sediment(roughNormal,ledgeSky,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
@@ -351,7 +370,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         // the wall. Keep a soft transition on the edge of the silhouette.
         float exposure=dot(vSlope,skySun);
         float access=mix(1.,smoothstep(-.15,.29,exposure),1.-smoothstep(.43,.82,vSlope.y));
-        directLight.color = terrainSun*(.018+.982*hillSun(vGround.xz)*access);`
+        directLight.color = terrainSun*(.018+.982*hillSun(vGround.xz)*access)*vSunAccess;`
       ).replace('directionalLightShadow.shadowIntensity,',
                 'directionalLightShadow.shadowIntensity * shadowBorder(vDirectionalShadowCoord[ i ]),'))
       .replace('#include <opaque_fragment>',`
@@ -361,12 +380,18 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')
-      .replace('#include <common>',valleyAir+'\n#include <common>')
+      .replace('#include <common>',basinField+shoreLight+valleyAir+'\n#include <common>')
       .replace('#include <tonemapping_fragment>',`
         vec3 ray=vGround-cameraPosition;
         float range=length(ray);
         float forwardGlow=pow(max(dot(normalize(ray),normalize(skySun)),0.),5.);
-        gl_FragColor.rgb=valleyAir(gl_FragColor.rgb,range,forwardGlow);
+        // A degenerate footprint at a grazing angle must not poison the
+        // reflection mip chain. Use the base desert tone under the same
+        // atmospheric scattering when a fragment has invalid radiance.
+        if(any(greaterThanEqual(floatBitsToUint(abs(gl_FragColor.rgb)),uvec3(0x7f800000u))))
+          gl_FragColor.rgb=vec3(.18,.135,.11);
+        vec3 air=valleyAir(gl_FragColor.rgb,range,forwardGlow,vGround.y);
+        gl_FragColor.rgb=shoreLight(air,vGround.xz,ray/range,range,satellite);
         #include <tonemapping_fragment>
       `)
   }

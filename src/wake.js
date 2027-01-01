@@ -118,7 +118,7 @@ function tracks(scene,heightAt,pavement,field) {
   return (s,patches,travel)=>{
     const first=index
     for(const p of patches){
-      if(s.airborne||p.dirt<.92){p.last=p.print=null;continue}
+      if(s.airborne||s.bodyRotation||p.dirt<.92){p.last=p.print=null;continue}
       if(travel>0||(p.depth>.20&&Math.abs(s.speed)<.2))scuff(p,travel)
       // Only the rear tyres normally leave a visible tread on firm gravel.
       // A front tyre pushes up its own shallow lip when it finds soft sand.
@@ -306,14 +306,14 @@ export function wake(scene,heightAt,pavement=()=>0) {
   return (dt,s)=>{
     const excess=(s.wheelSpeed??s.speed)-s.speed
     const slip=s.airborne?0:(s.slip??0)*Math.min(1,Math.abs(excess)/.75)
-    if(!s.airborne)contacts(dt,s,slip,excess)
+    if(!s.airborne&&!s.bodyRotation)contacts(dt,s,slip,excess)
     tracksAt(s,patches,Math.abs(excess)*slip*dt)
     time+=dt
     const gust=.92+.43*Math.sin(time*1.34)+.32*Math.sin(time*2.23)
     const crosswind=-.34+.29*Math.sin(time*.79)
     const drag=1-Math.exp(-dt*2.2)
     const speed=Math.abs(s.speed)
-    if(!s.airborne)amount+=(Math.min(52,speed*3.5)+110*(s.landing??0))*dt
+    if(!s.airborne&&!s.bodyRotation)amount+=(Math.min(52,speed*3.5)+110*(s.landing??0))*dt
     while(amount>=1){
       amount--
       // Alternate contact patches even when a paved tyre emits nothing.

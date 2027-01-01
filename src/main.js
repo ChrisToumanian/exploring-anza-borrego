@@ -9,7 +9,7 @@ import {controls} from './controls.js'
 import {pauseMenu,presets,applyQuality} from './graphics.js'
 import {driver} from './drive.js'
 import {constrain} from './boundary.js'
-import {findRecovery,footingScore} from './recovery.js'
+import {searchRecovery,footingScore} from './recovery.js'
 import {driveLoop} from './drive-loop.js'
 import {gpuPace} from './gpu-guard.js'
 import {sceneRedraw} from './redraw.js'
@@ -27,7 +27,10 @@ import {inspectionStart,fieldCamera} from './inspection.js'
 import {tiltedSlab} from './slab.js'
 import {landmarks} from './landmarks.js'
 import {roadside} from './roadside.js'
+import {bridgeRails} from './bridge-rails.js'
+import {mainStreet} from './main-street.js'
 import {ocotillo} from './ocotillo.js'
+import {mountPlate} from './plate.js'
 import {loadGroup} from './load-group.js'
 
 const start=arrival(new URLSearchParams(location.search).get('start'))??{...startAtFold}
@@ -91,7 +94,7 @@ export async function run(progress,signal){
   const landscape=()=>progress(.08+.40*terrain+.14*sky)
   landscape()
   const [land,illuminate]=await Promise.all([
-    createLand(scene,start,renderer,f=>{terrain=f;landscape()},camera.position),
+    createLand(scene,start,renderer,f=>{terrain=f;landscape()},camera.position,signal),
     light(scene,renderer,f=>{sky=f;landscape()},level)
   ])
   progress(.65)
@@ -100,56 +103,106 @@ export async function run(progress,signal){
   const slab=tiltedSlab(scene,land.sand)
   let rockAt=()=>-Infinity
   const sites=ocotillo(scene,land.heightAt,land.pavement)
-  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z),sites.rockAt(x,z))
+  const rails=bridgeRails(scene,land.heightAt,land.pavement)
+  const eventSite=mainStreet(scene,land.heightAt)
+  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z),
+    sites.rockAt(x,z),rails.heightAt(x,z),eventSite.rockAt(x,z))
   const omitPhoto=profile&&new URLSearchParams(location.search).has('noProjection')
   const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields,omitPhoto))
   progress(.70)
   const [rover,desert]=await loadGroup([
     createDefender(ground,land.sand),
-    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab)
+    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab,eventSite.exclude)
   ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
   sites.grain=desert.grain
+  eventSite.atlas=desert.atlas
+  eventSite(start.x,start.z)
   sites(start.x,start.z)
   scene.add(rover.root)
+  rover.setPaint(menu.paint)
+  const setPlate=mountPlate(rover.root,menu.plate,menu.legacy)
+  signal.addEventListener('abort',()=>setPlate.dispose(),{once:true})
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
   applyQuality(level,scene,land,desert)
   const redraw=sceneRedraw(scene,land,camera,reflect)
-  const sim=driver(start,heightAt,surfaceAt,land.soilAt,land.pavement)
+  const sim=driver(start,heightAt,surfaceAt,land.soilAt,rails.pavement)
   const s=sim.state
-  const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z))
+  sim.shift({manual:menu.manual})
+  rails.attach(s)
+  const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z),
+    eventSite.wallDistance(x,y,z),rails.wallDistance(x,y,z))
   let follow=chase(camera,s,ground,distanceToRock)
-  function placeVehicle(pose){
+  function placeVehicle(pose,mapArrival=false){
     wheelTravel=0
-    sim.reset(pose)
+    // A map click on a bridge targets its deck. During a local recovery
+    // the current height still distinguishes a wash from the road above.
+    if(mapArrival)pose=rails.arrival(pose)
+    try{sim.reset(pose)}
+    finally{if(mapArrival)rails.attach(s)}
     s.anticline=false
     s.view=undefined
     follow=chase(camera,s,ground,distanceToRock)
   }
-  function recoverVehicle(){
+  async function recoverVehicle(){
+    if(switching||travelling||!paused)return
+    travelling=true
+    menu.searching(true)
     const rejected=[]
-    for(let attempt=0;attempt<4;attempt++){
-      const pose=findRecovery(s,heightAt,distanceToRock,rejected)
-      if(!pose)break
-      // Farther candidates may have been outside the tyre collision cache.
-      desert.update(pose.x,pose.z,pose.heading)
-      if(!Number.isFinite(footingScore(pose,heightAt,distanceToRock))){
-        rejected.push(pose)
-        continue
-      }
-      placeVehicle(pose)
-      return true
+    let moved=false
+    const placeScenery=({x,z,heading,clearance})=>{
+      sites(x,z,true)
+      eventSite(x,z,true)
+      desert.invalidate()
+      desert.update(x,z,heading,clearance)
     }
-    desert.update(s.x,s.z,s.heading,s.clearance)
-    return false
+    try{
+      for(let attempt=0;attempt<6;attempt++){
+        const pose=await searchRecovery(s,heightAt,distanceToRock,rejected,land.heightAt,signal)
+        if(!pose)break
+        // Load the final pages, props and near-tyre rocks before committing
+        // to the new position. A distant bare DEM can miss a ledge or fence.
+        await land.prepareTravel(pose.x,pose.z)
+        signal.throwIfAborted()
+        placeScenery(pose)
+        if(Number.isFinite(footingScore(pose,heightAt,distanceToRock))){
+          placeVehicle(pose)
+          moved=true
+          instruments.invalidate()
+          break
+        }
+        rejected.push(pose)
+        await land.prepareTravel(s.x,s.z)
+        placeScenery(s)
+      }
+    }catch(error){
+      if(!signal.aborted){
+        console.warn('Recovery failed',error)
+        await land.prepareTravel(s.x,s.z).catch(console.warn)
+        placeScenery(s)
+      }
+    }finally{
+      menu.searching(false)
+      travelling=false
+      input.release()
+      if(!signal.aborted){
+        resumePending=menu.recover(()=>moved)
+        accumulator=0
+        resized=true
+        reflect.invalidate()
+        loop.reset()
+      }
+    }
   }
-  const dust=wake(scene,ground,land.pavement)
+  const dust=wake(scene,ground,rails.pavement)
   const points=landmarks(scene,land.heightAt)
   const shoulders=roadside(scene,land.heightAt,land.pavement)
   let launch,accumulator=0,wheelTravel=0,ready=false,frames=0,since=performance.now()
   let observations=0,submissions=0,period=0
-  const instruments=createInstruments(land.heightAt,teleport)
+  const instruments=createInstruments(land.heightAt,teleport,()=>input.toggleRange?.())
+  const shiftMessage=document.getElementById('shift-message')
+  let shiftHint=0
   const motor=dieselDrive()
   let time=0,paused=false
   let switching=false,resumePending=false,travelling=false
@@ -160,16 +213,21 @@ export async function run(progress,signal){
     try{
       await land.prepareTravel(x,z)
       sites(x,z,true)
+      eventSite(x,z,true)
+      const landing=eventSite.arrival(x,z,s.heading)
+      x=landing[0]
+      z=landing[1]
       // Place the tyres on the clicked terrain, including off-trail rocks.
       // Only the pause-menu recovery action searches for flatter ground.
       desert.invalidate()
       desert.update(x,z,s.heading)
-      placeVehicle({x,z,heading:s.heading})
+      placeVehicle({x,z,heading:s.heading},true)
       instruments.invalidate()
       launch=undefined
     }catch(error){
       land.update(s.x,s.z,0)
       sites(s.x,s.z,true)
+      eventSite(s.x,s.z,true)
       desert.invalidate()
       desert.update(s.x,s.z,s.heading,s.clearance)
       throw error
@@ -215,12 +273,9 @@ export async function run(progress,signal){
       c.pause=true
       dt=0
     }
-    if(paused&&c.reset&&menu.recover(recoverVehicle)){
-      // Show the safe pose before advancing the simulation again.
-      c.pause=true
-      dt=0
-      resized=true
-      reflect.invalidate()
+    if(paused&&c.reset){
+      recoverVehicle()
+      return
     }
     // During a drag the menu previews the resolution without redrawing
     // the world. Pay for only the final selection, never the intervening stops.
@@ -230,10 +285,18 @@ export async function run(progress,signal){
     }
     if(c.pause){
       launch=undefined
+      shiftMessage.hidden=true
+      shiftHint=0
       paused=!paused
       instruments.pause(paused)
       menu.pause(paused,c.menuAxis)
-      if(paused)engine.mute()
+      if(paused)engine.mute?.()
+      else{
+        if(s.manual!==menu.manual)sim.shift({manual:menu.manual})
+        rover.setPaint(menu.paint)
+        setPlate(menu.plate,menu.legacy)
+        resized=true
+      }
       accumulator=0
     }
     if(paused&&ready){
@@ -258,6 +321,13 @@ export async function run(progress,signal){
         if(!full)launch=undefined
       }
     }
+    if(c.shiftUp||c.shiftDown||c.toggleRange){
+      const notice=sim.shift(c)
+      shiftMessage.textContent=notice||''
+      shiftMessage.hidden=!notice
+      shiftHint=notice?2.3:0
+    }
+    if(shiftHint>0&&((shiftHint-=dt)<=0||s.overturned))shiftMessage.hidden=true
     accumulator+=dt
     while(accumulator>=fixed) {
       sim.step(fixed,c)
@@ -267,15 +337,18 @@ export async function run(progress,signal){
     }
     const changed=land.update(s.x,s.z,dt)
     sites(s.x,s.z,changed)
+    eventSite(s.x,s.z,changed)
     if(changed)desert.invalidate()
     updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
     const particles=dust(dt,s)
     points(s.x,s.z)
     shoulders(s.x,s.z,changed)
+    rails(s.x,s.z,changed)
     time+=dt
     const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
-    if(!paused)engine(s,c,land.pavement(s.x,s.z),rpm)
+    if(s.overturned)engine.mute?.()
+    else if(!paused)engine(s,c,rails.pavement(s.x,s.z),rpm)
     instruments.update(dt,s,gear,rpm)
     const requested=redraw(now,s,c,particles,changed,resized||!ready||still)
     const present=requested&&pace.ready(now,level===0?30:60)
@@ -296,7 +369,8 @@ export async function run(progress,signal){
     }
     if(!present)return
     rover.root.position.set(s.x,s.y,s.z)
-    rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
+    if(s.bodyRotation)rover.root.quaternion.copy(s.bodyRotation)
+    else rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
     rover.update({...s,dt,wheelTravel})
     wheelTravel=0
     contact()

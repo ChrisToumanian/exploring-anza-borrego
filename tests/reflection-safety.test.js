@@ -6,13 +6,14 @@ import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {rigDefender} from '../src/defender.js'
 import {probeSafety} from '../src/reflection.js'
 
-test('the probe threshold rejects precisely the non-finite half-float encodings',()=>{
+test('all half-float encodings outside the positive scene radiance range use the fallback',()=>{
   const threshold=Number(probeSafety.match(/uvec3\((0x[\da-f]+)u\)/i)[1])
   const f=new Float32Array(1),bits=new Uint32Array(f.buffer)
   for(let word=0;word<65536;word++){
     const value=DataUtils.fromHalfFloat(word)
-    f[0]=Math.abs(value)
-    assert.equal(bits[0]>=threshold,!Number.isFinite(value))
+    f[0]=value
+    // Reject both signs of NaN and the negative sign bit, including -0.
+    assert.equal(bits[0]>threshold,word>=0x8000||!Number.isFinite(value)||value>32)
   }
 })
 

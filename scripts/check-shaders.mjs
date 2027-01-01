@@ -129,8 +129,10 @@ async function check(name,mesh){
   if(!result.ok)throw Error(result.diagnostics.map(formatDiagnostic).join('\n'))
   const textures=result.program.uniforms.filter(u=>u.type.includes('sampler'))
   const units=stage=>textures.reduce((n,u)=>n+(u.stages.includes(stage)?u.size:0),0)
+  assert.ok(units('vertex')<=16&&units('fragment')<=16,name+' exceeds per-stage texture budget')
+  assert.ok(textures.reduce((n,u)=>n+u.size,0)<=16,name+' exceeds 16 distinct Three.js texture bindings')
   if(material===horizon.material){
-    for(const id of ['horizon','ranges','satellite','atlas','sunAtlas'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+    for(const id of ['horizon','ranges','satellite','lakeSky','rangesDusk','sunAtlas'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
   }else if(material===slab.material){
     for(const id of ['map','aggregates'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
   }else if(material===foldMesh.material){

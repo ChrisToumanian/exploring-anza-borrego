@@ -1,6 +1,16 @@
 # Defender 90 300Tdi speed calibration
 
-The [driving model](../src/drive.js) uses the European manual diesel configuration. The [engine and gearbox](../src/powertrain.js) automatically operate a five-speed manual for the existing pedals. The user does not have to select a gear.
+The [driving model](../src/drive.js) uses the European diesel configuration. The [engine and gearbox](../src/powertrain.js) operate the five-speed manual automatically by default.
+
+## Choosing a gear and range
+
+In the pause menu choose **Manual** to hold the current forward gear. Use Q or Numpad − to shift down, E or Numpad + to shift up. On a standard Xbox controller use X and B. Choose **Automatic** in the pause menu to return shifting to the game. The reverse pedal still brakes through a brief stop before reversing. Pressing the forward pedal again returns to the selected forward gear. A reset or map move keeps the selected mode and range and starts in first gear.
+
+Press L, click the range display or press Y on the controller to switch between high and low at 5 mph or less. Low works with either shifting mode. The [Land Rover LT230 service information, ratios table](https://discoii.wordpress.com/wp-content/uploads/2012/02/lt230-transfer-box.pdf#page=6) gives 3.32 for Defender 90 low range. Against the 1.41 high gear set assumed here, that delivers 2.35 times the wheel torque before traction and clutch limits at the same crank torque. This combination is a modelling choice. The source lists multiple transfer boxes.
+
+On firm level ground, first held at full throttle settles near 22.3 mph in high or 9.4 mph in low. Quarter throttle in low first gives about 3.6 mph. Low pedal travel sets an approximate engine governor target between idle and 4,500 rpm. Low gearing also limits clutch take-up on level surfaces and adds engine braking on overrun. A downshift that would exceed 4,400 rpm is refused. Both gear and range changes wait for ground contact and are unavailable while overturned. There is no separate clutch or stall control.
+
+Manual and low-range runs use the selected physical ratios for torque on hills. In default automatic high the existing steep-bank assist remains available. Automatic shifting on sand checks for an estimated 8% reserve over resistance in the next ratio before a routine upshift. Run `node --test tests/manual.test.js tests/soil-drive.test.js` to reproduce the ratio, RPM, shift, reverse, range, slope and sand checks.
 
 ## Period evidence
 
@@ -28,20 +38,20 @@ Estimated drivetrain efficiency is 85.5%. The rolling coefficient is 0.019, air 
 
 Full pedal starts use clutch slip toward peak torque. The initial pedal curve gives controllable low-speed response. Shift points depend on load. An upshift takes 0.31 s into second and 0.47 s into the higher gears, including 0.10 s to reapply torque. A downshift takes 0.18 s. Hysteresis and a 1.25 s minimum hold prevent hunting, with overrides for a hard stop or excessive revs. Spinning tyres can raise indicated rpm but cannot command an upshift. The existing automatic low-range crawl and traction limit still handle steep banks. This is a blended off-road approximation. A fast approach stays in high range on a launch ramp.
 
-The [instruments](../src/instruments.js) read the physical gear and estimated crank rpm. The needle stops at the existing 4,000 rpm dial limit. The [audio](sound.md) retains its three independent pitch bands to preserve the recorded diesel sound. Audible changes can occur at different times from a physical shift. The speedometer uses absolute ground speed in metres per second times 3,600 / 1,609.344, rounded to the nearest mph. Wheelspin does not add to the displayed speed.
+The [instruments](../src/instruments.js) read the physical gear and estimated crank rpm. In manual or low range the [audio](sound.md) follows the same estimated engine RPM through shifts and slip. Default automatic high retains three broad audio bands to preserve the existing sound, so audible changes in that mode can occur at different times from a physical shift. The speedometer uses absolute ground speed in metres per second times 3,600 / 1,609.344, rounded to the nearest mph. Wheelspin does not add to the displayed speed.
 
 ## World scale and field checks
 
 The [terrain packer](../scripts/terrain.py) maps X to easting minus 550,000 and Z to 3,650,000 minus northing in WGS 84 / UTM zone 11N. One scene unit is one projected metre. At the fold start, X 32573.32 and Z −1431.27 correspond to approximately 32.998173° N, 116.116100° W. A pyproj WGS84 inverse-geodesic check 1,000 projected metres south measures 1,000.316 m. The game retains the survey grid. On a constant grade, planar travel is speed times elapsed time divided by the hypotenuse of one and the grade. The three-dimensional distance matches integrated speed in both directions. The frame loop caps a frame at 90 ms, so severe stalls slow simulated time.
 
-- All four tyre footprints sample the pavement blend. Fully compacted dirt adds an estimated 0.016 × gravity plus 0.005 × speed in m/s² of rolling resistance, eased in between 2.5 and 9 m/s. The asphalt calculation discounts 1/64 m of cross-axle noise from the 1/16 m elevation grid for resistance alone. The tyres still follow the actual surface. The synthetic, level asphalt, packed path, loose and soft-sand runs reach 87.4, 74.5, 61.0 and 50.5 mph respectively after 180 s. Real wash terrain and turning add further losses.
-- The [surveyed lower Fish Creek runs](../tests/lower-drive.test.js) cover the approximately 873 m line and two shoulder variations toward Wind Caves. With the 9 m/s pursuit controller, all three made one upshift and stayed in second. Speed after the launch phase ranged from 8.35 to 9.19 m/s. The largest sampled tread error was 10.23 mm.
-- The Fish Creek bank test reaches about 1.47 m peak clearance and 1.15 s in flight. The existing steep climb, braking, reverse and full-canyon route tests also pass. The fold and inspection tests retain their original distance and clearance requirements and now allow 2.10 s and 4.25 s of acceleration respectively.
+- All four tyre footprints sample the pavement blend. Fully compacted dirt adds an estimated 0.016 × gravity plus 0.005 × speed in m/s² of rolling resistance, eased in between 2.5 and 9 m/s. The asphalt calculation discounts 1/64 m of cross-axle noise from the 1/16 m elevation grid for resistance alone. The tyres still follow the actual surface. The synthetic, level asphalt, packed path, loose and soft-sand runs reach 87.4, 74.5, 61.0 and 31.8 mph respectively after 180 s. Real wash terrain and turning add further losses.
+- The [surveyed lower Fish Creek runs](../tests/lower-drive.test.js) cover the approximately 873 m line and two shoulder variations toward Wind Caves. With the 9 m/s pursuit controller, all three made one upshift and stayed in second. Speed after the launch phase ranged from 8.34 to 9.19 m/s. The largest sampled tread error was 8.78 mm.
+- The Fish Creek bank test reaches about 1.47 m peak clearance and 1.15 s in flight. The existing steep climb, braking, reverse and full-canyon route tests also pass. The fold and inspection tests retain their original distance and clearance requirements and allow 2.10 s and 4.25 s of acceleration respectively, with up to 5 s for sandy inspection approaches.
 - A full-lock turn starting at 39 m/s reaches about 9.65 m/s² sideways on firm ground. The previous minimum yaw rate would have produced 15.2 m/s² at this speed.
 
 ## Driving on the map
 
-The local [Split Mountain Road check](http://127.0.0.1:5178/?check=pavement) points north along a mostly straight, gently descending section inside the boundary. The start sits on the centreline for measurement. The packaged game always starts by the anticline. Keep the highway and S2 limits in place.
+The local [Split Mountain Road check](http://127.0.0.1:5178/?check=pavement) points north along a mostly straight, gently descending section inside the boundary. The start sits on the centreline for measurement. The packaged game starts by the anticline by default. A named destination in the URL overrides this start. Use [Blowsand Hill](http://127.0.0.1:5178/?start=blowsand) to try the low range on a surveyed climb.
 
 The [1.4 km test](../tests/paved-drive.test.js) advances the actual solver on the regional elevation tiles with the trail masks and soil model. It reaches 60 mph in 13.50 seconds, crosses 276.8 m at 14.8 seconds and peaks at 85.71 mph by the test endpoint. Integrated speed gives 1,400.18 m over 1,400.06 m of map travel. These figures describe the grade at the test site.
 

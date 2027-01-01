@@ -63,6 +63,8 @@
 </section>
 <canvas id="world" aria-label="Drive in Anza Borrego. WASD or arrows, drag to look, scroll to zoom. Controller triggers and sticks."></canvas>
 <div id="instruments">
+  <div id="overturned" role="status" hidden>Press <strong>Esc</strong> or <strong>Start</strong> and choose <strong>Reset vehicle</strong></div>
+  <div id="shift-message" role="status" hidden></div>
   <div id="trail-panel">
     <canvas id="trails" aria-label="North-up map. Scroll to zoom, click anywhere in the playable area to teleport."></canvas>
     <svg id="trail-heading" viewBox="-16 -16 32 32" aria-hidden="true">
@@ -91,11 +93,47 @@
         <tr><td>Brake &amp; reverse</td><td><kbd>S</kbd> or <kbd>↓</kbd></td><td><kbd>LT</kbd> Left trigger</td></tr>
         <tr><td>Steer</td><td><kbd>A</kbd> <kbd>D</kbd> or <kbd>←</kbd> <kbd>→</kbd></td><td>Left stick</td></tr>
         <tr><td>Hold brake</td><td><kbd>Space</kbd></td><td><kbd class="round">A</kbd> Bottom button</td></tr>
+        <tr><td>Manual down / up</td><td><kbd>Q</kbd> / <kbd>E</kbd> or Num <kbd>−</kbd> / <kbd>+</kbd></td><td><kbd class="round">X</kbd> / <kbd class="round">B</kbd></td></tr>
+        <tr><td>High / low range</td><td><kbd>L</kbd> or click range</td><td><kbd class="round">Y</kbd> At 5 mph or less</td></tr>
         <tr><td>Look around</td><td>Drag mouse</td><td>Right stick</td></tr>
         <tr><td>Camera zoom</td><td>Scroll outside map</td><td><kbd>LB</kbd> <kbd>RB</kbd> Bumpers</td></tr>
         <tr><td>Minimap</td><td colspan="2">Scroll to zoom · Click to teleport</td></tr>
       </tbody>
     </table>
+    <div id="customize">
+      <div id="paint-options" role="radiogroup" aria-labelledby="paint-label">
+        <div><strong id="paint-label">Body color</strong> <span id="paint-name" aria-live="polite">Green</span></div>
+        <div id="swatches">
+          <input id="paint-Black" name="paint" type="radio" value="Black" aria-label="Black" title="Black">
+          <input id="paint-Silver" name="paint" type="radio" value="Silver" aria-label="Silver" title="Silver">
+          <input id="paint-White" name="paint" type="radio" value="White" aria-label="White" title="White">
+          <input id="paint-Tan" name="paint" type="radio" value="Tan" aria-label="Tan" title="Tan">
+          <input id="paint-Green" name="paint" type="radio" value="Green" aria-label="Green" title="Green" checked>
+          <input id="paint-Blue" name="paint" type="radio" value="Blue" aria-label="Blue" title="Blue">
+          <span aria-hidden="true"><kbd>LB</kbd> <kbd>RB</kbd></span>
+        </div>
+      </div>
+      <div id="plate-options">
+        <div class="plate-head">
+          <label for="registration">California plate <kbd aria-hidden="true" class="round">A</kbd></label>
+          <span>Style <kbd aria-hidden="true" class="round">B</kbd></span>
+        </div>
+        <div id="plate-label">
+          <input id="registration" type="text" maxlength="7" placeholder="BORREGO" autocomplete="off" autocapitalize="characters" spellcheck="false" aria-describedby="plate-hint">
+          <div id="plate-styles" role="radiogroup" aria-label="Plate style">
+            <label title="White with blue lettering"><input type="radio" id="plate-white" name="plate-style" aria-label="White" checked><span aria-hidden="true">ABC</span></label>
+            <label title="Black with gold lettering"><input type="radio" id="plate-black" name="plate-style" aria-label="Black"><span aria-hidden="true">ABC</span></label>
+          </div>
+        </div>
+        <span id="plate-hint">Up to 7 letters, numbers or spaces</span>
+      </div>
+    </div>
+    <div id="shifting" role="radiogroup" aria-labelledby="shift-label">
+      <span id="shift-label">Shifting</span>
+      <span class="shift-keys" aria-hidden="true"><kbd>M</kbd> <kbd class="round">X</kbd></span>
+      <label><input type="radio" name="shifting" id="mode-auto" value="auto" checked><span>Automatic</span></label>
+      <label><input type="radio" name="shifting" id="mode-manual" value="manual"><span>Manual</span></label>
+    </div>
     <div id="graphics">
       <div class="graphics-row">
         <label for="graphics-level">Graphics quality</label>

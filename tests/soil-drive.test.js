@@ -116,3 +116,40 @@ test('sand does not move a ledge or lift one wheel over an obstacle',()=>{
     assert.ok(s.y>=99.945 && s.y<=100)
   }
 })
+
+test('deep sand costs momentum but all deposits release the vehicle on a firm exit',()=>{
+  let previous=Infinity
+  for(const softness of [0,.55,.75,.90,1]){
+    let soft=softness
+    const sim=driver(start,flat,wash,()=>soft),s=sim.state
+    run(sim,idle,360)
+    const settled=s.sink[0]
+    assert.ok(Math.abs(settled-softness*(.036+.007*softness**2))<1e-5)
+    run(sim,forward,120)
+    const speed=s.speed
+    assert.ok(speed>3&&speed<previous)
+    previous=speed
+    if(softness===1)assert.ok(s.sink[2]>.05&&speed<4)
+    soft=0
+    run(sim,forward,120)
+    assert.ok(s.speed>speed+3&&s.slip===0)
+    assert.deepEqual(s.sink,[0,0,0,0])
+  }
+})
+
+test('low range gives a controlled escape from a soft uphill pocket in both directions',()=>{
+  for(const dir of [-1,1]){
+    const hill=(_,z)=>100+dir*.52*(start.z-z)
+    const sim=driver(start,hill,wash,()=>.95)
+    sim.shift({manual:true})
+    const command=dir===1?forward:back
+    const s=run(sim,command,240),speed=dir*s.speed
+    assert.ok(speed<1.1&&s.slip>.14)
+    run(sim,{...idle,brake:1},120)
+    assert.equal(sim.shift({toggleRange:true}),undefined)
+    run(sim,command,480)
+    assert.ok(s.lowRange&&dir*s.speed>2.7&&s.slip<.14)
+    assert.ok(s.y>104&&!s.bodyRotation&&!s.airborne)
+    assert.ok(s.sink.every(d=>d>.03&&d<=.055))
+  }
+})

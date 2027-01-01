@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {Texture,Box3,WebGLCoordinateSystem,ShaderLib} from 'three'
 import {rigDefender} from '../src/defender.js'
+import {paints} from '../src/customization.js'
 import {mountReflections} from '../src/reflection.js'
 import {driver,axle,width,radius} from '../src/drive.js'
 
@@ -45,6 +46,33 @@ test('supplied exterior, smoke glass, lamps and individually suspended hubs',asy
   for(const m of meshes.filter(m=>m.morphTargetInfluences)){
     const front=m.name.includes('SuspensionFront')
     assert.deepEqual(m.morphTargetInfluences,front?offsets.slice(0,2):offsets.slice(2))
+  }
+})
+
+test('six paint finishes change only the body and matching bonnet reflection, with badges hidden',async()=>{
+  const {scene}=await loadDefender()
+  const {root,setPaint}=rigDefender(scene)
+  const parts=new Map(),materials=new Map()
+  scene.traverse(o=>{
+    if(o.isMesh)parts.set(o.userData.sourceId,root.getObjectByName(o.name))
+  })
+  for(const id of [142,150,161])assert.equal(parts.get(id).visible,false)
+  for(const id of [176,188,77])assert.equal(parts.get(id).visible,true)
+  root.traverse(o=>{
+    if(o.material?.color)materials.set(o.material,[o.material.color.getHex(),o.material.metalness,o.material.roughness])
+  })
+  const shader={...ShaderLib.physical,uniforms:{}}
+  parts.get(163).material.onBeforeCompile(shader)
+  assert.equal(Object.keys(paints).length,6)
+  for(const [finish,color] of [...Object.entries(paints),['Unknown',paints.Green]]){
+    setPaint(finish)
+    assert.equal(shader.uniforms.bonnetColor.value.getHex(),color)
+    for(const [m,initial] of materials){
+      if(m.name==='BodyColour_Mat1'){
+        assert.equal(m.color.getHex(),color)
+        assert.equal(m.metalness,finish==='Silver'?.33:0)
+      }else assert.deepEqual([m.color.getHex(),m.metalness,m.roughness],initial,m.name)
+    }
   }
 })
 
@@ -109,13 +137,13 @@ test('glass, body, mirrors and rims share only completed reflection captures',as
     }
   }
   meshes[0].visible=false
+  const visibility=meshes.map(mesh=>mesh.visible)
   const reflect=mountReflections(renderer,scene,root)
   function frame(){
     reflect()
     assert.equal(renderer.shadowMap.autoUpdate,true)
     assert.equal(target,original)
-    assert.equal(meshes[0].visible,false)
-    assert.ok(meshes.slice(1).every(m=>m.visible))
+    assert.deepEqual(meshes.map(mesh=>mesh.visible),visibility)
     assert.ok(glass.value?.isCubeTexture)
     for(const binding of bindings)assert.equal(binding.value,glass.value)
   }
