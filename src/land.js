@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
+import {washDatum} from './wash.js'
 import {trails} from './trails.js'
 import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
@@ -54,8 +55,8 @@ function decoder() {
   })
 }
 
-// Keep the photographed rock and the scanned aggregate in texture arrays.
-// This leaves a unit free for the measured ledges' 3D skylight field.
+// Pack the three aggregate scans together. The terrain and paint share
+// the sand layer, leaving one texture unit for the wash elevation field.
 function repeat(t){
   t.wrapS=t.wrapT=THREE.RepeatWrapping
   t.minFilter=THREE.LinearMipmapLinearFilter
@@ -65,8 +66,8 @@ function repeat(t){
   t.needsUpdate=true
   return t
 }
-async function materialPair(width,height,names){
-  const buffer=new Uint8Array(width*height*8)
+async function materialArray(width,height,names){
+  const buffer=new Uint8Array(width*height*4*names.length)
   const canvas=document.createElement('canvas')
   canvas.width=width
   canvas.height=height
@@ -78,16 +79,14 @@ async function materialPair(width,height,names){
     buffer.set(ctx.getImageData(0,0,width,height).data,index*width*height*4)
     t.dispose()
   }))
-  return repeat(new THREE.DataArrayTexture(buffer,width,height,2))
+  return repeat(new THREE.DataArrayTexture(buffer,width,height,names.length))
 }
 async function materials(){
-  const [sand,aggregate,rock]=await Promise.all([
-    loadImage('materials/gravelly_sand.jpg'),
-    materialPair(2048,2048,['dry_ground_rocks','quarry_wall_02']),
-    materialPair(3072,960,['fish_creek','shelves'])
+  const [aggregate,rock]=await Promise.all([
+    materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand']),
+    materialArray(3072,960,['fish_creek','shelves'])
   ])
-  sand.flipY=true
-  return {scan0:{value:repeat(sand)},aggregateFields:{value:aggregate},rockFields:{value:rock}}
+  return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
 
 export async function createLand(scene,start,renderer) {
@@ -174,6 +173,7 @@ export async function createLand(scene,start,renderer) {
   tileZ=round(start.z/size)-1
   const [rangeData,sat,detail]=await Promise.all([coarse,satellite,maps,setTiles(tileX,tileZ)])
   await corridor
+  uniforms.washDatum={value:washDatum(gorge)}
   uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
   uniforms.satellite={value:sat}
@@ -226,5 +226,5 @@ export async function createLand(scene,start,renderer) {
     seen=revision
     return changed
   }
-  return {heightAt,surfaceAt,wallDistance:rings.wallDistance,rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.scan0.value,update,light:v=>uniforms.sunlight.value=v}
+  return {heightAt,surfaceAt,wallDistance:rings.wallDistance,rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
 }

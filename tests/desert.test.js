@@ -4,6 +4,47 @@ import * as THREE from 'three'
 import { createDesert } from '../src/desert.js'
 import { clastBlend } from '../src/clasts.js'
 
+test('shrubs share a continuous crown and transmit light without brightening the whole plant', async t => {
+  t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture())
+  const scene = new THREE.Scene()
+  const desert = await createDesert(scene, () => 0, () => ({ r: 175, g: 142, b: 119 }))
+  t.after(() => desert.dispose())
+  for (const name of ['Creosote', 'Silver scrub', 'Dry bursage', 'Dry branches', 'Straw', 'Ocotillo', 'Shale']) {
+    const { material } = scene.getObjectByName(name)
+    const shader = { ...THREE.ShaderLib.lambert, uniforms: {} }
+    material.onBeforeCompile(shader)
+    const { vertexShader, fragmentShader } = shader
+    if (name === 'Ocotillo' || name === 'Shale') {
+      assert.match(fragmentShader, /#include <lights_lambert_pars_fragment>/)
+      assert.equal(material.alphaToCoverage, false)
+      continue
+    }
+    assert.equal(material.alphaToCoverage, true)
+    assert.equal(material.depthWrite, true)
+    assert.match(fragmentShader, /smoothstep\(alphaTest - edge, alphaTest \+ edge/)
+    assert.match(vertexShader, /objectNormal = vec3\(position\.x,/)
+    assert.match(vertexShader, /vNormal = transformedNormal;/)
+    assert.match(fragmentShader, /normal \*= faceDirection;/)
+    assert.match(fragmentShader, /#include <lights_fragment_begin>/)
+    // Read back the coefficients in the compiled hook. With incidence
+    // varying uniformly from -1 to +1, the Lambert mean is 1/4.
+    const variance = Number(fragmentShader.match(/incidence \* incidence \+ ([.\d]+)/)[1])
+    const [, reflect, transmit] = fragmentShader.match(/directLight\.color \* \(([.\d]+) \* front \+ vec3\(([^)]+)\) \* back/)
+    assert.ok(variance > 0)
+    for (const tint of transmit.split(',').map(Number)) {
+      let mean = 0
+      for (let i = 0; i < 100; ++i) {
+        const cosine = (i + .5)/50 - 1
+        const spread = Math.sqrt(cosine*cosine + variance)
+        const light = .5 * (reflect * (spread + cosine) + tint * (spread - cosine))
+        assert.ok(light > .04 && light < 1)
+        mean += light / 100
+      }
+      assert.ok(Math.abs(mean - .25) < .025)
+    }
+  }
+})
+
 test('the uphill horizon follows the bank and changes lighting without moving plants', async t => {
   t.mock.method(THREE.TextureLoader.prototype, 'loadAsync', async () => new THREE.Texture())
   const scene = new THREE.Scene()

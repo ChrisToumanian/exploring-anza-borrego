@@ -1,7 +1,7 @@
 uniform sampler2D satellite,a0,a1,a2,a3;
 uniform float sunlight;
 uniform vec3 skySun;
-uniform sampler2D scan0,roadMap;
+uniform sampler2D roadMap;
 uniform highp sampler2DArray aggregateFields;
 uniform highp sampler2DArray rockFields;
 uniform highp sampler2DArray localDEM;
@@ -122,6 +122,25 @@ vec3 gravelLens(vec3 p,float r,float wear){
     float protrusion=skin*(1.-.47*d*d)*(.55+.45*chosen.z)-.16*groove;
     return vec3(protrusion,skin*(chosen.x-.46+.27*q.y),groove);
 }
+// Sediment scours broad, smoother pockets across low channel walls.
+// Return abrasion, sheltered groove, signed relief and mineral staining.
+vec4 lowRock(vec3 p,float relative,float footprint,vec3 speck,vec3 scratches){
+    vec3 broad=warpRock(p.xz*.091);
+    vec3 local=warpRock(p.zx*.31+vec2(5.71,-6.24));
+    float bed=relative+.61*local.x+.16*speck.g+.065*scratches.r;
+    float limit=3.18+2.02*broad.z+1.47*local.z;
+    float sanded=(1.-smoothstep(limit-1.,limit+1.93,bed))*(.78+.39*broad.y);
+    // A little edge damage from the wall photos breaks the continuity
+    // of the contact at centimetre scale.
+    vec3 stone=p+vec3(0.,.046*speck.x+.025*scratches.y,0.);
+    vec4 joint=channelBed(stone,relative,footprint);
+    float bowl=smoothstep(-.04,.47,local.g+.44*broad.z+.11*speck.x);
+    float d=relative+.54*local.z+.23*speck.r+.045*scratches.r;
+    float arch=1.-smoothstep(.0,.71,abs(d-.63));
+    float stain=.093*local.z+.085*speck.r+.055*scratches.r+.119*broad.g;
+    stain+=.14*(1.-smoothstep(.23,.73,d))-.11*arch*bowl;
+    return vec4(sanded,joint.y,joint.x-.07*arch*bowl,stain);
+}
 vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
     // Estimate a pixel's world size without the slope discontinuity
@@ -186,11 +205,11 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float grit=clamp((.79-lum)*2.65+.29+.14*sin(dot(p,vec2(.33,.12))),.06,.95);
     grit=mix(grit,.08,wash);
     const mat2 rot=mat2(.8,-.6,.6,.8);
-    vec3 sand=texture2D(scan0,rot*p*.185).rgb;
+    vec3 sand=texture(aggregateFields,vec3(rot*p*.185,2.)).rgb;
     vec3 gravel=texture(aggregateFields,vec3(p*.132,0.)).rgb;
     vec3 grain=mix(sand,gravel,grit);
     vec3 broad=texture(aggregateFields,vec3(rot*p*.014,0.)).rgb;
-    vec3 vein=texture2D(scan0,p*.0039).rgb;
+    vec3 vein=texture(aggregateFields,vec3(p*.0039,2.)).rgb;
     // Strata bend over tens of metres. A separate, faster field varies the
     // fractures independently of bedding and across elevation contours.
     vec3 fold=washDrift(rot*p*.018);
@@ -224,7 +243,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Limit discontinuous mip selection across steep, narrow triangles.
     float estimate=log2(max(1.,length(eyePosition)*.181/sqrt(max(.17,dot(V,topo)))));
     lod=clamp(lod,estimate-.38,estimate+.55);
-    float band=1.,cutDepth=0.;
+    float band=1.,cutDepth=0.,polished=0.;
     vec2 inclusions=vec2(0.);
     float fines=0.,clastDepth=0.;
     vec3 photoSlope=vec3(0.);
@@ -343,6 +362,24 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                     band=mix(band,1.+.67*(band-1.),volume);
                 }
             }
+            float above=vStone.y-vChannel.x;
+            if(vChannel.y>0.&&above<6.){
+                float reserve=smoothstep(11.,23.,distance(vGround,vec3(32572.7,137.,-1422.8)));
+                float activeZone=vChannel.y*visible*reserve*smoothstep(-.7,.25,above)*
+                                 (1.-smoothstep(4.,6.,above))*smoothstep(.19,.67,1.-topo.y);
+                vec4 patina=lowRock(vStone,above,footprint,scree,scuff);
+                polished=activeZone*patina.x*(1.-.55*deposition.x-.30*deposition.y);
+                land*=mix(vec3(1.),vec3(1.23,1.195,1.123)*(1.+patina.w)*max(.31,1.-1.04*patina.y),polished);
+                band=mix(band,1.+.29*(band-1.)+.14*chipsTone,polished);
+                // Narrow diffuse bounce under ceilings and shade at the
+                // foot. Both vary with relief, fading through broken rock.
+                float bottom=1.-smoothstep(.08,.89,above+.22*scree.x);
+                float roofMask=smoothstep(.09,.78,-topo.y);
+                land*=vec3(1.-.23*bottom*activeZone)+vec3(.21,.13,.062)*roofMask*activeZone;
+                cutDepth=mix(cutDepth,cutDepth*.27+patina.z/.067,polished);
+                clastDepth*=1.-.49*polished;
+                photoSlope*=1.-.52*polished;
+            }
         }
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
         land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
@@ -440,7 +477,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         topo=normalize(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength));
         land*=1.+.13*survey.w*strength;
     }
-    rough*=1.-.57*wall;
+    rough*=(1.-.57*wall)*(1.-.55*polished);
     N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);

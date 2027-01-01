@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
-import {Raycaster,ShaderLib,Texture,Vector3} from 'three'
+import {DataArrayTexture,Raycaster,ShaderLib,Texture,Vector3} from 'three'
 import {rigDefender} from '../src/defender.js'
 
 async function model(scan){
@@ -37,9 +37,9 @@ test('each door recess follows a real gap in the supplied exterior, including th
   }
 })
 
-test('filtered canyon light reuses the varnish capture and preserves both paint variants',async()=>{
+test('filtered canyon light reuses the varnish capture and preserves untextured, single and array paint variants',async()=>{
   const keys=new Set()
-  for(const scan of [undefined,new Texture()]){
+  for(const scan of [undefined,new Texture(),new DataArrayTexture()]){
     const root=await model(scan)
     const material=name=>root.children.find(m=>m.material?.name===name).material
     const body=material('BodyColour_Mat1')
@@ -49,6 +49,10 @@ test('filtered canyon light reuses the varnish capture and preserves both paint 
     keys.add(body.customProgramCacheKey())
     assert.equal(uniforms.surroundings,body.userData.probe)
     assert.equal(uniforms.paintDetail?.value,scan)
+    if(scan?.isDataArrayTexture){
+      assert.match(s,/sampler2DArray paintDetail/)
+      assert.match(s,/texture\(paintDetail,vec3\(uv,2\.\),bias\)/)
+    }else assert.doesNotMatch(s,/sampler2DArray paintDetail/)
     assert.equal(s.split('uniform samplerCube surroundings').length,2)
     assert.ok(s.includes('clearcoatRadiance=mix('))
     assert.ok(s.indexOf('vec3 bounce=')>s.indexOf('#include <lights_fragment_maps>'))
@@ -60,5 +64,5 @@ test('filtered canyon light reuses the varnish capture and preserves both paint 
     assert.ok(material('Roof_Color').color.r>.7)
     assert.equal(material('Smoke glass').transparent,false)
   }
-  assert.equal(keys.size,2)
+  assert.equal(keys.size,3)
 })

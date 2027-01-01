@@ -41,6 +41,38 @@ vec3 warpRock(vec2 p){
     return mix(mix(stoneHash(f),stoneHash(f+1.),t.x),
                mix(stoneHash(f+137.),stoneHash(f+138.),t.x),t.y)-.5;
 }
+// An erodible bed dips through the wash. Set its phase in world metres
+// to keep adjacent blocks and the native bank in register. The gentler
+// northern bedding transitions to more inclined southern ledges.
+vec4 channelBed(vec3 p,float rise,float footprint){
+    vec3 body=warpRock(p.xz*.128);
+    vec3 cut=warpRock(p.zx*.39+vec2(5.71,-6.24));
+    float turn=p.z+1040.;
+    float datum=p.y+.081*p.x+.019*p.z+.089*(turn+sqrt(turn*turn+5000.));
+    vec3 fracture=warpRock(vec2(p.x*.85+p.z*.48+p.y*.35,p.z*.81-p.x*.58-p.y*.43));
+    float notch=.057*abs(fracture.z-.14)+.066*max(0.,fracture.r+.24*body.y);
+    float level=(datum+.43*body.x+.16*cut.z+notch)*.79;
+    float k=floor(level);
+    k-=float(level<k+.21+.58*stoneHash(k+396.).x);
+    vec3 a=stoneHash(k+396.),b=stoneHash(k+397.);
+    float fromLow=(level-k-.21-.58*a.x)/.79;
+    float fromHigh=(k+1.21+.58*b.x-level)/.79;
+    float seam=min(fromLow,fromHigh);
+    vec3 end=fromLow<fromHigh?a:b;
+    float cover=smoothstep(-.48,.34,body.y+cut.x*.46+.37*(end.z-.38));
+    cover*=.21+.79*smoothstep(-.31,.22,fracture.g+.31*body.z+.15*end.g);
+    float width=.014+.031*end.y;
+    float worn=smoothstep(.16,.66,rise)*(1.-smoothstep(1.3,3.65,rise+.97*body.z));
+    // The soft bed recedes under a resistant cap. Where the next bed
+    // comes within reach of the sand it acquires a thin rounded nose.
+    float groove=(1.-smoothstep(.0,width+footprint,seam))*width/(width+footprint);
+    float recess=(1.-smoothstep(.04,.34+.11*b.y,fromHigh))*smoothstep(.0,.065,fromHigh);
+    float toe=(1.-smoothstep(.08,.40,fromLow))*smoothstep(.0,.11,fromLow);
+    float hollow=recess*(.80+.51*body.g);
+    float line=(.80*groove+.49*hollow-.24*toe)*cover;
+    float form=(-.037*groove-.119*hollow+.055*toe)*cover;
+    return vec4(form,line,worn,cover);
+}
 // Broad transitions in the Split Mountain section, in relative metres.
 // See docs/lithology.md for field stops and approximate unit boundaries.
 // Red pebbly beds, angular megabreccia, lighter Lycium sandstone.

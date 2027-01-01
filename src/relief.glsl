@@ -57,8 +57,7 @@ vec3 relief(vec2 p,float height,float stepSize,float edge) {
 // Blend Catmull-Rom and cubic B-spline on the Mitchell-Netravali
 // line 2C+B=1. Compute both analytic partials from the same samples.
 // Negative outer weights preserve local contrast at a steep break.
-void wallBasis(float t,out vec4 w,out vec4 dw){
-    const float B=.25;
+void wallBasis(float t,float B,out vec4 w,out vec4 dw){
     vec4 p=vec4(t,t,1.-t,1.-t);
     vec4 c0=vec4(B/6.,1.-B/3.,1.-B/3.,B/6.);
     vec4 c1=vec4(-.5,0.,0.,-.5);
@@ -67,10 +66,10 @@ void wallBasis(float t,out vec4 w,out vec4 dw){
     w=c0+p*(c1+p*(c2+p*c3));
     dw=(c1+p*(2.*c2+p*3.*c3))*vec4(1.,1.,-1.,-1.);
 }
-vec3 wallSpline(highp sampler2DArray field,vec2 at,float page,float size,float cell){
+vec3 wallSpline(highp sampler2DArray field,vec2 at,float page,float size,float cell,vec2 basis){
     vec4 wx,wz,dx,dz;
-    wallBasis(fract(at.x),wx,dx);
-    wallBasis(fract(at.y),wz,dz);
+    wallBasis(fract(at.x),basis.x,wx,dx);
+    wallBasis(fract(at.y),basis.y,wz,dz);
     ivec2 first=clamp(ivec2(floor(at))-1,ivec2(0),ivec2(size-4.));
     vec4 h,hx;
     for(int j=0;j<4;j++){
@@ -85,7 +84,7 @@ vec3 wallSpline(highp sampler2DArray field,vec2 at,float page,float size,float c
     return vec3(-vec2(dot(hx,wz),dot(h,dz))/cell,dot(h,wz));
 }
 // At survey edges without a halo smoothly resume normal DEM sampling.
-float smoothCliff(vec2 p,float h,inout vec3 N,float weight){
+float smoothCliff(vec2 p,float h,inout vec3 N,float weight,vec2 strike){
     vec2 r=p-vec2(31872.,-4608.);
     vec2 edge=min(r,vec2(1536.,4608.)-r);
     float width=min(edge.x,edge.y);
@@ -94,7 +93,11 @@ float smoothCliff(vec2 p,float h,inout vec3 N,float weight){
         vec2 cell=fract(r/1536.)*3072.;
         float margin=min(cell.y,3072.-cell.y);
         weight*=smoothstep(32.,38.,width)*smoothstep(2.,6.,margin);
-        fit=wallSpline(corridor,cell,floor(r.y/1536.),3073.,.5);
+        // Stronger low-pass along the face. Keep more of the steep
+        // height change across the bank to preserve the measured toe.
+        float across=strike.x*strike.x/(dot(strike,strike)+.001);
+        vec2 basis=vec2(1.,.5)+vec2(-.5,.5)*across;
+        fit=wallSpline(corridor,cell,floor(r.y/1536.),3073.,.5,basis);
     }else{
         vec2 tile=(p-origin)/2048.;
         int page=clamp(int(tile.x)+2*int(tile.y),0,3);
@@ -102,7 +105,7 @@ float smoothCliff(vec2 p,float h,inout vec3 N,float weight){
         vec2 cell=fract(tile)*n;
         vec2 margin=min(cell,n-cell);
         weight*=(1.-smoothstep(-5.,0.,width))*smoothstep(2.,6.,min(margin.x,margin.y));
-        fit=wallSpline(localDEM,cell,layers[page],2049.,2048./n);
+        fit=wallSpline(localDEM,cell,layers[page],2049.,2048./n,vec2(.25));
     }
     vec3 filtered=normalize(vec3(fit.x,1.,fit.y));
     // A metre upward on a sheer cliff can be only a few centimetres

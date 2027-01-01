@@ -8,7 +8,8 @@ export function finishPaint(material, gravellySand) {
   material.clearcoatRoughness=.136
   const probe=material.userData.probe={value:null}
   const scan=gravellySand?.value??gravellySand
-  material.customProgramCacheKey=()=>scan?'defender-enamel-scan':'defender-enamel'
+  const packed=scan?.isDataArrayTexture
+  material.customProgramCacheKey=()=>packed?'defender-enamel-array':scan?'defender-enamel-scan':'defender-enamel'
   material.onBeforeCompile=shader=>{
     shader.uniforms.surroundings=probe
     if(scan)shader.uniforms.paintDetail={value:scan}
@@ -19,7 +20,10 @@ export function finishPaint(material, gravellySand) {
       uniform samplerCube surroundings;
       ${scan?'#define PAINT_SCAN':''}
       #ifdef PAINT_SCAN
-        uniform sampler2D paintDetail;
+        ${packed?`uniform highp sampler2DArray paintDetail;
+        vec3 sandGrain(vec2 uv,float bias){return texture(paintDetail,vec3(uv,2.),bias).rgb;}`:
+        `uniform sampler2D paintDetail;
+        vec3 sandGrain(vec2 uv,float bias){return texture2D(paintDetail,uv,bias).rgb;}`}
         uniform mat3 normalMatrix;
       #endif
     `+shader.fragmentShader
@@ -36,8 +40,8 @@ export function finishPaint(material, gravellySand) {
                            bodyPoint.y*1.34-.21*bodyPoint.z+.28*bodyPoint.x);
           // The scan holds normal XY in RG and relative brightness in B.
           // Positive mip biases keep both layers filtered at chase distance.
-          vec3 grain=texture2D(paintDetail,uvCoat*.235,.85).rgb;
-          float broad=texture2D(paintDetail,uvFilm*.046+.42,2.1).b;
+          vec3 grain=sandGrain(uvCoat*.235,.85);
+          float broad=sandGrain(uvFilm*.046+.42,2.1).b;
           variation=clamp(8.*(broad-.488)+3.2*(grain.b-.488),-1.,1.);
         #endif
         float height=bodyPoint.y+.077*variation;

@@ -37,6 +37,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=`
       attribute float cavity;
+      uniform highp sampler2D washDatum;
+      varying vec2 vChannel;
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
       uniform vec4 shelfZone;
@@ -93,6 +95,16 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vLight.y=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
         }
         vStone=vGround-wallOrigin;
+        vChannel=vec2(0.);
+        if(dist<126.){
+          vec2 local=q-vec2(31872.,-4608.);
+          vec2 border=min(local,vec2(1536.,4608.)-local);
+          if(min(border.x,border.y)>0.){
+            vec2 datum=textureLod(washDatum,local/vec2(1536.,4608.),0.).rg;
+            float support=smoothstep(.25,4.,datum.y)*smoothstep(0.,36.,min(border.x,border.y));
+            vChannel=vec2(datum.x/max(.001,datum.y)-wallOrigin.y,support);
+          }
+        }
         vRise=3.;
         vAxis=smoothstep(.22,.78,abs(objectNormal.z));
         vSlope=objectNormal;
@@ -102,9 +114,16 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
           float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
           vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
+          vec2 m=vec2(1.43,0.);
+          vec2 strike=vec2(elevation(q-m)-elevation(q+m),elevation(q-m.yx)-elevation(q+m.yx));
           if(!upper&&objectNormal.y<.64&&dist<85.){
             float weight=(1.-smoothstep(.34,.64,objectNormal.y))*(1.-smoothstep(38.,85.,dist));
-            altitude=smoothCliff(q,altitude,objectNormal,weight*outcrop*smoothstep(.10,.40,vRise));
+            altitude=smoothCliff(q,altitude,objectNormal,weight*outcrop*smoothstep(.10,.40,vRise),strike);
+            // The heightfield's four immediate neighbours look like a
+            // deep cavity at the foot of a near-vertical bank. Use the
+            // broader sky estimate under the projecting rock instead.
+            float sheer=(1.-smoothstep(.14,.46,objectNormal.y))*smoothstep(.50,1.31,vRise);
+            vLight.y=mix(vLight.y,.91+.17*objectNormal.y,sheer*weight*outcrop*.80);
             vSlope=objectNormal;
             vGround.y=altitude;
             vStone.y=altitude-wallOrigin.y;
@@ -112,8 +131,6 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           // Choose photographic projections from the strike over several
           // metres. Small facets keep their own lighting normals, but can
           // no longer switch between unrelated photos every half metre.
-          vec2 m=vec2(1.43,0.);
-          vec2 strike=vec2(elevation(q-m)-elevation(q+m),elevation(q-m.yx)-elevation(q+m.yx));
           float span=length(strike);
           float blend=(1.-smoothstep(56.,108.,dist))*smoothstep(.24,.83,1.-objectNormal.y);
           float axis=smoothstep(.32,.85,abs(strike.y)/max(span,.01));
@@ -123,18 +140,28 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vAxis=mix(smoothstep(.22,.78,abs(objectNormal.z)),axis,stable);
           vec4 survey=surveyAt(vGround,dist);
           float confidence=length(survey.xyz);
-          // Fill sparse near-vertical strips along the contour, never across
-          // the wash. Two chord lengths reject the regular fluting from
-          // steep returns resampled onto an oblique elevation grid.
+          // A near-vertical grid facet can be turned sharply relative to
+          // both of its neighbours. Keep the fitted rise and roll the
+          // lighting direction toward the longer baseline over low beds.
+          float height=vStone.y-vChannel.x;
+          if(!upper&&vChannel.y>0.&&height<6.){
+            float low=smoothstep(.2,1.,height)*(1.-smoothstep(2.7,6.,height));
+            float blind=low*stable*vChannel.y*outcrop*(1.-smoothstep(.12,.68,confidence));
+            vec2 broad=strike*(length(objectNormal.xz)/max(span,.01));
+            vSlope=normalize(mix(objectNormal,vec3(broad.x,objectNormal.y,broad.y),.66*blind));
+          }
+          // Keep the previous contour correction on regional terrain.
           float gap=0.;
-          if(!upper&&objectNormal.y<.42&&confidence<.70&&span>1.){
+          vec2 border=min(q-vec2(31872.,-4608.),vec2(33408.,0.)-q);
+          float regional=1.-smoothstep(0.,36.,min(border.x,border.y));
+          if(regional>0.&&!upper&&objectNormal.y<.42&&confidence<.70&&span>1.){
             vec2 tangent=vec2(strike.y,-strike.x)/span;
             float midpoint=.25*(elevation(q+.29*tangent)+elevation(q-.29*tangent)
                                +elevation(q+.51*tangent)+elevation(q-.51*tangent));
             float residual=(midpoint-altitude)*objectNormal.y;
             float w=(1.-smoothstep(.13,.42,objectNormal.y))*(1.-smoothstep(.10,.70,confidence));
             w*=smoothstep(1.,4.,span)*smoothstep(.64,.95,agrees)*(1.-smoothstep(24.,54.,dist));
-            gap=w*clamp(.69*residual,-.10,.10);
+            gap=regional*w*clamp(.69*residual,-.10,.10);
           }
           vec3 r=vStone;
           vec3 grit;
@@ -157,13 +184,22 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);
+          // Extend the low bed into the blind strip above the sand,
+          // leaving the tyre surface and scanned projections in place.
+          float above=r.y-vChannel.x;
+          if(!upper&&vChannel.y>0.&&above>0.&&above<4.&&dist<54.){
+            vec4 joint=channelBed(r,above,.09);
+            float weight=vChannel.y*joint.z*outcrop*slopeWeight*(1.-smoothstep(.07,.69,confidence));
+            float opacity=weight*(1.-smoothstep(22.,54.,dist))*(1.-.52*facies(r).x);
+            offset+=objectNormal*clamp(joint.x,-.082,.055)*opacity;
+          }
           vGround+=offset;
           vStone+=offset;
         }
-        skylight=mix(shelter(vGround+objectNormal*.43,objectNormal),1.,smoothstep(195.,295.,dist));
+        skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader='varying float skylight;\n'+cloud+stone+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 vChannel;\nvarying float skylight;\n'+cloud+stone+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without

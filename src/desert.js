@@ -41,6 +41,19 @@ function penumbra() {
   return texture
 }
 
+// The cards represent many small leaves and twigs. Split a softened
+// cosine between diffuse reflection and warmer transmission, keeping
+// approximately the same total response as Lambert over all directions.
+// Three still supplies each lamp's cone, distance falloff and shadows.
+const branchLighting = THREE.ShaderChunk.lights_lambert_pars_fragment.replace(
+  /float dotNL[^;]*;\s*vec3 irradiance[^;]*;/, `
+    float incidence = dot(geometryNormal, directLight.direction);
+    float spread = sqrt(incidence * incidence + .0441);
+    float front = .5 * (spread + incidence);
+    float back = .5 * (spread - incidence);
+    vec3 irradiance = directLight.color * (.74 * front + vec3(.16,.14,.096) * back);
+  `)
+
 // Keep normal mapping, shadow receiving, tone mapping and fog in Three's
 // standard pipeline. Small props shrink into their roots at the LOD boundary.
 function distanceFade(material, center, radius, surface = '') {
@@ -80,23 +93,38 @@ function distanceFade(material, center, radius, surface = '') {
         `)
     }
     if (surface === 'leaves') {
-      // Card normals describe the whole crown, so its backface should retain
-      // the same upward-facing light as its front.
-      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', `
-        #include <normal_fragment_begin>
-        normal *= faceDirection;
-      `)
+      // One linear field for the whole crown. Normalize after interpolation
+      // so intersecting cards agree at the same point, from either side.
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <beginnormal_vertex>', `
+          #include <beginnormal_vertex>
+          objectNormal = vec3(position.x, .23 + .38 * position.y, position.z);
+        `)
+        .replace('#include <normal_vertex>', 'vNormal = transformedNormal;')
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <lights_lambert_pars_fragment>', branchLighting)
+        .replace('#include <normal_fragment_begin>', `
+          #include <normal_fragment_begin>
+          normal *= faceDirection;
+        `)
+        // Center the multisample transition on the existing atlas cutoff
+        // so fine twigs stay visible when their projected width shrinks.
+        .replace('#include <alphatest_fragment>', `
+          float edge = clamp(.5 * fwidth(diffuseColor.a), .024, .22);
+          diffuseColor.a = smoothstep(alphaTest - edge, alphaTest + edge, diffuseColor.a);
+          if (diffuseColor.a == 0.) discard;
+        `)
     }
     if (surface && !material.isMeshDepthMaterial) {
       // The terrain already uses hemisphere lighting in place of HDR sky
       // irradiance. Preserve a little blue fill on exposed outer branches.
       const leaves = surface === 'leaves'
-      const varyings = 'varying vec4 vHorizon;\n' + (leaves ? 'varying float vCrown;\n' : '')
+      const varyings = 'varying vec4 vHorizon;\n' + (leaves ? 'varying vec3 vCrown;\n' : '')
       shader.vertexShader = 'attribute vec4 bankHorizon;\n' + varyings + shader.vertexShader
         .replace('#include <color_vertex>', `
           #include <color_vertex>
           vHorizon = bankHorizon;
-          ${leaves ? 'vCrown = position.y + .72 * length(position.xz);' : ''}
+          ${leaves ? 'vCrown = position;' : ''}
         `)
       shader.fragmentShader = varyings + shader.fragmentShader
         .replace('#include <lights_fragment_maps>', `
@@ -109,7 +137,7 @@ function distanceFade(material, center, radius, surface = '') {
           vec3 worldN = inverseTransformDirection(normal, viewMatrix);
           vec2 bank = vHorizon.xz - vHorizon.yw;
           float openness = 1. - min(.46, .16 * covered + .11 * dot(bank, worldN.xz));
-          ${leaves ? 'openness *= .55 + .45 * smoothstep(.01, .87, vCrown);' : ''}
+          ${leaves ? 'openness *= .67 + .33 * smoothstep(.01, .87, vCrown.y + .72 * length(vCrown.xz));' : ''}
           reflectedLight.indirectDiffuse *= openness;
           diffuseColor.rgb *= openness;
         `)
@@ -243,7 +271,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   const contactTexture = penumbra()
   const grain = stoneGrain()
   const leaves = radius => distanceFade(new THREE.MeshLambertMaterial({
-    map: atlas, alphaTest: .27, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide
+    map: atlas, alphaTest: .27, alphaToCoverage: true, side: THREE.DoubleSide, shadowSide: THREE.DoubleSide
   }), center, radius, 'leaves')
   const stone = radius => distanceFade(new THREE.MeshLambertMaterial({
     vertexColors: true, map: grain
