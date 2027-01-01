@@ -22,11 +22,13 @@ const stops={
   lower:{x:32435.76,z:-773.44,heading:-1.93,view:{look:2.58,pitch:-.221,distance:10.1}},
   tip:{x:32443.5,z:-775.4,heading:-1.92,view:{look:1.885,pitch:-.201,distance:10.7}},
   sandstone:{x:22990.37,z:646.76,heading:1.78649,view:{look:.70,pitch:-.22,distance:9.8}},
+  shoulder:{x:23061.58,z:631.06,heading:-.94303,view:{look:-.70,framing:.49,pitch:-.145,distance:12.75}},
   sinNombre:{x:29142.72,z:15226.83,heading:.0849,view:{look:-.63,pitch:-.19,distance:9.8}},
   pinyon:{x:14192.39,z:-13827.20,heading:-1.3755,view:{look:.88,pitch:-.17,distance:9.8}},
   nose:{x:32574.3,z:-1454.6,heading:-.25,view:{look:-.83,pitch:-.181,distance:11.72}},
   tower:{x:32606.4,z:-1404.8,heading:-.63,view:{look:.47,pitch:-.17,distance:11.65,framing:-.12}},
   closeTower:{x:32603,z:-1441,heading:-1.01,view:{look:1.23,pitch:-.19,distance:10.7}},
+  ledges:{x:32581.4,z:-1429.3,heading:1.80,view:{look:-.69,pitch:-.265,distance:10.6}},
   recess:{x:32694.45,z:-1219.42,heading:-2.43860},
   lip:{x:32690.65,z:-1210.81,heading:-2.50},
   wall5:{x:32700.496,z:-1226.536,heading:-2.43860}  // right, past the fold

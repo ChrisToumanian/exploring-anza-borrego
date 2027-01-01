@@ -12,7 +12,7 @@ const {clamp}=T.MathUtils
 const asset=import.meta.env?.BASE_URL??'/'
 const wheelNodes=[[6,8,10],[13,15,17],[20,22,24],[27,29,31]]
 
-import {finishPaint} from './paint.js'
+import {finishPaint,finishRoof} from './paint.js'
 
 // The converted body has no baked occlusion texture. Use the measured gaps in
 // the supplied sheet metal and the same local HDR capture as the varnish.
@@ -30,6 +30,11 @@ function bodyEnamel(m,scan){
         vec3 bounce=textureLod(surroundings,panelN,5.75).rgb;
         irradiance=mix(irradiance,PI*min(bounce,vec3(.94)),.18);
         vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+        // Keep the broad reflection centred under the varnish at close
+        // walls. Reuse the same depth correction, fading it out in dust.
+        #if defined(USE_CLEARCOAT) && defined(RE_IndirectSpecular)
+          panelRay=normalize(panelRay+coatShift*(1.-smoothstep(.36,.61,material.roughness)));
+        #endif
         float panelMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
         radiance=mix(radiance,textureLod(surroundings,panelRay,panelMip).rgb,.36);
         #include <lights_fragment_end>
@@ -324,6 +329,7 @@ export function rigDefender(scene,heightAt,scan) {
     let m=src.material
     if(!prepared.has(m)){
       if(m.name==='BodyColour_Mat1')bodyEnamel(m,scan)
+      if(m.name==='Roof_Color')finishRoof(m,scan)
       if(m.name.startsWith('RAM_1500TRX'))wheelLight.rubber(m)
       if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,wheelLight)
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)

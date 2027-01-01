@@ -1,8 +1,74 @@
 uniform highp sampler2DArray rockFields;
+varying vec4 vFaceData;
 vec3 washHash(vec2 cell){
     vec3 h=fract(cell.xyx*vec3(.1031,.1030,.0973));
     h+=dot(h,h.yxz+33.33);
     return fract((h.xxy+h.yxx)*h.zyx)-.5;
+}
+// Alternate three full-width strips of shelves with interior fragments
+// of the DSC_3918 atlas. Keep the camera depth channel for
+// the single real camera registration at the tower. Reversing along
+// strike preserves the vertical order of resistant and eroded layers.
+vec2 platePatch(vec2 cell,vec2 lattice,float level){
+    vec3 sel=washHash(cell+vec2(-83.,117.));
+    vec3 seed=washHash(cell+vec2(33.,-8.));
+    vec2 off=mat2(1.,0.,.5,.8660254)*(lattice-cell);
+    off*=inversesqrt(1.+3.3*max(0.,dot(off,off)-.28));
+    off.x*=seed.z<0.?-1.:1.;
+    bool tower=sel.z>-.075;
+    vec2 at;
+    if(tower){
+        vec2 centre=sel.x<0.?
+            (sel.y<0.?vec2(620.,705.):vec2(1090.,566.)):
+            (sel.y<0.?vec2(2060.,355.):vec2(2548.,272.));
+        at=centre+vec2(301.,161.)*seed.xy+vec2(385.,228.)*off*(.95+.39*sel.y);
+        at.y-=off.x*(65.+53.*seed.x);
+    }else{
+        at=vec2(1536.,480.)+vec2(2048.,327.)*seed.xy+vec2(720.,397.)*off;
+        // Remove most of the source dip before projecting onto a new bed.
+        at.y+=off.x*(sel.y<-.16?68.:sel.y<.21?110.:229.);
+    }
+    vec3 uv=vec3(at.x/3072.,1.-at.y/960.,tower?2.:1.);
+    vec3 raw=textureLod(rockFields,uv,level+(tower?0.:.73)).rgb;
+    vec2 rock;
+    if(tower)rock=(raw.rg-vec2(.5,.71))*smoothstep(.19,.50,raw.g);
+    else{
+        vec3 channels=raw-bedMean;
+        rock=vec2((sel.y<-.16?channels.r:sel.y<.21?channels.g:channels.b)*.73,.0);
+    }
+    // Compress the darkest parts of a photographed cast shadow. The
+    // wall gets its own illumination from its shape at sunset.
+    rock.x*=inversesqrt(1.+5.1*rock.x*rock.x);
+    return rock;
+}
+// Overlapping triangular patches avoid a repeated rectangular section.
+// Favour the centre of each patch to keep a single set of joints.
+vec2 plates(vec2 loc,float level){
+    vec2 g=mat2(1.,0.,-.57735027,1.15470054)*(loc*vec2(.147,.22));
+    vec2 cell=floor(g),f=fract(g);
+    float flip=step(1.,f.x+f.y);
+    vec2 pair=mix(f,1.-f.yx,flip);
+    vec3 w=max(vec3(1.-pair.x-pair.y,pair),vec3(0.));
+    w=w*w*w;
+    w*=inversesqrt(dot(w,w));
+    return w.x*platePatch(cell+flip,g,level)
+          +w.y*platePatch(cell+vec2(1.,0.),g,level)
+          +w.z*platePatch(cell+vec2(0.,1.),g,level);
+}
+vec2 fractureSignal(vec3 p,float axis,float level){
+    // Use the bed inclination measured on the east wall. Away from
+    // Split Mountain the local dip changes over tens of metres.
+    vec3 q=p-vec3(-163.,20.,603.);
+    vec3 undulation=warpRock(q.xz*.037);
+    vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
+    float regional=smoothstep(16.,96.,length(q.xz));
+    float y=q.y-.151*q.x-.026*q.z
+      +(1.2+4.8*regional)*undulation.x+.119*chip.g+.044*chip.r;
+    vec2 z=vec2(0.),x=vec2(0.);
+    float t=smoothstep(.12,.88,axis);
+    if(t<1.)z=plates(vec2(q.z+.46*chip.x+.71*undulation.z,y),level);
+    if(t>0.)x=plates(vec2(q.x+.34*chip.z+.91*undulation.y,y)+vec2(6.3,8.7),level);
+    return mix(z,x,t)*inversesqrt(t*t+(1.-t)*(1.-t));
 }
 // Beyond the mapped units, carry over the mechanics of weathering.
 // Estimate mixtures from slope, elevation and nearby debris,

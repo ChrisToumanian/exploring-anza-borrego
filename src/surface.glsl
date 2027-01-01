@@ -447,7 +447,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             float chipsTone=dot(chips,vec3(.77,.41,.64));
             float grain=dot(abrasion,vec3(.24,.29,.16));
             float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
-            float highBank=vChannel.y*smoothstep(3.,6.,vStone.y-vChannel.x);
+            float highBank=vFaceData.w;
             cutDepth=cut.x*visible*(1.+.66*highBank);
             float ledge=clamp(1.082+1.13*edge+.23*cut.z+.21*cut.w-.58*cut.y+.34*chipsTone+.24*grain,.27,1.65);
             ledge*=1.+highBank*clamp(.18*cut.z+.21*cut.w-.32*cut.y,-.4,.24);
@@ -555,6 +555,21 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float registered=0.;
     land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
     land*=bendDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
+    // Change the strength of the material on the same physical rock,
+    // without introducing a second transparent mesh at the margin.
+    float natural=vFaceData.w*(1.-smoothstep(.02,.77,registered))
+                 *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
+    if(natural>.001){
+        float mip=clamp(log2(max(1.,54.*sqrt(footprint*pixelSize))),.12,4.2);
+        vec2 platesHere=fractureSignal(vFaceData.xyz,vAxis,mip);
+        float fracture=clamp(platesHere.x,-.39,.3);
+        float projected=1.+2.02*fracture;
+        band=mix(band,projected+.39*(band-1.),natural*.92);
+        float patina=platesHere.y*natural;
+        land*=vec3(1.+.28*patina,1.-.15*patina,1.-.37*patina);
+        cutDepth=mix(cutDepth,cutDepth*.44+fracture*2.,natural);
+        photoSlope*=1.-.45*natural;
+    }
     // Concentrate fallen fragments in the concave pockets fed by an
     // uphill scarp. Match the same 4 m support field used by the CPU.
     float screeMask=vScree.x*smoothstep(.024,.11,1.-topo.y)*smoothstep(.58,.8,topo.y);

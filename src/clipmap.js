@@ -98,12 +98,13 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           vLight.y=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
         }
         vStone=vGround-wallOrigin;
+        vFaceData=vec4(vStone,0.);
         vChannel=vec2(0.);
         vScree=vec2(0.);
         if(dist<485.){
           vec2 local=q-vec2(31872.,-4608.);
           vec2 border=min(local,vec2(1536.,4608.)-local);
-          vec4 rockData=textureLod(washDatum,(q-rockCorner)/1024.,0.);
+          vec4 rockData=textureLod(washDatum,(q-rockCorner)/vec2(1024.,1536.),0.);
           if(!upper)vScree=rockData.ba*(1.-smoothstep(336.,416.,dist));
           if(min(border.x,border.y)>0.){
             vec2 datum=rockData.rg;
@@ -189,9 +190,27 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
           // Continue resistant shelves above the wash into less certain
           // banks. Use the same bed and joint field as the shaded surface.
-          float exposedBank=vChannel.y*smoothstep(3.,6.,r.y-vChannel.x)
-            *(1.-smoothstep(.14,.78,confidence))*(1.-smoothstep(32.,75.,dist));
-          if(!upper)fine+=exposedBank*clamp(.078*cut.x+.113*cut.w-.054*cut.y,-.15,.14);
+          vec2 scoreUV=(q-rockCorner+vec2(-256.,768.))/vec2(1024.,1536.);
+          float score=textureLod(washDatum,scoreUV,0.).r;
+          // A coarse lattice cell may contain both a vertical wall and
+          // the track. Check the undisturbed local face before adding rock.
+          float exposed=smoothstep(.14,.84,score)*(1.-smoothstep(.41,.77,objectNormal.y));
+          exposed*=smoothstep(1.3,3.7,span)*smoothstep(.46,2.18,rise);
+          exposed*=mix(1.,smoothstep(1.1,3.7,r.y-vChannel.x),vChannel.y);
+          if(upper)exposed=1.-smoothstep(.38,.89,objectNormal.y);
+          exposed*=outcrop*(1.-smoothstep(74.,109.,dist));
+          vFaceData=vec4(r,exposed);
+          if(!upper){
+            float high=vChannel.y*smoothstep(3.,6.,r.y-vChannel.x);
+            float strength=exposed*(1.-smoothstep(.14,.78,confidence))*(1.-smoothstep(32.,75.,dist));
+            float scale=mix(.48,1.,high);
+            float joints=.052*cut.x+.113*cut.w-.054*cut.y;
+            if(strength>.005){
+              float pattern=fractureSignal(r,axis,3.65).x;
+              joints+=.54*pattern;
+            }
+            fine+=strength*scale*clamp(joints,-.15,.14)*(.57+.43*fineWeight);
+          }
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);

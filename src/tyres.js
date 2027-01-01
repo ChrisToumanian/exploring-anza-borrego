@@ -1,5 +1,127 @@
-import {Matrix3,Matrix4} from 'three'
+import {DataTexture,LinearFilter,LinearMipmapLinearFilter,Matrix3,Matrix4,RepeatWrapping} from 'three'
 import {droop,radius} from './drive.js'
+
+// Tile sizes are powers of two so each interpolation includes its neighbours
+// across the seam. Two dust scales and a pair of fine roughness samples fit
+// in one shared, mipmapped texture. Nothing is updated while the tyres spin.
+function tyreGrain(){
+  const n=256,pixels=new Uint8Array(n*n*4)
+  let state=48219
+  const random=()=>{
+    state=(Math.imul(state,1664525)+1013904223)>>>0
+    return state>>>24
+  }
+  const noise=(cols,rows)=>{
+    const grid=Uint8Array.from({length:cols*rows},random)
+    return (x,y)=>{
+      const a=x*cols/n,b=y*rows/n
+      const i=Math.floor(a),j=Math.floor(b)
+      const k=(i+1)%cols,r=j*cols,s=((j+1)%rows)*cols
+      const u=(a-i)**2*(3-2*(a-i)),v=(b-j)**2*(3-2*(b-j))
+      return (1-v)*((1-u)*grid[r+i]+u*grid[r+k])+v*((1-u)*grid[s+i]+u*grid[s+k])
+    }
+  }
+  const smear=noise(4,8),patch=noise(16,16),speck=noise(32,64)
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+    const k=(j*n+i)*4
+    pixels[k]=Math.round(.72*smear(i,j)+.28*patch(i,j))
+    pixels[k+1]=Math.round(.71*speck(i,j)+.29*random())
+    pixels[k+2]=random()
+    pixels[k+3]=random()
+  }
+  const texture=new DataTexture(pixels,n,n)
+  texture.wrapS=texture.wrapT=RepeatWrapping
+  texture.generateMipmaps=true
+  texture.minFilter=LinearMipmapLinearFilter
+  texture.magFilter=LinearFilter
+  texture.anisotropy=4
+  texture.needsUpdate=true
+  return texture
+}
+
+// Stay in the actual wheel frame, before steering and rotation. The atlas
+// has many overlapping lug UVs. Use those for the original rubber and
+// embossing, and unwrap only the dust around the full tyre circumference.
+const treadVaryings=`
+  varying vec4 tyrePosition;
+  varying vec4 tyreArc;
+`
+const treadVertex=`
+  vec2 radial=normalize(position.yz);
+  float pattern=.37*step(0.,hub.x)+.63*step(0.,hub.z);
+  tyrePosition=vec4(position.yz,pattern,sign(hub.x));
+  tyreArc=vec4(normalMatrix*vec3(0.,radial.y,-radial.x),dot(normal.yz,radial));
+`
+const treadHelpers=`
+  uniform sampler2D rubberGrain;
+  // Coverage and cross-sectional slope of a moulded circumferential rib.
+  vec2 sidewallRib(float d,float radius,float footprint){
+    float width=max(radius,.68*footprint);
+    float q=d/width;
+    float fade=radius/width*(1.-smoothstep(.06,1.,abs(q)));
+    return vec2(fade,q*fade);
+  }
+`
+const treadColour=`
+  // The supplied COLOR_0 stores cavity depth in RGB and zero alpha.
+  // The GLB base colour and embossed normal maps stay in their original UVs.
+  float relief=1.;
+  #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
+    relief=vColor.r;
+  #endif
+  float outside=smoothstep(-.13,.11,wheelProfile.x);
+  vec2 ring=tyrePosition.xy;
+  float r=length(ring);
+  float axial=wheelProfile.x;
+  float flank=smoothstep(.09,.131,abs(axial));
+  float across=axial+sign(axial)*flank*max(0.,.382-r);
+  float phase=atan(ring.x,ring.y)*.159154943;
+  // Differentiate the continuous circle instead of the wrapped angle at pi.
+  vec2 da=vec2(ring.y,-ring.x)*(.159154943/max(.01,dot(ring,ring)));
+  vec2 dx=vec2(dot(da,dFdx(ring)),dFdx(across));
+  vec2 dy=vec2(dot(da,dFdy(ring)),dFdy(across));
+  vec2 seed=tyrePosition.z*vec2(.71,.47);
+  vec2 coords=vec2(phase,across);
+  vec2 broad=vec2(2.,1.9),fine=vec2(11.,5.5);
+  vec4 film=textureGrad(rubberGrain,coords*broad+seed,dx*broad,dy*broad);
+  vec4 grit=textureGrad(rubberGrain,coords*fine-seed,dx*fine,dy*fine);
+  float powder=smoothstep(.22,.77,dot(vec3(film.rg,grit.r),vec3(.51,.31,.18)));
+  float grain=grit.g-.5;
+
+  // The four supplied tyres measure 300 mm across. The shoulder curves
+  // down about 3 mm before the last lug. Distinguish scrubbed lug faces
+  // from the lower channels even when they share the same texel.
+  float shoulder=smoothstep(.296,.358,r);
+  float belt=smoothstep(.358,.382,r);
+  float crown=r+.0032*smoothstep(.071,.116,abs(axial));
+  float pad=smoothstep(.3854,.3892,crown)*smoothstep(.57,.93,tyreArc.w);
+  float recess=belt*(1.-pad);
+  float sidewall=(1.-shoulder)*outside;
+  float footprint=fwidth(r);
+  vec2 rib=sidewall*(sidewallRib(r-.240,.0021,footprint)
+           +.62*sidewallRib(r-.249,.0015,footprint)
+           +.82*sidewallRib(r-.306,.0022,footprint));
+  // Retain the contrast of the darker, raised lettering in the colour map.
+  float embossed=sidewall*(1.-smoothstep(.009,.017,diffuseColor.r));
+  float coating=mix(.012+.051*powder,.065+.16*powder,shoulder);
+  coating=mix(coating,mix(.024+.034*powder,.095+.21*powder,pad),belt);
+  float deposit=coating*(.43+.57*relief)*(.67+.33*outside);
+  deposit*=max(.1,1.-.73*embossed-.29*rib.x+.57*grain);
+  diffuseColor.rgb*=.93+.18*grain+.08*rib.x;
+  vec3 earth=mix(vec3(.18,.123,.087),vec3(.25,.173,.115),film.g);
+  diffuseColor.rgb=mix(diffuseColor.rgb,earth,deposit);
+`
+const treadNormal=`
+  // Project onto the tangent plane after the atlas normal has been applied.
+  // The radial direction becomes axial across the tread and turns inward
+  // over the sidewall. This keeps the rib highlights attached to the rim.
+  vec3 arc=tyreArc.xyz-normal*dot(normal,tyreArc.xyz);
+  arc*=inversesqrt(max(.001,dot(arc,arc)));
+  vec3 lateral=cross(arc,normal);
+  vec2 tooth=(film.ba-.5)*.083+(grit.ba-.5)*.145;
+  tooth.y-=.53*rib.y*tyrePosition.w;
+  normal=normalize(normal+arc*tooth.x+lateral*tooth.y);
+`
 
 // These materials are shared by all four wheels. Local X follows the axle
 // even as the wheel spins. The hub's position in the body frame tells us
@@ -28,29 +150,28 @@ export function wheelLighting(root){
   }
 
   function rubber(m){
-    m.roughness=.72
+    const grain=tyreGrain()
+    m.roughness=.67
     m.metalness=0
     m.specularIntensity=.69
-    m.customProgramCacheKey=()=> 'defender-rubber-contact'
+    if(m.map)m.map.anisotropy=4
+    if(m.normalMap)m.normalMap.anisotropy=4
+    m.customProgramCacheKey=()=> 'defender-rubber-tread'
     m.onBeforeCompile=shader=>{
       prepare(shader)
-      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',`
-        // The supplied COLOR_0 stores cavity depth in RGB and zero alpha.
-        // Use it once for ambient lighting and to keep dust out of grooves.
-        float relief=1.;
-        #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-          relief=vColor.r;
-        #endif
-        float outside=smoothstep(-.13,.11,wheelProfile.x);
-        float shoulder=smoothstep(.255,.39,wheelProfile.y);
-        float deposit=(.045+.21*shoulder)*(.28+.72*relief)*(.75+.25*outside);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),deposit);
-      `).replace('#include <roughnessmap_fragment>',`
+      shader.uniforms.rubberGrain={value:grain}
+      shader.vertexShader=treadVaryings+shader.vertexShader.replace('#include <morphtarget_vertex>',
+        treadVertex+'\n#include <morphtarget_vertex>')
+      shader.fragmentShader=treadVaryings+treadHelpers+shader.fragmentShader
+      shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',treadColour)
+      .replace('#include <normal_fragment_maps>','#include <normal_fragment_maps>\n'+treadNormal)
+      .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor+=.45*deposit;
+        roughnessFactor=clamp(roughnessFactor+.63*deposit+.12*recess-.094*pad
+                            +.072*grain-.05*rib.x,.52,.96);
       `).replace('#include <aomap_fragment>',`
         #include <aomap_fragment>
-        float rubberAO=mix(.46,1.,relief)*mix(.58,1.,outside);
+        float rubberAO=mix(.46,1.,relief)*mix(.58,1.,outside)*(1.-.22*recess);
         rubberAO*=1.-mix(.55,.28,outside)*wheelProfile.z;
         rubberAO*=1.-.64*wheelProfile.w;
         reflectedLight.indirectDiffuse*=rubberAO;

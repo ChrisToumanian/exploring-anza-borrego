@@ -26,6 +26,26 @@ export function rampDeposit(samples,k,n){
   return slope*(.12+.62*wall+.23*rough)*(.18+.82*concave)*ramp(.44,1.33,lip-y)
 }
 
+// A planar talus fan can be as steep as a crumbling bedrock exposure.
+// Compare breaks in slope on 4, 8 and 16 metre baselines. The cardinal
+// second differences vanish on a plane of any orientation.
+export function exposureAt(s,k,n){
+  const h=s[k],l=s[k-1],r=s[k+1],a=s[k-n],b=s[k+n]
+  const x=(r-l)*.125,z=(b-a)*.125
+  const square=x*x+z*z
+  if(square<=.45*.45)return 0
+  if(square>=1.9*1.9)return 1
+  const grade=Math.sqrt(square)
+  const rough4=abs(l+r-2*h)+abs(a+b-2*h)
+  const rough8=abs(s[k-2]+s[k+2]-2*h)+abs(s[k-2*n]+s[k+2*n]-2*h)
+  const dx=(s[k+4]-s[k-4])/32-x,dz=(s[k+4*n]-s[k-4*n])/32-z
+  const change=Math.sqrt(dx*dx+dz*dz)
+  const broken=.50*ramp(.9,4,rough4)+.24*ramp(2,9,rough8)+.26*ramp(.12,.47,change)
+  const source=max(s[k-4],s[k+4],s[k-4*n],s[k+4*n],
+    s[k+3*n+3],s[k-3*n+3],s[k+3*n-3],s[k-3*n-3])-h
+  return ramp(.45,1.1,grade)*max(ramp(1.18,1.9,grade),broken*(.85+.15*ramp(8,22,source)))
+}
+
 // A 1,024 m moving window serves both the vertex shader and the stone
 // generator. Shift by whole samples and reuse the overlapping survey.
 // The nearest edge stays outside the draw radius and the tile margin.
@@ -34,8 +54,12 @@ export function regionalRock(heightAt,datum,hasSurvey=true){
   const base=datum.image,channels=base.data.length/(base.width*base.height)
   const origin=new Vector2(Infinity,Infinity)
   const heights=new Float32Array(w*w)
-  const field=new Float32Array(4*n*n)
-  const texture=new DataTexture(field,n,n,RGBAFormat,FloatType)
+  // Stay within the 16 samplers supported by the WebGL renderer. The
+  // lower 128 rows hold steepness for the centre 512 m, enough for the
+  // full detail radius (112 m) plus 80 m of travel before a shift.
+  const atlas=new Float32Array(4*n*(n+n/2))
+  const field=atlas.subarray(0,4*n*n)
+  const texture=new DataTexture(atlas,n,n+n/2,RGBAFormat,FloatType)
   texture.minFilter=texture.magFilter=LinearFilter
   let last
   function update(x,z,revision=0){
@@ -75,6 +99,10 @@ export function regionalRock(heightAt,datum,hasSurvey=true){
       }
     }
     maskRoutes(field,x0,z0,n)
+    for(let j=0;j<n/2;j++)for(let i=0;i<n/2;i++){
+      const k=(j+4+n/4)*w+i+4+n/4
+      atlas[4*((j+n)*n+i)]=exposureAt(heights,k,w)
+    }
     texture.needsUpdate=true
   }
   function screeAt(x,z,channel=0){
