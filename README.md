@@ -1,2 +1,43 @@
-# exploring-anza-borrego
-Explore Anza Borrego State Park by Jeep
+# Exploring Anza Borrego
+
+Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sunset. The game opens beside the folded sandstone on the west wall of Split Mountain Gorge. The camera starts looking at the anticline and settles behind the Defender when you set off. Follow the wash around the bend toward the Wind Caves trailhead.
+
+## Run locally
+
+Use a recent version of Chrome with hardware acceleration and WebGL 2. Install Node.js 22.12 or later and run these commands from the repository root.
+
+```powershell
+npm ci
+npm run dev
+```
+
+Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds ship with the project. No account or subscription is needed. Allow a few seconds for the landscape to load. Chrome may need a click or keypress to start audio. Refresh to start over.
+
+| Action | Keyboard and mouse | Standard gamepad |
+| --- | --- | --- |
+| Drive forward | W or ↑ | Right trigger or D-pad up |
+| Brake, then reverse | Hold S or ↓ through a full stop | Hold left trigger or D-pad down |
+| Brake without reversing | Space | Lower face button, A on Xbox |
+| Steer | A and D or ← and → | Left stick or D-pad |
+| Look around | Drag in the direction you want to look | Right stick |
+| Move camera closer or farther | Mouse wheel | Left or right bumper |
+
+The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
+
+## World and limits
+
+The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a second, half-metre survey. The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
+
+- [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
+- [Defender credits and preparation](docs/defender-design.md), [handling](docs/physics.md) and [engine audio](docs/sound.md)
+- [Plants and rockfall](docs/desert.md), [clouds](docs/clouds.md) and [earlier Skybox work](docs/jeep.md)
+
+## Test and package
+
+```powershell
+npm test
+npm run build:zipfx
+npm run preview -- --base=/anzaborrego/ --port 4188
+```
+
+Open the [local production preview](http://127.0.0.1:4188/anzaborrego/). The build writes `dist/` and does not deploy. ZIPFX publication awaits approval. Before publishing, review the [vehicle's noncommercial share-alike terms](docs/defender-design.md) and permissions for the photo-derived textures. The OpenStreetMap route data is © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under ODbL. Contains modified Copernicus Sentinel data 2025.

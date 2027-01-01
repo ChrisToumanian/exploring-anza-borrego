@@ -1,0 +1,22 @@
+# 1997 Land Rover Defender 90
+
+The game uses the supplied [1997 Land Rover Defender 90 by Ddiaz Design](https://sketchfab.com/3d-models/1997-land-rover-defender-90-8896fdfcb98542d290c04f198766e61c). The model is credited under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/). The adapted exterior is distributed under the same license. The listing identifies Forza Customs as the source. Review those underlying rights and the noncommercial restriction before public use.
+
+## Geometry
+
+The original GLB contains 156 meshes and 147,960 triangles. [pack-defender.mjs](../scripts/pack-defender.mjs) checks the SHA-256 of the original file before using fixed face ranges. It removes the cabin, seat and cargo components, snorkel, external roof cage, side rails and mounting hardware. The remaining 110 meshes have 125,008 triangles. The packer keeps the source vertex attributes, 28 embedded images, node transforms, credit metadata and original IDs. It performs no polygon decimation. The standalone [Skybox driver](jeep.md) is absent.
+
+To rebuild the adapted GLB from the supplied download, run
+
+```powershell
+node scripts/pack-defender.mjs "$HOME/Downloads/1997_land_rover_defender_90.glb"
+node --test tests/defender.test.js
+```
+
+The input SHA-256 is `5b702eedf0fbb8ea14ad02a2e13be55962092409f0ca6382de3294efdc63f3cd`. The Khronos validator reported zero errors and warnings on the trimmed file.
+
+## Rendering and motion
+
+[defender.js](../src/defender.js) bakes the original transforms into metres with the midpoint of the axles at the origin. The measured wheelbase is 2.378 m and track is 1.482 m. The four wheel hubs follow the [suspension](physics.md). Calipers steer with the hubs, and the original axle meshes flex with their endpoints. Two spotlights shine from the original round lenses. Running lights, brake lamps and reverse lights follow the vehicle state.
+
+[paint.js](../src/paint.js) keeps the original body material and changes its base color to forest green `#456554`. It retains the light roof. A clearcoat with a slight orange-peel texture reflects the terrain. Dust makes the lower panels, sills and wheel openings rougher. Filtered reflections fade into the prefiltered sky on rough surfaces. [reflection.js](../src/reflection.js) captures the local environment around the moving vehicle over successive frames and applies it to both the clearcoat and opaque black glass. This is an approximation of local reflections. It does not ray trace individual panels.

@@ -1,0 +1,21 @@
+# Anza Borrego build log
+
+## 2027-01-01 · Geography and assets
+
+- Cloned ChrisToumanian/exploring-anza-borrego at bf97cfe in the requested anza-borrego folder. Keep ZIPFX publication on hold for review.
+- Examined the local Skybox vehicle, Polar Bare Run sky, orbit and control work, and SceneAnything's landscape pipeline. Reuse the actual Trail 4x4 rig and the controls conventions. Adapt SceneAnything's separation of appearance and surface geometry to projected aerial imagery over registered bare earth. No office footage or model weights belong in this repo.
+- Use metres in UTM 11N with a horizontal origin of 550000 E, 3650000 N. World +X is east, +Y is up, -Z is north. Fit the outline to the submitted map and enforce SR 78 and S2 even where the red line extends past the road.
+- Retrieved the 2024 San Diego County 3DEP one-metre project and a July 2025 Sentinel-2 scene. Build a coarser continuous mountain backdrop from regional USGS elevation. Keep full GIS downloads out of Git.
+- Reviewed [Codetaur's comparison](https://x.com/codetaur/status/2138866052029411706) and [the engine and graphics library roundup](https://x.com/JamesDa55049936/status/2138417351460864376). The first calls out terrain popping. Use nested moving grids with edge morphing and prefetch. The second recommends existing rendering, physics and world-building tools. Use Three.js, photographic environment lighting and tone mapping, with just the driving simulation needed here.
+- Local Anza Borrego photos are reference for scale, plant forms, pale sands and reddish eroded rock. Keep the photo archive outside the game.
+
+## 2027-01-01 · Driving review
+
+- Built the full road-bounded landscape with 271 elevation and photo pairs. The [coverage audit](terrain-audit.md) includes shared edges, aerial coverage and the drive between the entrance and Wind Caves. The regional DEM and Sentinel scene continue beyond the driving limit.
+- Replaced the initial Skybox prototype with the supplied [Defender](defender-design.md). Retained its exterior and wheel details, removed the interior and accessories, and set up the green paint, reflective glass, working lights, axle travel and steering.
+- Locked sunset lighting and blended two photographic sky panoramas without thresholding the clouds. Added shadow fill for the gorge, near-field contact shading, headlight scatter and a depth reconstruction pass using integer texel positions to address the moving vertical stripe.
+- Corrected camera direction and upward viewing, made braking progressive, added ballistic launches over crests and tightened the low-speed turning circle. The [desert driving reference](https://x.com/threejs/status/2138790594264899984) informed wheel effects. Dry washes now retain tire marks and wind carries the dust. Paved surfaces suppress both per wheel.
+- Removed repeated cliff patterns by blending irregularly placed photographic samples. Acquired the original half-metre San Diego County elevation product. Added three high-resolution blocks covering 7.08 km² around Fish Creek. The worker and rendering code use texture arrays to keep sampler use within the Chrome WebGL budget.
+- Moved the default start to the west-wall anticline. The entrance remains available for development checks. Compared the launch view with the supplied closeup and local archive frames.
+- Integrated five processed loops from a real TDI recording. Lowered the top pitch, held gears longer and reduced periodic rumble on the two high-rev takes. Fixed the local server's asset watcher so newly installed data and audio are discoverable on reload.
+- Tested the local Chrome build under the intended ZIPFX path. Public deployment remains pending approval.

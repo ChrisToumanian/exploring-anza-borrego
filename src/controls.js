@@ -1,0 +1,61 @@
+// Keep the keyboard and standard gamepad active together, as in Polar Bare Run.
+const axis = (v=0) => Math.sign(v) * Math.max(0, (Math.abs(v)-.14)/.86)
+const clamp = (x,a,b) => Math.max(a,Math.min(b,x))
+export function readPad(p) {
+  const b = i => p?.buttons[i]?.value || 0
+  return {
+    steer:clamp(axis(p?.axes[0]) + b(15)-b(14),-1,1),
+    throttle:Math.max(b(7),b(12)), reverse:Math.max(b(6),b(13)),
+    brake:b(0), yaw:axis(p?.axes[2]), pitch:axis(p?.axes[3]),
+    zoom:b(5)-b(4)
+  }
+}
+
+export function controls(canvas) {
+  const down = new Set()
+  const active = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
+  let dragging = false, dx=0, dy=0, wheel=0
+  window.addEventListener('keydown',e=>{
+    if (!active.has(e.code) || e.altKey || e.ctrlKey || e.metaKey) return
+    e.preventDefault()
+    down.add(e.code)
+  })
+  window.addEventListener('keyup',e=>down.delete(e.code))
+  window.addEventListener('blur',()=>{ down.clear(); dragging=false; dx=dy=wheel=0 })
+  canvas.addEventListener('pointerdown',e=>{
+    dragging=true
+    canvas.setPointerCapture(e.pointerId)
+  })
+  canvas.addEventListener('lostpointercapture',()=>dragging=false)
+  canvas.addEventListener('pointermove',e=>{
+    if (!dragging) return
+    dx+=e.movementX
+    dy+=e.movementY
+  })
+  canvas.addEventListener('contextmenu',e=>e.preventDefault())
+  canvas.addEventListener('wheel',e=>{
+    e.preventDefault()
+    wheel+=clamp(e.deltaY*(e.deltaMode?16:1),-200,200)*.006
+  },{passive:false})
+  const key = (a,b) => Number(down.has(a)||down.has(b))
+  return dt=>{
+    let p
+    try {
+      for (const pad of document.hasFocus() ? (navigator.getGamepads?.() ?? []) : []) {
+        if (!pad?.connected) continue
+        if (pad.buttons.some(b=>b.value>.04)||pad.axes.some(v=>Math.abs(v)>.14)) { p=pad; break }
+      }
+    } catch { /* Ignore missing Gamepad permission, keyboard remains available. */ }
+    const c=readPad(p)
+    c.steer=clamp(c.steer+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),-1,1)
+    c.throttle=Math.max(c.throttle,key('KeyW','ArrowUp'))
+    c.reverse=Math.max(c.reverse,key('KeyS','ArrowDown'))
+    c.brake=Math.max(c.brake,key('Space'))
+    c.looking=dragging||!!(dx||dy||c.yaw||c.pitch)
+    c.yaw=dx*.005+c.yaw*dt*2.4
+    c.pitch=dy*.005+c.pitch*dt*1.85
+    c.zoom=wheel+dt*5*c.zoom
+    dx=dy=wheel=0
+    return c
+  }
+}

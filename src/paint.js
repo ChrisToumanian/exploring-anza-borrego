@@ -1,0 +1,96 @@
+// BodyColour_Mat1 is the supplied physical material with KHR_materials_specular.
+// Keep its specular tint and strength beneath a clear dielectric top layer.
+export function finishPaint(material, gravellySand) {
+  material.color.set(0x456554)
+  material.metalness=.055
+  material.roughness=.31
+  material.clearcoat=.86
+  material.clearcoatRoughness=.136
+  const probe=material.userData.probe={value:null}
+  const scan=gravellySand?.value??gravellySand
+  material.customProgramCacheKey=()=>scan?'defender-enamel-scan':'defender-enamel'
+  material.onBeforeCompile=shader=>{
+    shader.uniforms.surroundings=probe
+    if(scan)shader.uniforms.paintDetail={value:scan}
+    shader.vertexShader='varying vec3 bodyPoint;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\nbodyPoint=position;')
+    shader.fragmentShader=`
+      varying vec3 bodyPoint;
+      uniform samplerCube surroundings;
+      ${scan?'#define PAINT_SCAN':''}
+      #ifdef PAINT_SCAN
+        uniform sampler2D paintDetail;
+        uniform mat3 normalMatrix;
+      #endif
+    `+shader.fragmentShader
+      .replace('#include <color_fragment>',`
+        #include <color_fragment>
+        // Coordinates are metres in the baked vehicle frame. Oblique planar
+        // projection stays continuous over panel seams and around corners.
+        float variation=0.;
+        #ifdef PAINT_SCAN
+          vec3 axisU=vec3(.64,0.,.768);
+          vec3 axisV=vec3(-.384,.866,.32);
+          vec2 uvCoat=vec2(dot(bodyPoint,axisU),dot(bodyPoint,axisV));
+          vec2 uvFilm=vec2(bodyPoint.z-.72*bodyPoint.x,
+                           bodyPoint.y*1.34-.21*bodyPoint.z+.28*bodyPoint.x);
+          // The scan holds normal XY in RG and relative brightness in B.
+          // Positive mip biases keep both layers filtered at chase distance.
+          vec3 grain=texture2D(paintDetail,uvCoat*.235,.85).rgb;
+          float broad=texture2D(paintDetail,uvFilm*.046+.42,2.1).b;
+          variation=clamp(8.*(broad-.488)+3.2*(grain.b-.488),-1.,1.);
+        #endif
+        float height=bodyPoint.y+.077*variation;
+        float side=smoothstep(.54,.80,abs(bodyPoint.x));
+        float radius=length(vec2(abs(bodyPoint.z)-1.189,height-.392));
+        float arch=side*(1.-smoothstep(.68,.91,radius));
+        float sill=(1.-smoothstep(.56,.91,height))*(.56+.44*side);
+        float rear=smoothstep(1.60,1.79,bodyPoint.z)*(1.-smoothstep(.77,1.37,height));
+        float dust=clamp((.012+.34*sill+.23*arch+.084*rear)*(1.+.56*variation),0.,.64);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.262,.183,.119),dust);
+      `)
+      .replace('#include <roughnessmap_fragment>',`
+        #include <roughnessmap_fragment>
+        roughnessFactor=mix(roughnessFactor,.87,dust);
+      `)
+      .replace('#include <clearcoat_normal_fragment_maps>',`
+        #include <clearcoat_normal_fragment_maps>
+        #if defined(USE_CLEARCOAT) && defined(PAINT_SCAN)
+          // Only perturb the varnish. Project the scan's slight slope into
+          // the tangent plane of the actual panel, keeping its normals intact.
+          vec2 peel=(grain.rg-vec2(.505,.498))*.052;
+          vec3 slope=normalMatrix*(axisU*peel.x+axisV*peel.y);
+          slope-=clearcoatNormal*dot(slope,clearcoatNormal);
+          clearcoatNormal=normalize(clearcoatNormal+slope*(1.-dust));
+        #endif
+      `)
+      .replace('#include <lights_physical_fragment>',`
+        #include <lights_physical_fragment>
+        #ifdef USE_CLEARCOAT
+          material.clearcoat*=1.-smoothstep(.02,.59,dust);
+          material.clearcoatRoughness=mix(material.clearcoatRoughness,.73,dust);
+        #endif
+      `)
+      .replace('#include <lights_fragment_maps>',`
+        #include <lights_fragment_maps>
+        #if defined(USE_CLEARCOAT) && defined(RE_IndirectSpecular)
+          // The moving 192px cubemap has no mip chain. Four fixed samples
+          // soften the clean reflection. Dust and curved edges progressively
+          // defer to the scene's prefiltered HDR environment. Three applies
+          // its BRDF and Fresnel to the result once, with direct sun separate.
+          vec3 ray=inverseTransformDirection(
+            reflect(-geometryViewDir,geometryClearcoatNormal),viewMatrix);
+          float blur=material.clearcoatRoughness;
+          float spread=min(.022,.42*blur*blur);
+          vec3 localSky=.25*(
+            textureCube(surroundings,ray+spread*vec3( 1., 1., 1.)).rgb+
+            textureCube(surroundings,ray+spread*vec3(-1.,-1., 1.)).rgb+
+            textureCube(surroundings,ray+spread*vec3(-1., 1.,-1.)).rgb+
+            textureCube(surroundings,ray+spread*vec3( 1.,-1.,-1.)).rgb);
+          float localWeight=.90*(1.-smoothstep(.15,.33,blur));
+          clearcoatRadiance=mix(clearcoatRadiance,localSky,localWeight);
+        #endif
+      `)
+  }
+  return material
+}

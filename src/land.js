@@ -1,0 +1,197 @@
+import * as THREE from 'three'
+import {gorgeHeight,gorgeSide} from './gorge.js'
+import {trails} from './trails.js'
+import {clipmap} from './clipmap.js'
+
+const base=import.meta.env.BASE_URL
+const size=2048
+const {min,max,floor,round}=Math
+const textureLoader=new THREE.TextureLoader()
+async function loadImage(file) {
+  const texture=await textureLoader.loadAsync(base+file)
+  texture.flipY=false
+  texture.anisotropy=4
+  return texture
+}
+function grid(data,n) {
+  const t=new THREE.DataTexture(data,n,n,THREE.RedFormat,THREE.FloatType)
+  t.magFilter=t.minFilter=THREE.LinearFilter
+  t.needsUpdate=true
+  return t
+}
+function heightLayers(data,n,layers) {
+  const t=new THREE.DataArrayTexture(data,n,n,layers)
+  t.format=THREE.RedFormat
+  t.type=THREE.FloatType
+  t.magFilter=t.minFilter=THREE.LinearFilter
+  t.needsUpdate=true
+  return t
+}
+function sample(data,n,x,z) {
+  x=max(0,min(n-1,x))
+  z=max(0,min(n-1,z))
+  const i=min(n-2,floor(x)), j=min(n-2,floor(z))
+  const u=x-i,v=z-j,k=j*n+i
+  return (1-v)*(data[k]*(1-u)+data[k+1]*u)+v*(data[k+n]*(1-u)+data[k+n+1]*u)
+}
+function decoder() {
+  const worker=new Worker(new URL('./decode.worker.js',import.meta.url),{type:'module'})
+  const queue=new Map()
+  worker.onmessage=({data:{url,error,heights}})=>{
+    const request=queue.get(url)
+    queue.delete(url)
+    if(error)request.reject(Error(url+' '+error))
+    else request.resolve(heights)
+  }
+  worker.onerror=e=>{for(const r of queue.values())r.reject(Error(e.message))}
+  return (key,n)=>new Promise((resolve,reject)=>{
+    const url=new URL(base+'land/'+key+'.bin',location.href).href
+    queue.set(url,{resolve,reject})
+    worker.postMessage({url,n})
+  })
+}
+
+async function materials(){
+  const detail={}
+  await Promise.all(['gravelly_sand','dry_ground_rocks','quarry_wall_02','fish_creek'].map(async(name,index)=>{
+    const t=await loadImage('materials/'+name+'.jpg')
+    t.wrapS=t.wrapT=THREE.RepeatWrapping
+    t.flipY=true
+    t.anisotropy=4
+    detail['scan'+index]={value:t}
+  }))
+  return detail
+}
+
+export async function createLand(scene,start,renderer) {
+  const decode=decoder()
+  const roads=trails()
+  roads.update(start.x,start.z)
+  const manifest=await (await fetch(base+'land/index.json')).json()
+  const available=new Map(manifest.map(([i,j,k])=>[i+'_'+j,k]))
+  const tiles=new Map()
+  const loading=new Map()
+  const canvas=document.createElement('canvas')
+  canvas.width=canvas.height=512
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
+  const uniforms={
+    sunlight:{value:1},
+    center:{value:new THREE.Vector2(start.x,start.z)},
+    origin:{value:new THREE.Vector2()},
+    roadMap:{value:roads.texture}, roadCorner:{value:roads.origin},
+  }
+  const rangeWidth=4608
+  const coarse=decode('ranges',rangeWidth)
+  const satellite=loadImage('land/satellite.webp')
+  const maps=materials()
+  const anticline=loadImage('materials/anticline.webp')
+  const gorge=new Float32Array(3*gorgeSide*gorgeSide)
+  const corridor=Promise.all([0,1,2].map(async i=>{
+    gorge.set(await decode('gorge'+i,gorgeSide),i*gorgeSide*gorgeSide)
+  }))
+  const side=size+1
+  const pages=new Float32Array(4*side*side)
+  const atlas=heightLayers(pages,side,4)
+  const resident=[],layers=new THREE.Vector4(),intervals=new THREE.Vector4()
+  uniforms.localDEM={value:atlas}
+  uniforms.layers={value:layers}
+  uniforms.intervals={value:intervals}
+  const blank=grid(new Float32Array(4),2)
+  let tileX, tileZ, revision=0, timer=0
+  function fetchTile(i,j) {
+    const key=i+'_'+j
+    if(!available.has(key)||tiles.has(key))return
+    if(loading.has(key))return loading.get(key)
+    const k=available.get(key), n=size/k+1
+    const pending=Promise.all([decode(key,n),loadImage('land/'+key+'.webp')]).then(([data,image])=>{
+      ctx.drawImage(image.image,0,0,512,512)
+      const pixels=ctx.getImageData(0,0,512,512).data
+      tiles.set(key,{i,j,data,n,k,image,pixels})
+      renderer.initTexture(image)
+    }).finally(()=>loading.delete(key))
+    loading.set(key,pending)
+    return pending
+  }
+  function setTiles(i,j) {
+    const quartet=[0,1,2,3].map(a=>[i+(a%2),j+(a>>1)])
+    return Promise.all(quartet.map(([x,z])=>fetchTile(x,z))).then(()=>{
+      if(i!==tileX||j!==tileZ)return
+      uniforms.origin.value.set(i*size,j*size)
+      quartet.forEach(([x,z],a)=>{
+        const t=tiles.get(x+'_'+z)
+        // Keep the same wrappers for the on-screen and reflection shaders.
+        // Parity keeps overlapping tiles in their slots as the quartet moves.
+        const slot=(x&1)+2*(z&1)
+        layers.setComponent(a,slot)
+        intervals.setComponent(a,t?t.n-1:0)
+        if(t&&resident[slot]!==t){
+          const offset=slot*side*side
+          if(t.n===side)pages.set(t.data,offset)
+          else for(let row=0;row<t.n;row++)
+            pages.set(t.data.subarray(row*t.n,(row+1)*t.n),offset+row*side)
+          resident[slot]=t
+          atlas.addLayerUpdate(slot)
+          atlas.needsUpdate=true
+        }
+        ;(uniforms['a'+a]??={}).value=t?.image??blank
+      })
+      revision++
+      for(const [key,t] of tiles){
+        if(t.i<i-1||t.i>i+2||t.j<j-1||t.j>j+2){
+          t.image.dispose()
+          tiles.delete(key)
+        }
+      }
+    })
+  }
+  tileX=round(start.x/size)-1
+  tileZ=round(start.z/size)-1
+  const [rangeData,sat,detail]=await Promise.all([coarse,satellite,maps,setTiles(tileX,tileZ)])
+  await corridor
+  uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
+  uniforms.anticline={value:await anticline}
+  uniforms.ranges={value:grid(rangeData,rangeWidth)}
+  uniforms.satellite={value:sat}
+  Object.assign(uniforms,detail)
+  const rings=clipmap(scene,uniforms)
+  const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
+  function heightAt(x,z) {
+    const t=locate(x,z)
+    if(!t)return sample(rangeData,rangeWidth,(x+24576)/16,(z+36864)/16)
+    const regional=sample(t.data,t.n,(x-size*t.i)/t.k,(z-size*t.j)/t.k)
+    return gorgeHeight(gorge,x,z,regional)
+  }
+  function surfaceAt(x,z) {
+    const t=locate(x,z),track=roads.mask(x,z)
+    if(!t)return {r:188,g:168,b:140,track}
+    const idx=(floor((x-size*t.i)*.25)+512*floor((z-size*t.j)*.25))*4
+    return {r:t.pixels[idx],g:t.pixels[idx+1],b:t.pixels[idx+2],track}
+  }
+  let seen=revision
+  function update(x,z,dt) {
+    uniforms.center.value.set(x,z)
+    const i=round(x/size)-1,j=round(z/size)-1
+    roads.update(x,z)
+    timer-=dt
+    if(timer<=0){
+      timer=1
+      // Entering the last 220 metres of the current grid triggers the next row.
+      const dx=Math.sign(x-(i+1)*size), dz=Math.sign(z-(j+1)*size)
+      const preX=Math.abs(x-(i+1)*size)>800, preZ=Math.abs(z-(j+1)*size)>800
+      if(preX&&preZ)fetchTile(i+(dx>0?2:-1),j+(dz>0?2:-1))?.catch(console.warn)
+      if(preX||preZ)for(let a=0;a<2;a++) {
+        if(preX)fetchTile(i+(dx>0?2:-1),j+a)?.catch(console.warn)
+        if(preZ)fetchTile(i+a,j+(dz>0?2:-1))?.catch(console.warn)
+      }
+    }
+    if(i!==tileX||j!==tileZ){
+      tileX=i;tileZ=j
+      setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
+    }
+    rings(x,z)
+    const changed=seen!==revision
+    seen=revision
+    return changed
+  }
+  return {heightAt,surfaceAt,pavement:roads.pavement,sand:detail.scan0.value,update,light:v=>uniforms.sunlight.value=v}
+}

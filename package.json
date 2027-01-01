@@ -1,0 +1,20 @@
+{
+  "name": "exploring-anza-borrego",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5178 --strictPort",
+    "test": "node --test",
+    "build": "vite build",
+    "build:zipfx": "vite build --base=/anzaborrego/",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "three": "^0.183.2"
+  },
+  "devDependencies": {
+    "sharp": "^0.35.6",
+    "vite": "^7.3.1"
+  }
+}

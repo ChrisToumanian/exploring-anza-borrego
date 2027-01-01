@@ -1,0 +1,225 @@
+uniform sampler2D anticline;
+uniform sampler2D satellite,a0,a1,a2,a3;
+uniform float sunlight;
+uniform vec3 skySun;
+uniform sampler2D scan0,scan1,scan2,scan3,roadMap;
+uniform highp sampler2DArray localDEM;
+uniform vec4 layers,intervals;
+uniform vec2 origin,center,roadCorner;
+varying vec3 vGround,vSlope;
+varying vec2 vLight;
+
+vec3 ortho(vec2 p) {
+    vec2 at=(p-origin)/2048.;
+    vec2 uv=fract(at);
+    vec2 gx=dFdx(at),gy=dFdy(at);
+    vec3 texel=vec3(.5);
+    if(at.y<1.)texel=at.x<1.?textureGrad(a0,uv,gx,gy).rgb:textureGrad(a1,uv,gx,gy).rgb;
+    else texel=at.x<1.?textureGrad(a2,uv,gx,gy).rgb:textureGrad(a3,uv,gx,gy).rgb;
+    return texel;
+}
+// Preserve the 1 m lidar relief even where mesh triangles span several samples.
+vec3 slope(int page,vec2 at){
+    float cells=max(1.,intervals[page]);
+    vec2 px=at*cells;
+    vec3 coord=vec3((px+.5)/2049.,layers[page]);
+    vec3 stepX=vec3(1./2049.,0.,0.);
+    float l=textureLod(localDEM,coord-stepX,0.).r;
+    float r=textureLod(localDEM,coord+stepX,0.).r;
+    float t=textureLod(localDEM,coord-stepX.yxz,0.).r;
+    float b=textureLod(localDEM,coord+stepX.yxz,0.).r;
+    float y=textureLod(localDEM,coord,0.).r;
+    if(px.x<1.)l=2.*y-r;
+    if(px.y<1.)t=2.*y-b;
+    if(px.x>cells-1.)r=2.*y-l;
+    if(px.y>cells-1.)b=2.*y-t;
+    float k=2048./cells;
+    vec3 n=normalize(vec3(l-r,1.75*k,t-b));
+    float ridges=clamp((y-.25*(l+r+t+b))*n.y/k,-.19,.14);
+    return n*(1.+ridges);
+}
+// Two independent, gently meandering vehicle paths in world space. Moving
+// the whole path preserves the wheel spacing through bends and crossings.
+vec3 washHash(vec2 cell){
+    vec3 h=fract(cell.xyx*vec3(.1031,.1030,.0973));
+    h+=dot(h,h.yxz+33.33);
+    return fract((h.xxy+h.yxx)*h.zyx)-.5;
+}
+vec3 washDrift(vec2 q){
+    vec2 cell=floor(q),t=fract(q);
+    t=t*t*(3.-2.*t);
+    return mix(mix(washHash(cell),washHash(cell+vec2(1.,0.)),t.x),
+               mix(washHash(cell+vec2(0.,1.)),washHash(cell+1.),t.x),t.y);
+}
+// The three channels are independent photos of Fish Creek. Each node of
+// this triangular lattice picks a crop and magnification. Sample gradients
+// come from the undivided face, so mipmaps never pick up the cell borders.
+vec3 fieldCrop(vec2 cell,vec2 uv,vec2 dx,vec2 dy) {
+    vec3 seed=washHash(cell);
+    vec2 scale=vec2(seed.z<0.?-1.:1.,1.)*(.77+abs(seed.z)*.94);
+    vec3 f=textureGrad(scan3,uv*scale+seed.xy,dx*scale,dy*scale).rgb-.5;
+    return seed.x<-.17?f.gbr:(seed.x>.17?f.brg:f);
+}
+vec3 fieldRock(vec2 uv,vec2 dx,vec2 dy){
+    vec2 lattice=mat2(1.,0.,-.57735027,1.15470054)*(uv*vec2(2.47,1.88));
+    vec2 cell=floor(lattice),t=fract(lattice);
+    float flip=step(1.,t.x+t.y);
+    vec2 a=cell+flip,b=cell+vec2(1.,0.),c=cell+vec2(0.,1.);
+    vec2 side=mix(t,1.-t.yx,flip);
+    vec3 w=vec3(1.-side.x-side.y,side);
+    w=w*w*(3.-2.*w);
+    w*=inversesqrt(dot(w,w));
+    return fieldCrop(a,uv,dx,dy)*w.x+fieldCrop(b,uv,dx,dy)*w.y+fieldCrop(c,uv,dx,dy)*w.z;
+}
+float faceTone(vec2 q,vec2 dx,vec2 dy,float fold){
+    const vec2 small=1./vec2(23.7,8.1),large=1./vec2(68.9,22.7);
+    vec3 grain=fieldRock(q*small,dx*small,dy*small);
+    vec3 slabs=fieldRock(q*large+vec2(7.17,5.2),dx*large,dy*large);
+    return mix(grain.r,grain.g,fold)*1.13+mix(slabs.b,slabs.r,fold)*1.38;
+}
+vec3 sediment(out vec3 N) {
+    vec2 p=vGround.xz;
+    float d=distance(center,p);
+    vec3 topo=normalize(vSlope);
+    float ao=1.;
+    if(d<970.&&d>8.) {
+        vec2 at=(p-origin)/2048.,uv=fract(at);
+        vec3 n=slope(int(at.x)+2*int(at.y),uv);
+        float w=(1.-smoothstep(615.,960.,d))*smoothstep(8.,48.,d);
+        // Horizontal derivatives across a nearly vertical raster cell
+        // describe the foot of the rock, not its entire facade.
+        vec2 r=p-vec2(31872.,-4608.);
+        vec2 edge=min(r,vec2(1536.,4608.)-r);
+        w*=1.-smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(54.,115.,d));
+        w*=smoothstep(.16,.67,topo.y);
+        topo=normalize(mix(topo,normalize(n),w));
+        ao=mix(1.,length(n),w);
+    }
+    N=topo;
+    vec3 rgb=texture2D(satellite,((p+vec2(24576.,36864.))/16.+.5)/4608.).rgb;
+    rgb=mix(ortho(p),rgb,smoothstep(510.,970.,d));
+    float lum=dot(rgb,vec3(.30,.57,.13));
+    // Avoid lighting strong, pre-existing photographic shadows a second time.
+    rgb=mix(rgb,vec3(.60,.51,.44)+rgb*.12,.85*(1.-smoothstep(.18,.67,lum)));
+    rgb=mix(vec3(lum),rgb,1.07);
+    vec3 land=mix(rgb,vec3(.665,.59,.51),.19)*vec3(.805,.773,.76);
+    land=pow(max(vec3(.075),land),vec3(2.3))*ao;
+    if(d>3500.)return land;
+    vec2 coord=(p-roadCorner)/512.;
+    vec2 road=texture2D(roadMap,coord).rg*8.;
+    road=mix(road,vec2(8.),smoothstep(144.,182.,d));
+    float asphalt=1.-smoothstep(3.65,3.95,road.y);
+    float wash=1.-smoothstep(1.65,3.9,road.x);
+    float steep=smoothstep(.023,.28,1.-topo.y);
+    // Orthophotos only see the tops of near-vertical ledges. Transition to
+    // a neutral rock albedo before projecting field textures along the wall.
+    float wall=smoothstep(.09,.49,1.-topo.y);
+    vec3 shadeFree=rgb/max(.32,dot(rgb,vec3(.30,.57,.13)));
+    vec3 cliffColor=vec3(.232,.184,.145)*clamp(shadeFree,vec3(.86),vec3(1.16));
+    cliffColor*=.81+.33*smoothstep(.30,.86,lum);
+    land=mix(land,cliffColor,wall*(1.-smoothstep(1250.,3250.,d)));
+    float grit=clamp((.79-lum)*2.65+.29+.14*sin(dot(p,vec2(.33,.12))),.06,.95);
+    grit=mix(grit,.08,wash);
+    const mat2 rot=mat2(.8,-.6,.6,.8);
+    vec3 sand=texture2D(scan0,rot*p*.185).rgb;
+    vec3 gravel=texture2D(scan1,p*.132).rgb;
+    vec3 grain=mix(sand,gravel,grit);
+    vec3 broad=texture2D(scan1,rot*p*.014).rgb;
+    vec3 vein=texture2D(scan0,p*.0039).rgb;
+    // Strata bend over tens of metres. A separate, faster field varies the
+    // fractures independently of bedding and across elevation contours.
+    vec3 fold=washDrift(rot*p*.018);
+    float along=dot(p,vec2(.61,.79));
+    vec3 wear=washDrift(vec2(along,vGround.y)*.073);
+    float strata=vGround.y+.155*p.x-.05*p.y+11.*fold.x+1.75*wear.y+.14*vein.z;
+    float axis=smoothstep(.22,.78,abs(topo.z));
+    vec2 uvZ=vec2(p.y+2.25*wear.z,strata+.057*p.y);
+    vec2 uvX=vec2(p.x+2.1*wear.x,strata-.033*p.x);
+    vec3 rock=mix(texture2D(scan2,uvZ*vec2(.06,.098)).rgb,
+                  texture2D(scan2,uvX*vec2(.06,.098)).rgb,axis);
+    vec3 outcrop=texture2D(scan2,vec2(along+7.*fold.z,strata)*vec2(.008,.013)).rgb;
+    vec2 dxZ=dFdx(uvZ),dyZ=dFdy(uvZ),dxX=dFdx(uvX),dyX=dFdy(uvX);
+    float band=1.;
+    if(steep>.001){
+        float beds=smoothstep(-.34,.34,fold.y+.56*wear.x);
+        float z=0.,x=0.;
+        if(axis<1.)z=faceTone(uvZ,dxZ,dyZ,beds);
+        if(axis>0.)x=faceTone(uvX,dxX,dyX,beds);
+        float face=mix(z,x,axis)*inversesqrt(axis*axis+(1.-axis)*(1.-axis));
+        band=clamp(1.+face+.24*wear.z+.28*fold.z,.46,1.74);
+        vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
+        land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
+    }
+    float micro=1.-smoothstep(65.,280.,d);
+    float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
+    float cliffDetail=mix(1.,rock.b*2.04,.50)*mix(1.,outcrop.b*2.04,.40)*band*mix(1.,grain.b*2.04,micro*.26);
+    float detail=mix(sandDetail,cliffDetail,steep);
+    land*=mix(1.,clamp(detail,.32,1.85),.69+micro*.28);
+    land*=mix(1.,vein.b*2.04,.28);
+    land*=mix(vec3(1.),vec3(.99,.946,.916),steep);
+    // The scans store normal XY and relative reflectance in RGB. Break up
+    // the flat wash with pockets of coarse cobble, pale silt and loose sand.
+    float ground=(1.-steep)*(1.-asphalt)*(1.-smoothstep(74.,150.,d));
+    vec2 gritNormal=vec2(0.);
+    vec2 cobbleUV=rot*vec2(-p.x,p.y)*.064;
+    vec2 cobbleDx=dFdx(cobbleUV),cobbleDy=dFdy(cobbleUV);
+    if(ground>.001){
+        vec3 cobble=textureGrad(scan1,cobbleUV,cobbleDx,cobbleDy).rgb;
+        // Fixed mip for stable metre-scale patches as the camera moves.
+        float bar=textureLod(scan1,p*.0057,3.).b-.49;
+        float chips=smoothstep(-.035,.081,bar+.26*(broad.b-.49)+.04*(.75-lum));
+        float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
+        float tone=1.+gritTone+.53*bar+.16*(broad.b-.49);
+        vec2 stones=(cobble.rg-vec2(.518,.508))*vec2(2.,-2.);
+        gritNormal=(stones*rot)*vec2(-1.,1.)*(.32+.78*chips);
+        if(road.x<6.){
+            vec3 drift=washDrift(rot*p*.079);
+            vec3 old=washDrift(p*.044+vec2(8.5,13.7));
+            vec2 lane=coord+(drift.xy*1.10+old.yz*.56)/512.;
+            vec2 braid=coord+(old.xy*5.1+drift.yz*1.07)/512.;
+            float fresh=textureLod(roadMap,lane,0.).r*8.-.84;
+            float worn=textureLod(roadMap,braid,0.).r*8.-.78;
+            // Gravel interrupts the marks. Their shallow lips catch the sun.
+            float scour=clamp((broad.b-.49)*.34+bar*.56+(cobble.b-.49)*.17,-.13,.13);
+            float width=.15+.055*drift.z+.045*old.z;
+            float wear=(1.-smoothstep(4.,6.,road.x))*(1.-.58*chips);
+            float imprint=wear*smoothstep(-.44,.20,drift.z+old.x*.31+bar*2.1);
+            float tire=1.-smoothstep(width*.48,width+.105,abs(fresh)+scour);
+            float lip=1.-smoothstep(.012,.103,abs(abs(fresh)+scour-width-.068));
+            float faded=1.-smoothstep(.046,.33,abs(worn)-scour*1.27);
+            float older=wear*smoothstep(-.33,.29,old.z-drift.y*.52-bar*1.7);
+            tone+=wash*(.038-.06*chips)+imprint*(.070*lip-.14*tire)-.11*older*faded;
+            vec2 stepUV=vec2(.25/512.,0.);
+            vec2 crossSlope=vec2(textureLod(roadMap,lane+stepUV,0.).r,
+                                 textureLod(roadMap,lane+stepUV.yx,0.).r)*8.-(fresh+.84);
+            gritNormal-=crossSlope*sign(fresh)*imprint*lip*.72;
+        }
+        land*=mix(vec3(1.),clamp(tone,.56,1.53)*mix(vec3(1.04,1.02,.98),
+                  vec3(.92,.93,.96),chips),ground);
+    }
+    land=mix(land,vec3(.082,.078,.077)*(.72+.56*grain.b),asphalt);
+    float stripe=max(1.-smoothstep(.035,.125,abs(road.y-3.27)),1.-smoothstep(.025,.109,abs(road.y-.13)));
+    land=mix(land,road.y<1.?vec3(.62,.41,.073):vec3(.74,.71,.65),stripe*.84);
+    vec2 fine=(grain.rg*2.-1.)*micro+(broad.rg*2.-1.)*.30;
+    vec2 cliff=(rock.rg*2.-1.)*1.18+(outcrop.rg*2.-1.)*.82;
+    vec3 gn=vec3(fine.x,0.,-fine.y);
+    vec3 cn=vec3(topo.z*cliff.x,cliff.y,-topo.x*cliff.x);
+    vec3 rough=mix(gn,cn+gn*.44,steep)+ground*vec3(gritNormal.x,0.,gritNormal.y);
+    N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt));
+    // The overturned beds are a single exposure in the west wall. Register
+    // the fold in vertical metres, independent of vehicle and mesh LOD.
+    vec3 offset=vGround-vec3(32564.,130.68,-1438.);
+    vec2 st=vec2( .5-offset.z/17.1,1.-(offset.y-.021*offset.z)/9.82);
+    vec2 ddx=dFdx(st),ddy=dFdy(st);
+    if(abs(offset.x)<6. && all(greaterThan(st,vec2(0.))) && all(lessThan(st,vec2(1.)))){
+        float margin=min(st.x,1.-st.x);
+        float opacity=smoothstep(0.,.16,margin)*smoothstep(0.,.20,st.y);
+        opacity*=1.-smoothstep(.92,1.,st.y);
+        opacity*=smoothstep(.15,.72,topo.x)*(1.-smoothstep(3.,6.,abs(offset.x)));
+        vec3 beds=textureGrad(anticline,st,ddx,ddy).rgb;
+        vec3 face=pow(beds,vec3(1.66))*vec3(.96,1.02,1.16);
+        face*=clamp(.75+.50*rock.b+.19*(grain.b-.5),.74,1.23);
+        land=mix(land,face,opacity*.98);
+    }
+    return land;
+}
