@@ -107,5 +107,22 @@ test('a late overhang response cannot switch a nearer bank to distant shading',a
   assert.deepEqual(uniforms.shelfZone.value.toArray(),[32630,-1170,42,4])
   assert.equal(uniforms.shelfShade.value.image.depth,384)
   assert.equal(scene.children.filter(m=>m.visible).length,4)
-  assert.deepEqual([...callbacks.keys()].sort(),['elephant','elephant-north','nose','shelves','tower','west'])
+  // Scree is a ground surface. Even when its response arrives after
+  // the overhang it cannot take that bank's sky volume or floor edits.
+  const shade=uniforms.shelfShade.value
+  const ready=new Promise(resolve=>{
+    scene.addEventListener('childadded',function added({child}){
+      if(child.name!=='land/cliffs/talus.bin 0')return
+      scene.removeEventListener('childadded',added)
+      resolve()
+    })
+  })
+  assert.equal(banks.ledgeAt(32541.676,-1579.110),-Infinity)
+  callbacks.get('talus')()
+  await ready
+  banks.update(32630,-1170)
+  assert.equal(uniforms.shelfShade.value,shade)
+  assert.equal(restored,1026)
+  assert.ok(banks.ledgeAt(32541.676,-1579.110)>130)
+  assert.deepEqual([...callbacks.keys()].sort(),['elephant','elephant-north','lower-reach','nose','shelves','talus','tower','west'])
 })

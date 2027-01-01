@@ -61,9 +61,11 @@ async function run(){
   const [land,illuminate]=await Promise.all([createLand(scene,start,renderer),light(scene,renderer)])
   const {surfaceAt}=land
   const slab=tiltedSlab(scene,land.sand)
-  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z))
+  let rockAt=()=>-Infinity
+  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z))
   const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields))
-  const [rover,desert]=await Promise.all([createDefender(ground,land.sand),createDesert(scene,land.heightAt,surfaceAt,land.soilAt)])
+  const [rover,desert]=await Promise.all([createDefender(ground,land.sand),createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt)])
+  rockAt=desert.rockAt
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)

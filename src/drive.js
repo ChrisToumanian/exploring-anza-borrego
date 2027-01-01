@@ -81,6 +81,18 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
     }
     s.softness=total*.25
   }
+  // Begin loading the bump stop in the last 15 mm of spring travel.
+  // A ridge can reach the leading tread shoulder before the hub centre.
+  // Sample it only where it could actually take up that remaining travel.
+  function bump(i,dx,dz,fore,side){
+    const r=(i%2-.5)*width,f=(i<2?.5:-.5)*axle
+    const excess=wheels[i]-s.sink[i]-s.y-f*fore-r*side-compression+.015
+    if(excess<=-.075)return excess
+    const dr=sign(r)*.11,df=.10*clamp(s.speed,-1,1)
+    const shoulder=heightAt(s.x+dx*(f+df)-dz*(r+dr),s.z+dz*(f+df)+dx*(r+dr))
+    const crown=.003+df*df/(2*radius)
+    return excess+clamp(shoulder-wheels[i]-dr*side-df*fore-crown,0,.075)
+  }
   function stance(dt) {
     const [fl,fr,rl,rr]=wheels
     const grade=(fl+fr-rl-rr)*.5/axle
@@ -130,6 +142,25 @@ export function driver(start,heightAt,surfaceAt,soilAt) {
       const flex=.051+s.landing*.55
       s.pitch=clamp(s.pitch+vp*dt,pitch-flex,pitch+flex)
       s.roll=clamp(s.roll+vr*dt,roll-flex,roll+flex)
+      // On a cross-axle bump the loaded corner can rotate the body about
+      // the other diagonal. A pair of opposing stops also requires heave.
+      // Rate-limit the reaction and leave climbs, take-offs and landings
+      // to the existing slope and flight dynamics.
+      if(dt && !s.landing && speed<16 && s.rough>.01){
+        const dx=sin(s.heading),dz=-cos(s.heading),u=tan(s.pitch),v=tan(s.roll)
+        const a=bump(0,dx,dz,u,v),b=bump(1,dx,dz,u,v)
+        const c=bump(2,dx,dz,u,v),d=bump(3,dx,dz,u,v)
+        const peak=max(a,b,c,d)
+        if(peak>0){
+          const lift=max(.2*peak,(a+d)*.5,(b+c)*.5)
+          const left=max(0,a-lift)-max(0,d-lift)
+          const right=max(0,b-lift)-max(0,c-lift)
+          const weight=ramp(s.rough,.01,.03)*(1-ramp(speed,11,16))*(1-ramp(max(abs(grade),abs(side)),.33,.55))
+          s.y+=weight*clamp(min(lift,y+.05-s.y),0,dt*.85)
+          s.pitch+=weight*clamp(atan2(u+(left+right)/axle,1)-s.pitch,-dt*.85,dt*.85)
+          s.roll+=weight*clamp(atan2(v+(right-left)/width,1)-s.roll,-dt*1.2,dt*1.2)
+        }
+      }
     }
     // The last contact to leave and first to touch down may be a single
     // corner. Measure the gap after extending each wheel to its droop stop.

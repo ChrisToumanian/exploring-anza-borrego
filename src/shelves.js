@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {ledgeHeight} from './ledge-height.js'
 import {gorgeSide} from './gorge.js'
 
 // The DEM remains underneath. These surveyed upper surfaces occupy the
@@ -10,10 +11,10 @@ export function readShelves(buffer,expected=4){
   const word=()=>{offset+=4;return data.getInt32(offset-4,true)}
   const version=word(),count=word()
   const changes=word()
-  const formatOK=(version===6&&(expected===1||expected===3))||(version===5&&(expected===2||expected===4))||
+  const formatOK=(version===7&&expected===1)||(version===6&&(expected===1||expected===3))||(version===5&&(expected===2||expected===4))||
                  (version===4&&expected===4)
   if(!formatOK||count!==expected||count<1||count>4||changes<0||changes>8192||(expected!==4&&changes!==0))throw Error('Invalid shelf header')
-  const scale=version===6 ? .002 : .001
+  const scale=version>=6 ? .002 : .001
   const floor=[]
   for(let i=0;i<changes;i++){
     const col=data.getUint16(offset,true),row=data.getUint16(offset+2,true)
@@ -22,7 +23,9 @@ export function readShelves(buffer,expected=4){
     if(col<1380||col>1660||row<590||row>880||h<130||h>176)throw Error('Invalid wash floor')
     floor.push({at:(2*gorgeSide+row)*gorgeSide+col,h})
   }
-  const stride=4*96**3
+  // The detached scree ledges use the cavity term alone. Their sparse
+  // extent is far larger than a near-vertical wall's sky volume.
+  const stride=version===7?0:4*96**3
   const shelter=new Uint8Array(count*stride)
   for(let i=0;i<count;i++){
     const x=word(),y=word(),z=word()
@@ -116,6 +119,8 @@ function volume(data,side,layers){
 // One texture unit serves the nearest cluster of overhangs. Shelf lighting
 // fades before switching to another set of rock volumes.
 const sites=[
+  {file:'land/cliffs/talus.bin',x:32500,z:-1614,count:1,prefetch:635,scree:true},
+  {file:'land/cliffs/lower-reach.bin',x:32442,z:-786,width:56,count:1,prefetch:644},
   {file:'land/cliffs/shelves.bin',x:32630,z:-1170,width:42,count:4,prefetch:850},
   {file:'land/cliffs/tower.bin',x:32604,z:-1449,width:56,count:1,prefetch:694,
     adjacent:{file:'land/cliffs/nose.bin',x:32566,z:-1459,count:1}},
@@ -138,14 +143,16 @@ export function shelves(scene,material,restoreFloor,uniforms){
     const parts=[info,info.adjacent].filter(Boolean).map(part=>({...part,pending:false,cooldown:0}))
     return {parts,width:info.width,prefetch:info.prefetch,surfaces:[],boxes:[],blocks:[],bounds:new T.Box3()}
   })
-  let active=null
+  let active=null,footing=()=>-Infinity
   const sample=new T.Vector3()
   async function load(bank,part){
     const response=await fetch((import.meta.env?.BASE_URL??'')+part.file,{cache:part.cooldown?'reload':'default'})
     if(!response.ok)throw Error('Missing upper shelf data')
     const stream=response.body.pipeThrough(new DecompressionStream('deflate'))
     const {blocks,floor,shelter}=readShelves(await new Response(stream).arrayBuffer(),part.count)
-    const boxes=blocks.map(clearance)
+    if(Boolean(part.scree)!==(shelter.length===0))throw Error('Unexpected shelf format')
+    const boxes=part.scree?[]:blocks.map(clearance)
+    if(part.scree)footing=ledgeHeight(blocks[0])
     const total=blocks.length+bank.blocks.length
     if(total>origins.length)throw Error('Too many shading layers')
     let packed=shelter
@@ -158,7 +165,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
       packed.set(first?old:shelter,first?shelter.length:old.length)
       bank.texture.dispose()
     }
-    bank.texture=volume(packed,96,total)
+    if(packed.length)bank.texture=volume(packed,96,total)
     if(floor.length)restoreFloor(floor)
     bank.boxes.push(...boxes)
     if(part===bank.parts[0])bank.blocks.unshift(...blocks)
@@ -192,8 +199,10 @@ export function shelves(scene,material,restoreFloor,uniforms){
           part.cooldown=performance.now()+15000
         }).finally(()=>{part.pending=false})
       }
-      if(d2<best){closest=bank;next=best;best=d2}
-      else if(d2<next)next=d2
+      if(!bank.parts[0].scree){
+        if(d2<best){closest=bank;next=best;best=d2}
+        else if(d2<next)next=d2
+      }
       for(const mesh of bank.surfaces)mesh.visible=(x-mesh.position.x)**2+(z-mesh.position.z)**2<640**2
     }
     // A single texture serves every site. The tower and southern shelves
@@ -219,5 +228,5 @@ export function shelves(scene,material,restoreFloor,uniforms){
     }
     return d
   }
-  return {update,distance}
+  return {update,distance,ledgeAt:(x,z)=>footing(x,z)}
 }

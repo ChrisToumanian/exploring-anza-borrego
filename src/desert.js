@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { randomFor, shrub, ocotillo, stoneGrain } from './flora.js'
-import { clast } from './clasts.js'
+import { ledgeHeight } from './ledge-height.js'
+import { clast, clastBlend } from './clasts.js'
 import routes from './roads.json' with {type:'json'}
 
 const TILE = 16
@@ -304,7 +305,31 @@ function pressPlants(nearby, x, z, heading, rebuilding, clearance) {
   }
 }
 
-export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0) {
+// A few metres of exact tyre and lens support. Only rebuild after a
+// tile draw. Fragments farther than the longest boom are visual only.
+export function nearbyStones(meshes,x,z) {
+  const p = new THREE.Vector3(), q = new THREE.Vector3(), m = new THREE.Matrix4()
+  const points = []
+  for(const mesh of meshes){
+    const {position,otherPosition}=mesh.geometry.attributes
+    for(let i=0;i<mesh.count;i++){
+      mesh.getMatrixAt(i,m)
+      const X=m.elements[12], Z=m.elements[14]
+      if((X-x)**2+(Z-z)**2>23**2)continue
+      const f=clastBlend(X,Z)
+      for(let k=0;k<position.count;k++){
+        p.fromBufferAttribute(position,k).lerp(q.fromBufferAttribute(otherPosition,k),f).applyMatrix4(m)
+        points.push(p.x-x,p.y,p.z-z)
+      }
+    }
+  }
+  if(!points.length)return ()=>-Infinity
+  const geo=new THREE.BufferGeometry()
+  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  return ledgeHeight({geo,x,z})
+}
+
+export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt) {
   const group = new THREE.Group()
   group.name = 'Anza • desert scrub and stone'
   scene.add(group)
@@ -699,9 +724,51 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0)
     }
   }, 2)
 
+  // On the higher ramps use the same four-metre deposition field as
+  // the terrain shader. Each seed stays fixed across changes of detail.
+  const screeBatches=[], bands=[]
+  let support=()=>-Infinity
+  function screeBand(name,range,cap,trials,base,size,seed) {
+    const mesh=batch(group,name,clast(7,2,seed),stone(range),cap,false)
+    screeBatches.push(mesh)
+    const small=base<.4
+    bands.push(ring(heightAt,range,(i,j,out)=>{
+      const cx=(i+.5)*TILE,cz=(j+.5)*TILE
+      if (cx<31872||cx>33408||cz<-4608||cz>0)return
+      const random=randomFor(i,j,seed)
+      const parent=palette[floor(random()*palette.length)]
+      for(let k=0;k<trials;k++){
+        const x=(i+random())*TILE,z=(j+random())*TILE
+        const cover=screeAt(x,z)
+        if(random()>=cover*cover)continue
+        const coarse=screeAt(x,z,1)
+        const w=base+size*random()**2*(.31+.69*coarse)
+        const bed=footing(x,z,max(.27,.48*w),1.16)
+        if(!bed||bed.slope<.0625||bed.slope>.94||bed.bend>.26*w+.048)continue
+        const {dx,dz,y,bend}=bed
+        const angle=Math.atan2(-dz,dx)+TAU*(random()-.5)
+        const h=w*(.51+.69*random()),length=w*(.48+.52*random())
+        const seat=y-.06*h-min(.23*h,.48*bend)
+        up.set(-dx+(random()-.5)*.39,1,-dz+(random()-.5)*.39).normalize()
+        rotation.setFromUnitVectors(UP,up).multiply(spin.setFromAxisAngle(UP,angle))
+        const matrix=new THREE.Matrix4().compose(pos.set(x,seat,z),rotation,scale.set(w,h,length))
+        const tint=palette[floor(random()*palette.length)].clone()
+          .lerp(parent,.18).multiplyScalar(.84+.51*random())
+        out.push({mesh,matrix,color:rockTone(x,z,tint,true)})
+        if(!small||w>.18)contact(out,midShade,x,y,z,w*1.57,dx,dz)
+      }
+    }))
+  }
+  if(screeAt){
+    screeBand('Scree blocks',377,5100,17,.46,.93,7019)
+    screeBand('Scree splinters',101,3500,143,.096,.327,7031)
+    midShade.userData.reach=MID+5
+  }
+
   let lastX = Infinity, lastZ = Infinity
   const nearby = []
   return {
+    rockAt:(x,z)=>support(x,z),
     update(x, z, heading = 0, clearance = 0) {
       center.set(x, z)
       if ((x - lastX)**2 + (z - lastZ)**2 < 16) {
@@ -716,6 +783,10 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0)
       deposits.draw(x, z, nearby)
       debris.draw(x, z, nearby)
       gravel.draw(x, z, nearby)
+      if(screeAt){
+        for(const band of bands)band.draw(x,z,nearby)
+        support=nearbyStones(screeBatches,x,z)
+      }
       pressPlants(nearby, x, z, heading, true, clearance)
       for (const mesh of group.children) {
         mesh.visible = mesh.count > 0
@@ -732,6 +803,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0)
       deposits.clear()
       debris.clear()
       gravel.clear()
+      for(const band of bands)band.clear()
       lastX = Infinity
     },
     dispose() {

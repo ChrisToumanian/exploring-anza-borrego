@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
+import {addScree,screeData} from './scree.js'
 import {washDatum} from './wash.js'
 import {trails} from './trails.js'
 import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
-import {eye,projector} from './tower.js'
+import {eye,projector,bendEye,bendProjection} from './tower.js'
 import {applyFloor} from './shelves.js'
 
 const base=import.meta.env.BASE_URL
@@ -75,7 +76,7 @@ async function materialArray(width,height,names){
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.setTransform(1,0,0,-1,0,height)
   await Promise.all(names.map(async(name,index)=>{
-    const t=await loadImage('materials/'+name+(name==='tower'?'.webp':'.jpg'))
+    const t=await loadImage('materials/'+name+(name==='tower'||name==='west-bank'?'.webp':'.jpg'))
     ctx.drawImage(t.image,0,0,width,height)
     buffer.set(ctx.getImageData(0,0,width,height).data,index*width*height*4)
     t.dispose()
@@ -85,7 +86,7 @@ async function materialArray(width,height,names){
 async function materials(){
   const [aggregate,rock]=await Promise.all([
     materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand']),
-    materialArray(3072,960,['fish_creek','shelves','tower'])
+    materialArray(3072,960,['fish_creek','shelves','tower','west-bank'])
   ])
   return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
@@ -103,6 +104,8 @@ export async function createLand(scene,start,renderer) {
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   const uniforms={
     sunlight:{value:1},
+    bendProjection:{value:bendProjection},
+    bendEye:{value:bendEye.clone().sub(new THREE.Vector3(32768,128,-2048))},
     towerProjection:{value:projector},
     towerEye:{value:eye.clone().sub(new THREE.Vector3(32768,128,-2048))},
     center:{value:new THREE.Vector2(start.x,start.z)},
@@ -113,6 +116,7 @@ export async function createLand(scene,start,renderer) {
   const coarse=decode('ranges',rangeWidth)
   const satellite=loadImage('land/satellite.webp')
   const maps=materials()
+  const screeMap=screeData(base).catch(e=>{console.warn('Scree layer unavailable',e);return null})
   const gorge=new Float32Array(3*gorgeSide*gorgeSide)
   const corridor=Promise.all([0,1,2].map(async i=>{
     gorge.set(await decode('gorge'+i,gorgeSide),i*gorgeSide*gorgeSide)
@@ -176,7 +180,10 @@ export async function createLand(scene,start,renderer) {
   tileZ=round(start.z/size)-1
   const [rangeData,sat,detail]=await Promise.all([coarse,satellite,maps,setTiles(tileX,tileZ)])
   await corridor
-  uniforms.washDatum={value:washDatum(gorge)}
+  const loose=await screeMap
+  const datum=washDatum(gorge)
+  const screeAt=loose?addScree(datum,loose):null
+  uniforms.washDatum={value:datum}
   uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
   uniforms.satellite={value:sat}
@@ -229,7 +236,7 @@ export async function createLand(scene,start,renderer) {
     seen=revision
     return changed
   }
-  return {heightAt,surfaceAt,wallDistance:rings.wallDistance,
+  return {heightAt,surfaceAt,screeAt,ledgeAt:rings.ledgeAt,wallDistance:rings.wallDistance,
     get shelter(){return uniforms.shelfShade.value},
     rockFields:detail.rockFields,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.aggregateFields.value,update,light:v=>uniforms.sunlight.value=v}
 }

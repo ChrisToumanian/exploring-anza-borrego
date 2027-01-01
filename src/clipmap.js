@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {shelves} from './shelves.js'
 import {escarpment} from './escarpment.js'
+import clasts from './clasts.glsl?raw'
 import stone from './bedrock.glsl?raw'
 import {sunset} from './light.js'
 import heights from './relief.glsl?raw'
@@ -38,7 +39,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     shader.vertexShader=`
       attribute float cavity;
       uniform highp sampler2D washDatum;
-      varying vec2 vChannel;
+      varying vec2 vChannel, vScree;
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
       uniform vec4 shelfZone;
@@ -61,7 +62,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         }
         return mix(1.,max(.28,openSky),shelfStrength);
       }
-    `+cloud+stone+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    `+cloud+stone+clasts+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
@@ -97,11 +98,14 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         }
         vStone=vGround-wallOrigin;
         vChannel=vec2(0.);
-        if(dist<126.){
+        vScree=vec2(0.);
+        if(dist<485.){
           vec2 local=q-vec2(31872.,-4608.);
           vec2 border=min(local,vec2(1536.,4608.)-local);
           if(min(border.x,border.y)>0.){
-            vec2 datum=textureLod(washDatum,local/vec2(1536.,4608.),0.).rg;
+            vec4 rockData=textureLod(washDatum,local/vec2(1536.,4608.),0.);
+            vec2 datum=rockData.rg;
+            if(!upper)vScree=rockData.ba*(1.-smoothstep(353.,463.,dist));
             float support=smoothstep(.25,4.,datum.y)*smoothstep(0.,36.,min(border.x,border.y));
             vChannel=vec2(datum.x/max(.001,datum.y)-wallOrigin.y,support);
           }
@@ -194,13 +198,34 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
             float opacity=weight*(1.-smoothstep(22.,54.,dist))*(1.-.52*facies(r).x);
             offset+=objectNormal*clamp(joint.x,-.082,.055)*opacity;
           }
+          // Let the actual rock silhouette catch the sunset. Irregular
+          // high-frequency fragments stay in the fragment shader. Limit
+          // the coarser relief to the spatial support of the triangles.
+          vec3 unit=facies(r);
+          float close=(1.-smoothstep(18.,48.,dist))*outcrop*slopeWeight;
+          float amount=close*(upper?1.:fineWeight*smoothstep(.31,1.14,vRise));
+          if(amount>.001){
+            float lens=unit.x+.71*unit.y;
+            if(lens>.01){
+              vec3 matrix=warpRock(vec2(dot(r.xz,vec2(.306,.277)),r.y*.64));
+              float cobbles=smoothstep(-.36,.28,matrix.x+.31*matrix.z+.18*grit.g);
+              float stone=conglomerate(r,axis,matrix,4.36).b;
+              offset+=objectNormal*amount*lens*(.061+.078*cobbles)*stone;
+            }
+            float pale=unit.z*smoothstep(31.,67.,distance(vGround,vec3(32602.,145.,-1449.)));
+            if(pale>.01){
+              vec3 bed=brokenSandstone(r,.074).rgb;
+              float chisel=dot(bed,vec3(.113,-.063,-.061));
+              offset+=objectNormal*amount*pale*clamp(chisel,-.058,.043);
+            }
+          }
           vGround+=offset;
           vStone+=offset;
         }
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader='varying vec2 vChannel;\nvarying float skylight;\n'+cloud+stone+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader='varying vec2 vChannel, vScree;\nvarying float skylight;\n'+cloud+stone+clasts+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
@@ -251,5 +276,5 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
       mesh.geometry=i?geometry[(ix&1)+2*(iz&1)]:inner(mesh.position.x,mesh.position.z,revision)
     }
   }
-  return {update,wallDistance:ledges.distance}
+  return {update,wallDistance:ledges.distance,ledgeAt:ledges.ledgeAt}
 }
