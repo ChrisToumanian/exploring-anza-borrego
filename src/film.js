@@ -38,7 +38,10 @@ const occlusion=depth+`
       gl_FragColor=vec4(1.,z,0.,1.);
       return;
     }
-    vec3 n=normalize(cross(delta(p,center,ivec2(1,0)),delta(p,center,ivec2(0,1))));
+    // At close range use a wider normal footprint. An individual rock
+    // triangle or tread should not cast an entire metre of occlusion.
+    int span=int(clamp(22./z,1.,7.));
+    vec3 n=normalize(cross(delta(p,center,ivec2(span,0)),delta(p,center,ivec2(0,span))));
     // Spiral of samples with a short bias, a widening footprint for distant
     // cliffs and a maximum reach to avoid halos beyond the silhouette.
     float spin=6.283185*fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
@@ -55,7 +58,7 @@ const occlusion=depth+`
       sum+=max(cosine-.035,0.)*max(0.,1.-r2/(radius*radius));
       dir=mat2(-.737369,.67549,-.67549,-.737369)*dir;
     }
-    float ao=max(.44,1.-sum*.135*(1.-smoothstep(190.,420.,z)));
+    float ao=max(.49,1.-sum*mix(.049,.135,smoothstep(4.,16.,z))*(1.-smoothstep(190.,420.,z)));
     gl_FragColor=vec4(ao,z,0.,1.);
   }
 `

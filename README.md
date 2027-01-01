@@ -29,6 +29,8 @@ The north-up map covers 3.5 × 2.16 km and highlights the nearest trail in gold.
 
 The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook), [steep bank](http://127.0.0.1:5178/?check=climb) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
 
+The [close-up rock study](docs/cliff-detail.md) includes five camera positions along the gorge and a matched screenshot comparison. Try the [middle gorge](http://127.0.0.1:5178/?check=wall3) and [southern sandstone](http://127.0.0.1:5178/?check=wall5).
+
 ## World and limits
 
 The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [shallow sand](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.

@@ -14,12 +14,14 @@ import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
 import {startAtFold} from './fold-data.js'
 import {fold} from './fold.js'
+import {inspectionStart} from './inspection.js'
 import {landmarks} from './landmarks.js'
 
 const start={...startAtFold}
 if(import.meta.env.DEV) {
   const view=new URLSearchParams(location.search).get('check')
   if(view)start.anticline=false
+  Object.assign(start,inspectionStart(view))
   if(view==='jump'||view==='entrance')Object.assign(start,{x:33081.8,z:-4307.48,heading:view==='jump'?2.042:-2.635})
   if(view==='climb')Object.assign(start,{x:32701.074,z:-1309.953,heading:-2.092507})
   if(view==='gorge')Object.assign(start,{x:32976.35,z:-3253.36,heading:-2.50})

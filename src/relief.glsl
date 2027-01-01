@@ -48,7 +48,7 @@ vec3 relief(vec2 p,float height,float stepSize,float edge) {
             light=min(light,1.-smoothstep(skySun.y-.022,skySun.y+.022,(dz-.28)/r));
             r*=1.48;
         }
-        light=mix(light,1.,smoothstep(2400.,5600.,distance(center,p)));
+        light=mix(light,1.,smoothstep(2200.,3460.,distance(center,p)));
     }
     vLight=vec2(light,clamp(1.-occlusion*.45-.64*concavity,.67,1.18));
     return N;

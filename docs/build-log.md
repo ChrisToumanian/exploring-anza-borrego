@@ -28,3 +28,11 @@
 - Added progressive wheel slip, body clearance probes and a swept chase camera. Tested reversing against the reconstructed rock face. The transmission holds gears longer and the highest-speed engine takes have less periodic rumble.
 - Added [shallow sand](sand-physics.md) in low areas between opposing banks. Individual wheels settle into the sand, leave broader grooves and kick up grains. Roads and loose hillsides are excluded.
 - Refined the dark glass, paint and local reflections. Updated the probe to publish only complete sets of six views. The browser tests use the local development and production preview servers. No ZIPFX publication.
+
+
+## January 1, 2027 · Close canyon walls
+
+- Analyzed 16,267,616 retained laser returns. [871 steep windows](fractures.md) had enough support for a directional estimate. Compared [published geology and sample sites](lithology.md) with five repeatable camera locations.
+- Added [adaptive terrain triangles and procedural rock](cliff-detail.md). A measured comparison found shorter edges on every steep cell tested. Refined the wash contact, corrected screen-space shadow streaks and changed the scattered rocks to match the local sediment.
+- Restored missing survey sections on transient network failures. Smoothed the outer cutoffs of the 3D survey. Added regression checks for stale responses, failed requests and corrupt payloads.
+- Ran 86 tests and built the local ZIPFX preview. Drove away from the fold and checked Escape pause and resume in Chrome. The browser showed occasional one-second gaps between animation callbacks during unattended checks. A [live view of the redder reach](screenshots/elephant-trees.jpg) is available.

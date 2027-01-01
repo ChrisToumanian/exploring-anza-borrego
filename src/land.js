@@ -177,7 +177,7 @@ export async function createLand(scene,start,renderer) {
   Object.assign(uniforms,detail)
   const cliffs=cliffVolume(uniforms)
   cliffs(start.x,start.z,0)
-  const rings=clipmap(scene,uniforms)
+  const rings=clipmap(scene,uniforms,heightAt)
   const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
   function heightAt(x,z) {
     const t=locate(x,z)
@@ -213,7 +213,7 @@ export async function createLand(scene,start,renderer) {
       setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
     }
     cliffs(x,z,dt)
-    rings(x,z)
+    rings(x,z,revision)
     const changed=seen!==revision
     seen=revision
     return changed

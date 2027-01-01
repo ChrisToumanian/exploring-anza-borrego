@@ -2,10 +2,11 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {inflateSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
-import {readSection,joinSections} from '../src/cliff-volume.js'
+import {cliffVolume,readSection,joinSections} from '../src/cliff-volume.js'
 
+const packed=id=>readFileSync(new URL('../public/land/cliffs/section'+id+'.bin',import.meta.url))
 function read(id){
-  const data=inflateSync(readFileSync(new URL('../public/land/cliffs/section'+id+'.bin',import.meta.url)))
+  const data=inflateSync(packed(id))
   return readSection(data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength),id)
 }
 const plane=176*36
@@ -47,4 +48,84 @@ test('the resident survey volume stays within WebGL 2 minimum dimensions',()=>{
     assert.equal(joint.directory[k],a.directory[k])
     assert.equal(joint.directory[k+a.directory.length],b.directory[k]?b.directory[k]+a.layers*784:0)
   }
+})
+
+function stream(t,respond){
+  const calls=[]
+  t.mock.method(globalThis,'fetch',(url,options)=>{
+    const id=Number(url.match(/section(\d+)\.bin$/)[1])
+    calls.push([id,options?.cache])
+    return respond(id)??new Response(packed(id))
+  })
+  const uniforms={}
+  const update=cliffVolume(uniforms)
+  const visit=(pair,dt=0)=>update(32573,-4608+512*(pair+1),dt)
+  return {calls,uniforms,visit}
+}
+
+test('a failed initial request retries only its missing section without driving away',async t=>{
+  const warning=t.mock.method(console,'warn',()=>{})
+  let fail=true
+  const {calls,uniforms,visit}=stream(t,id=>{
+    if(id===0&&fail)return new Response(null,{status:503})
+  })
+  await visit(0)
+  assert.equal(uniforms.cliffVoxels.value,null)
+  assert.equal(uniforms.surveyFade.value,0)
+  fail=false
+  await visit(0,.5)
+  assert.equal(calls.length,2)
+  await visit(0,.5)
+  assert.deepEqual(calls,[[0,undefined],[1,undefined],[0,'reload']])
+  assert.equal(warning.mock.callCount(),1)
+  assert.equal(uniforms.cliffZ.value,-4608)
+  assert.equal(uniforms.surveyFade.value,0)
+  assert.ok(uniforms.cliffVoxels.value.isData3DTexture)
+  await visit(0,.25)
+  assert.ok(uniforms.surveyFade.value>0&&uniforms.surveyFade.value<1)
+})
+
+test('failed decode retains the previous textures and backs off before swapping',async t=>{
+  t.mock.method(console,'warn',()=>{})
+  let broken=true
+  const {calls,uniforms,visit}=stream(t,id=>{
+    if(id===2&&broken)return new Response(new Uint8Array([1,2,3]))
+  })
+  await visit(0)
+  const previous=uniforms.cliffVoxels.value
+  const index=uniforms.brickIndex.value
+  let disposed=0
+  for(const texture of [previous,index])texture.addEventListener('dispose',()=>disposed++)
+  await visit(1,1)
+  await visit(1,1)
+  broken=false
+  await visit(1,1)
+  assert.equal(calls.length,4)
+  assert.equal(disposed,0)
+  assert.equal(uniforms.cliffVoxels.value,previous)
+  assert.equal(uniforms.brickIndex.value,index)
+  assert.equal(uniforms.cliffZ.value,-4608)
+  await visit(1,1)
+  assert.equal(disposed,2)
+  assert.equal(uniforms.cliffZ.value,-4096)
+  assert.equal(uniforms.surveyFade.value,1)
+  assert.deepEqual(calls.map(([id])=>id),[0,1,2,2,2])
+})
+
+test('turning back while an adjacent pair loads cancels the stale swap',async t=>{
+  let resolve
+  const deferred=new Promise(done=>{resolve=done})
+  const {calls,uniforms,visit}=stream(t,id=>id===2?deferred:null)
+  await visit(0)
+  const previous=uniforms.cliffVoxels.value
+  const late=visit(1)
+  await visit(1,.1)
+  await visit(0,.1)
+  resolve(new Response(packed(2)))
+  await late
+  assert.equal(uniforms.cliffVoxels.value,previous)
+  assert.equal(uniforms.cliffZ.value,-4608)
+  await visit(1)
+  assert.equal(uniforms.cliffZ.value,-4096)
+  assert.equal(calls.length,3)
 })

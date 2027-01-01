@@ -6,8 +6,21 @@ const UP = new THREE.Vector3(0, 1, 0)
 const TAU = Math.PI * 2
 const { sin, cos, floor, max, min } = Math
 const clamp01 = x => max(0, min(1, x))
-const palette = [0x99897b, 0xac9783, 0xa48770, 0x807271, 0xc4b6a4, 0xac9381, 0x70625a, 0x655e5b]
+// Pale broken faces, weathered grey bedding and a few darker inclusions.
+const palette = [0x9e9189, 0xada199, 0xab907e, 0x877d7e, 0xc3b4a6, 0xb09b8b, 0x847671, 0x736967]
   .map(hex => new THREE.Color(hex))
+
+// The iron-stained walls by Elephant Trees shed warmer, darker fragments
+// than the buff beds south of the bend. Water-worn gravel mixes rock from
+// farther upstream. Interpolate in scene metres and linear light.
+function rockTone(x, z, color, talus = false) {
+  const edge = min(x - 31872, 33600 - x, z + 3680, -1620 - z)
+  const iron = THREE.MathUtils.smoothstep(edge, 0, 380) * (talus ? 1 : .64)
+  color.r *= talus ? .60 : .75
+  color.g *= (talus ? .55 : .72) * (1 - .29*iron)
+  color.b *= (talus ? .51 : .69) * (1 - .41*iron)
+  return color
+}
 
 function penumbra() {
   const n = 64, pixels = new Uint8Array(n * n * 4)
@@ -193,6 +206,7 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   ]
   const shingle = batch(group, 'Wash cobbles', rock(44, 0), midStone, 3400)
   const chips = batch(group, 'Gravel', rock(17, 0), stone(NEAR), 3200, false)
+  chips.userData.reach = NEAR + 5
   const farShade = shade(FAR, 7800), midShade = shade(MID, 7400)
   const pos = new THREE.Vector3(), scale = new THREE.Vector3()
   const rotation = new THREE.Quaternion(), up = new THREE.Vector3()
@@ -203,9 +217,24 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   }
   function contact(out, mesh, x, y, z, size, dx, dz) {
     up.set(-dx, 1, -dz).normalize()
-    const matrix = new THREE.Matrix4().compose(pos.set(x, y + .018, z),
+    const matrix = new THREE.Matrix4().compose(pos.set(x, y + .006, z),
       rotation.setFromUnitVectors(UP, up), scale.set(size, 1, size))
     out.push({ mesh, matrix })
+  }
+
+  // A central difference alone can mistake the top of a narrow ridge for a
+  // level shelf. Also test the largest step from the centre to any corner
+  // of this cross. Work in the same ground plane as the driving surface.
+  function footing(x, z, e, limit) {
+    const y = heightAt(x,z)
+    const a = heightAt(x+e,z)-y, b = heightAt(x-e,z)-y
+    if (max(Math.abs(a), Math.abs(b)) > e * limit) return
+    const c = heightAt(x,z+e)-y, d = heightAt(x,z-e)-y
+    if (max(Math.abs(c), Math.abs(d)) > e * limit) return
+    const dx = (a-b)/(2*e), dz = (c-d)/(2*e)
+    const slope = dx*dx + dz*dz
+    if (slope > limit*limit) return
+    return { y, dx, dz, slope, bend: max(Math.abs(a+b), Math.abs(c+d)) * .5 }
   }
 
   // Broad wavy patches break up the distribution without drawing a visible
@@ -228,11 +257,9 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       const track = surf.track ?? 0
       const density = habitat(x, z, surf)
       if (track > .12 || roll > density * (1 - 6 * track)) continue
-      const y = heightAt(x, z)
-      const dx = (heightAt(x+.4, z) - heightAt(x-.4, z)) / .8
-      const dz = (heightAt(x, z+.4) - heightAt(x, z-.4)) / .8
-      const slope = dx*dx + dz*dz
-      if (slope > .47 || roll > density * max(.07, 1 - slope * 2.65)) continue
+      const soil = footing(x,z,.45 + .38*size,.67)
+      if (!soil || roll > density * max(.07, 1 - soil.slope * 2.65)) continue
+      const { y, dx, dz } = soil
       const warmth = sin(.27*x + .19*z) * .065
       const tint = new THREE.Color(1 + warmth, 1, 1 - warmth).multiplyScalar(.57 + value * .49)
       if (type < .017 && track < .02) {
@@ -260,74 +287,128 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   }
 
   const spin = new THREE.Quaternion()
-  function deposit(out, x, z, w, axis, origin, random, talus) {
-    const surf = surfaceAt(x, z)
-    if (surf.track || !clearOfTrail(x, z, w)) return
-    const y = heightAt(x, z), e = max(.19, .36 * w)
-    const dx = (heightAt(x+e, z) - heightAt(x-e, z)) / (2*e)
-    const dz = (heightAt(x, z+e) - heightAt(x, z-e)) / (2*e)
-    if (dx*dx + dz*dz > (talus ? .78 : .145)) return
-    const blocky = random() < (talus ? .71 : .26)
-    const h = w * (blocky ? .57 + .41 * random() : .3 + .28 * random())
+  function deposit(out, x, z, w, axis, origin, random, wall = 0) {
+    const talus = wall > 0
+    if (surfaceAt(x,z).track) return
+    const bed = footing(x,z,max(.21,.57*w),talus ? .76 : .38)
+    if (!bed || !clearOfTrail(x,z,w)) return
+    const { y, dx, dz, slope, bend } = bed
+    // Smaller fragments can collect on a steeper apron than large slabs.
+    if (talus && random() < THREE.MathUtils.smoothstep(slope,.09,.58-.17*w)) return
+    // Keep large debris tight to the wall. As the fan spreads onto the
+    // level wash floor its exposed fragments grade down to small cobbles.
+    if (talus && w > .28) {
+      const back = .55 + .32*w + .5*(1-THREE.MathUtils.smoothstep(wall,2,5))
+      const rise = heightAt(x-sin(axis)*back,z-cos(axis)*back) - y
+      w = .26 + (w-.26) * THREE.MathUtils.smoothstep(rise,.22,.71)
+    }
+    const blocky = random() < (talus ? .68 : .26)
+    const h = w * (blocky ? .61 + .37 * random() : .34 + .28 * random())
     const length = w * (.51 + .36 * random())
-    const angle = axis + (random() - .5) * (talus ? 4.9 : 2.3)
-    const geo = w < .26 ? shingle : cobble[blocky ? 1 : 0]
+    const angle = axis + (random() - .5) * (talus ? 3.7 : 2.3)
+    const geo = w < .092 ? chips : w < .32 ? shingle : cobble[blocky ? 1 : 0]
     const tint = palette[floor(random() * palette.length)].clone()
-      .lerp(origin, talus ? .48 : .2).multiplyScalar(.68 + .44 * random())
-    // Rest broken slabs on the local slope. The slight cross-slope tilt
-    // separates overlapping ledges, while the base remains buried in sand.
+      .lerp(origin, talus ? .52 : .2).multiplyScalar(.79 + .36 * random())
+    // Fade toward a point inside the ground. A raised pivot left the last
+    // few centimetres of a shrinking stone suspended above its shadow.
+    const seat = y - min(.14*h,.002 + .21*bend)
     up.set(-dx + (random()-.5)*.34, 1, -dz + (random()-.5)*.34).normalize()
     rotation.setFromUnitVectors(UP, up).multiply(spin.setFromAxisAngle(UP, angle))
-    const matrix = new THREE.Matrix4().compose(pos.set(x, y + h*.106, z), rotation, scale.set(w, h, length))
-    out.push({ mesh: geo, matrix, color: tint })
-    contact(out, midShade, x, y, z, 1.65*w, dx, dz)
+    const matrix = new THREE.Matrix4().compose(pos.set(x,seat,z), rotation, scale.set(w,h,length))
+    out.push({ mesh: geo, matrix, color: rockTone(x,z,tint,talus) })
+    if (w > .115) contact(out,midShade,x,seat,z,1.52*w,dx,dz)
   }
 
-  // Sample in eight directions to locate uphill scarps and the nearest
-  // stretch of the travel corridor. A fan runs away from a rock face. A
-  // wash bar follows the curve of the channel on the other side of its lip.
+  // Cross a wall on irregular transects in both horizontal directions.
+  // Find where the wash floor first turns up, then use the local uphill
+  // direction to orient a fan. This also catches very narrow wash margins.
+  function apron(out, x, z, u, v, random) {
+    const y0 = heightAt(x,z), rise = heightAt(x+4*u,z+4*v) - y0
+    if (Math.abs(rise) < 1.9) return
+    if (rise < 0) {
+      x += 4*u
+      z += 4*v
+      u = -u
+      v = -v
+    }
+    const floorY = y0 + min(0,rise)
+    const fall = floorY - heightAt(x-1.5*u,z-1.5*v)
+    if (Math.abs(fall) > .64 || Math.abs(rise) - fall*2.67 < 1.7) return
+    let low = 0, high = 4
+    for (let k = 0; k < 5; k++) {
+      const t = (low+high)*.5
+      if (heightAt(x+u*t,z+v*t) > floorY + .23 + .48*t*fall) high = t
+      else low = t
+    }
+    x += low*u
+    z += low*v
+    const dx = heightAt(x-1.35,z)-heightAt(x+1.35,z)
+    const dz = heightAt(x,z-1.35)-heightAt(x,z+1.35)
+    const wall = Math.hypot(dx,dz)
+    if (wall < 1.15) return
+    u = dx/wall
+    v = dz/wall
+    const descent = heightAt(x,z)-heightAt(x+3*u,z+3*v)
+    if (descent > 1.32 || descent < -.64) return
+
+    // The largest blocks stop near the source bed. Along the wash, a few
+    // long piles alternate with scattered fines and bare sweeps of sand.
+    const relief = clamp01((wall-1.15)/5)
+    const patch = clamp01(.55+.25*sin(x*.36+z*.21)+.22*cos(z*.41-x*.29)+.22*sin(.83*x-.47*z))
+    const mass = (.42+.58*relief)*(.24+.76*patch)
+    if (random() > .42+.77*mass) return
+    const origin = palette[floor(random()*6)]
+    const axis = Math.atan2(u,v)
+    const span = 1.35+1.52*random()
+    const reach = .88+mass*(.85+1.8*random())
+    const coarse = .37+.80*mass
+    const n = 14 + floor(37*mass)
+    for (let k = 0; k < n; ++k) {
+      const t = k ? random() : 0
+      const w = k ? .057 + coarse*.77*random()**3.6*(1-.72*t) : coarse*(.78+.2*random())
+      const along = (random()+random()-1)*span*(.72+.57*t)
+      const away = .17 + .49*w + t*t*reach + random()*.34
+      deposit(out,x+u*away-v*along,z+v*away+u*along,w,axis,origin,random,wall)
+    }
+  }
+
   const deposits = ring(MID, (i, j, out) => {
-    for (let k = 0; k < 5; ++k) {
-      const random = randomFor(i, j, 2045 + k)
+    for (let k = 0; k < 16; ++k) {
+      const random = randomFor(i,j,6149+k)
+      const x = i*TILE + 4*(k%4+random())
+      const z = j*TILE + 4*(floor(k/4)+random())
+      apron(out,x,z,1,0,random)
+      apron(out,x,z,0,1,random)
+    }
+    // Lower, wind-sorted bars parallel to the driving line.
+    for (let k = 0; k < 2; ++k) {
+      const random = randomFor(i,j,2048+k)
       const x = (i + random()) * TILE, z = (j + random()) * TILE
-      const y = heightAt(x,z), talus = k < 3
       if (surfaceAt(x,z).track) continue
-      let rise = 0, fall = 0, ux = 0, uz = 0
+      let ux = 0, uz = 0
       const phase = random() * TAU
       for (let s = 0; s < 8; ++s) {
         const a = phase + s * TAU/8, u = cos(a), v = sin(a)
-        const d = heightAt(x + 9*u, z + 9*v) - y
-        rise = max(rise, d)
-        fall = max(fall, -d)
-        const weight = talus ? max(0, d)**2 : (surfaceAt(x + 6*u, z + 6*v).track ?? 0)
+        const weight = surfaceAt(x+6*u,z+6*v).track ?? 0
         ux += u * weight
         uz += v * weight
       }
-      if (talus) {
-        // A ridge crest or the middle of a steep plane is no collection basin.
-        if (rise < 1.12 || fall > 3.2 || random() > min(1, (rise - .6) / 2.2)) continue
-      } else if (ux*ux + uz*uz < .04) {
-        if (fall > .69 || random() > .36) continue
-        // Secondary bars on the broad wash floor follow the valley, guided
-        // by its more distant banks rather than the traveled track alone.
+      if (ux*ux + uz*uz < .04) {
+        if (random() > .36 || !footing(x,z,4,.15)) continue
         ux = heightAt(x+21,z) - heightAt(x-21,z)
         uz = heightAt(x,z+21) - heightAt(x,z-21)
         if (ux*ux + uz*uz < .2) continue
       }
-      const axis = Math.atan2(uz, ux) + (talus ? Math.PI : Math.PI*.5)
+      const axis = Math.atan2(uz,ux) + Math.PI*.5
       const u = cos(axis), v = sin(axis)
       const origin = palette[floor(random() * palette.length)]
-      const length = talus ? 3.2 + random()*3.7 : 5.4 + random()*4.1
+      const length = 5.4 + random()*4.1
       const bend = (random()-.5) * 2.1, n = 18 + floor(16*random())
-      const coarse = talus ? .54 + .66 * clamp01((rise - 1)/4) : .52
       for (let m = 0; m < n; ++m) {
-        const t = m === 0 ? 0 : random()
-        const along = (talus ? t : t-.5) * length
-        const spread = talus ? .42 + t*1.42 : .3 + .98*sin(t*Math.PI)
-        const cross = (random() + random() - 1)*spread + bend*t*(1-t)*3
-        const size = m === 0 ? .84 + .16*random() : .09 + .77*random()**2.85
-        const w = .077 + (coarse - .077) * size * (1 - .59*t)
-        deposit(out, x + u*along - v*cross, z + v*along + u*cross, w, -axis, origin, random, talus)
+        const t = random(), along = (t-.5)*length
+        const cross = (random()+random()-1)*(.3+.98*sin(t*Math.PI)) + bend*t*(1-t)*3
+        const w = .088 + .30*random()**3*(1-.56*t)
+        deposit(out,x+u*along-v*cross,z+v*along+u*cross,w,-axis,origin,random)
       }
     }
   }, 9)
@@ -339,24 +420,24 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       const roll = random(), size = random(), dir = TAU * random()
       const shape = random(), tint = random()
       const surf = surfaceAt(x, z), track = surf.track ?? 0
-      if (track > .23) continue
+      if (track > 0) continue
       const straw = roll < .52
-      if (straw ? roll > habitat(x, z, surf) * .62 : roll < .917 || track > 0) continue
-      const y = heightAt(x, z)
-      const dx = (heightAt(x+.25, z) - y) * 4
-      const dz = (heightAt(x, z+.25) - y) * 4
-      if (dx*dx + dz*dz > (straw ? .29 : .83)) continue
+      if (straw ? roll > habitat(x, z, surf) * .62 : roll < .917) continue
+      const bed = footing(x, z, straw ? .36 : .23, straw ? .53 : .65)
+      if (!bed) continue
+      const { y, dx, dz } = bed
       if (straw) {
         const w = .14 + .39 * size
         place(out, grass, x, y, z, dir, w, w * (.39 + shape * .55), w,
           new THREE.Color().setScalar(.22 + .4 * tint))
         contact(out, midShade, x, y, z, w * 1.54, dx, dz)
       } else {
-        const w = .095 + .29 * size ** 4, h = w * (.43 + .45 * shape)
+        const w = .09 + .215 * size ** 4, h = w * (.43 + .45 * shape)
         const color = palette[floor(palette.length * tint)].clone().multiplyScalar(.7 + .48 * shape)
         if (!clearOfTrail(x, z, w)) continue
-        place(out, w > .2 ? cobble[shape > .5 ? 1 : 0] : shingle, x, y, z, dir, w, h, w * .82, color)
-        contact(out, midShade, x, y, z, w * 1.73, dx, dz)
+        const seat = y - min(.14*h, .002 + .21*bed.bend)
+        place(out, w > .25 ? cobble[shape > .5 ? 1 : 0] : shingle, x, seat, z, dir, w, h, w * .82, rockTone(x,z,color))
+        contact(out, midShade, x, seat, z, w * 1.73, dx, dz)
       }
     }
   })
@@ -371,9 +452,10 @@ export async function createDesert(scene, heightAt, surfaceAt) {
         const w = .031 + .126 * random() ** 2, dir = TAU * random()
         const h = w * (.33 + .51 * random())
         const tint = floor(palette.length * random())
-        if (!surfaceAt(x, z).track && clearOfTrail(x, z, w)) {
-          place(out, chips, x, heightAt(x, z), z, dir, w, h, w*.86, palette[tint])
-        }
+        if (surfaceAt(x,z).track) continue
+        const bed = footing(x,z,.2,.66)
+        if (!bed || !clearOfTrail(x,z,w)) continue
+        place(out, chips, x, bed.y - min(.003,.06*h), z, dir, w, h, w*.86, rockTone(x,z,palette[tint].clone()))
       }
     }
   })

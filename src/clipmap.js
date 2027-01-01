@@ -1,4 +1,6 @@
 import * as THREE from 'three'
+import {escarpment} from './escarpment.js'
+import stone from './bedrock.glsl?raw'
 import {sunset} from './light.js'
 import heights from './relief.glsl?raw'
 import soil from './soil.glsl?raw'
@@ -15,7 +17,7 @@ function grid(hole) {
     positions.push(x,0,z)
     if(x===R||z===R)continue
     const dx=x-(hole&1), dz=z-(hole>>1)
-    if(hole>=0&&dx>=-R/2&&dx<R/2&&dz>=-R/2&&dz<R/2)continue
+    if(dx>=-R/2&&dx<R/2&&dz>=-R/2&&dz<R/2)continue
     const a=(z+R)*side+R+x
     indices.push(a,a+side,a+1, a+1,a+side,a+side+1)
   }
@@ -24,14 +26,15 @@ function grid(hole) {
   geo.setIndex(indices)
   return geo
 }
-export function clipmap(scene,uniforms) {
-  const geometry=[-1,0,1,2,3].map(grid)
+export function clipmap(scene,uniforms,heightAt) {
+  const inner=escarpment(heightAt,R)
+  const geometry=[0,1,2,3].map(grid)
   const material=new THREE.MeshLambertMaterial({dithering:true})
   material.customProgramCacheKey=()=> 'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=cloud+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    shader.vertexShader=cloud+stone+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
@@ -40,31 +43,64 @@ export function clipmap(scene,uniforms) {
         // Morph odd vertices onto the neighbouring even lattice. At the rim
         // every remaining sample is an exact vertex of the parent grid.
         vec2 q = p - mod(position.xz,2.) * edge * gridStep;
+        if(gridStep<.26){
+          float radius=max(phase.x,phase.y)*gridStep;
+          // Collapse fine intervals before the CPU removes them. All
+          // neighboring patches sample the same positions along an edge.
+          vec2 f=position.xz;
+          f-=mod(f,.25)*smoothstep(5.,7.9,radius);
+          f-=mod(f,.50)*smoothstep(8.3,12.,radius);
+          f-=mod(f,1.)*smoothstep(13.,18.,radius);
+          q+=(f-position.xz)*gridStep;
+        }
         float altitude = elevation(q);
         vGround = vec3(q.x,altitude,q.y);
         vec3 objectNormal = relief(q,altitude,gridStep,edge);
+        vStone=vGround-wallOrigin;
+        vRise=3.;
         vSlope=objectNormal;
         vSand=deposit(q,altitude,objectNormal);
         float dist=distance(q,center);
         if(objectNormal.y<.942&&dist<112.){
+          // A planar raster interpolant has kinks on the half-metre sample
+          // lines. Round the ridge in the direction normal to the steep
+          // face, avoiding vertical motion of the driveable wash.
+          float rounding=0.;
+          if(objectNormal.y<.67&&dist<47.){
+            vec2 h=vec2(.22,0.);
+            float average=.25*(elevation(q+h)+elevation(q-h)+elevation(q+h.yx)+elevation(q-h.yx));
+            rounding=clamp((average-altitude)*objectNormal.y*1.33,-.085,.085)
+                     *(1.-smoothstep(.30,.67,objectNormal.y))*(1.-smoothstep(27.,47.,dist));
+          }
           vec4 survey=surveyAt(vGround,dist);
           float confidence=length(survey.xyz);
           // Offset only the steep rock. Calibrate the smaller, unresolved
           // departures on the 42,220 fitted patches in docs/calibration.md.
-          float slopeWeight=1.-smoothstep(.56,.94,objectNormal.y);
+          float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
-          vec2 field=vec2(q.x*.164+q.y*.121,altitude*.40-q.y*.015);
-          vec3 sampleBed=textureLod(rockFields,vec3(field,1.),4.).rgb-.5;
-          float signal=clamp(dot(sampleBed,vec3(6.,5.,4.)),-2.,2.);
+          vec3 r=vStone;
+          vec3 grit;
+          vec4 cut=outcropField(rockFields,r,.07,grit);
+          // Cap the geometric bandwidth along very steep slopes. The
+          // fragment shader supplies the smaller breaks continuously.
+          float resolved=smoothstep(.07,.46,objectNormal.y);
+          float axis=smoothstep(.22,.78,abs(objectNormal.z));
+          vec3 weights=shelfWeights(r);
+          float stoneFace=bench(rockFields,shelfUV(r),axis,weights,5.8);
+          float signal=clamp(cut.x*(.41+.56*resolved)+stoneFace*4.32+resolved*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
+          float rise=altitude-elevation(q+normalize(objectNormal.xz)*3.5);
+          vRise=mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
           float sigma=min(.045,.055*length(objectNormal.xz));
-          float fine=signal*sigma*(1.-.78*confidence)*(1.-smoothstep(27.,64.,dist));
+          float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
-          vGround+=objectNormal*(laser+fine)*slopeWeight*outcrop;
+          vec3 offset=objectNormal*(laser+fine+rounding*(1.-.66*confidence))*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
+          vGround+=offset;
+          vStone+=offset;
         }
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=cloud+surface+'\n'+shader.fragmentShader
-      .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal);')
+    shader.fragmentShader=cloud+stone+surface+'\n'+shader.fragmentShader
+      .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
       // spending a seventeenth texture unit on prefiltered environment maps.
@@ -78,7 +114,8 @@ export function clipmap(scene,uniforms) {
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,normalize(vSlope).y);
         float facing=dot(roughNormal,normalize(vec3(-.63,.54,.54)));
-        vec3 bounce=vec3(.17,.165,.19)+vec3(.155,.103,.06)*max(0.,facing);
+        vec3 bounce=mix(vec3(.17,.165,.19),vec3(.184,.208,.217),wall)
+                   +vec3(.192,.149,.106)*max(0.,facing);
         float sculpt=1.+wall*.28*facing;
         outgoingLight=(outgoingLight+diffuseColor.rgb*bounce)*sculpt*vLight.y;
         #include <opaque_fragment>
@@ -106,12 +143,12 @@ export function clipmap(scene,uniforms) {
     scene.add(mesh)
     rings.push(mesh)
   }
-  return (x,z)=>{
+  return (x,z,revision)=>{
     for(let i=0;i<rings.length;i++){
       const mesh=rings[i],s=mesh.scale.x
       const ix=Math.floor(x/s),iz=Math.floor(z/s)
       mesh.position.set((ix&~1)*s,0,(iz&~1)*s)
-      mesh.geometry=geometry[i?1+(ix&1)+2*(iz&1):0]
+      mesh.geometry=i?geometry[(ix&1)+2*(iz&1)]:inner(mesh.position.x,mesh.position.z,revision)
     }
   }
 }

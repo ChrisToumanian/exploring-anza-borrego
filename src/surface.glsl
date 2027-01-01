@@ -58,7 +58,7 @@ vec3 washDrift(vec2 q){
 vec3 fieldCrop(float atlas,vec2 cell,vec2 uv,vec2 dx,vec2 dy) {
     vec3 seed=washHash(cell);
     vec2 scale=vec2(seed.z<0.?-1.:1.,1.)*(.77+abs(seed.z)*.94);
-    vec3 f=textureGrad(rockFields,vec3(uv*scale+seed.xy,atlas),dx*scale,dy*scale).rgb-.5;
+    vec3 f=textureGrad(rockFields,vec3(uv*scale+seed.xy,atlas),dx*scale,dy*scale).rgb-mix(grainMean,bedMean,atlas);
     return seed.x<-.17?f.gbr:(seed.x>.17?f.brg:f);
 }
 vec3 fieldRock(float atlas,vec2 uv,vec2 dx,vec2 dy){
@@ -79,7 +79,9 @@ float faceTone(vec2 q,vec2 dx,vec2 dy,float fold){
     vec3 slabs=fieldRock(1.,q*large+vec2(7.17,5.2),dx*large,dy*large);
     return mix(grain.r,grain.g,fold)*.83+mix(slabs.b,slabs.r,fold)*1.88;
 }
-vec3 sediment(out vec3 N) {
+vec3 sediment(out vec3 N,vec3 eyePosition) {
+    vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
+    float footprint=max(length(dPdx),length(dPdy));
     vec2 p=vGround.xz;
     float d=distance(center,p);
     vec3 topo=normalize(vSlope);
@@ -107,6 +109,7 @@ vec3 sediment(out vec3 N) {
     vec3 land=mix(rgb,vec3(.665,.59,.51),.19)*vec3(.805,.773,.76);
     land=pow(max(vec3(.075),land),vec3(2.3))*ao;
     if(d>3500.)return land;
+    vec3 distant=land;
     vec2 coord=(p-roadCorner)/512.;
     vec2 road=texture2D(roadMap,coord).rg*8.;
     road=mix(road,vec2(8.),smoothstep(144.,182.,d));
@@ -115,10 +118,21 @@ vec3 sediment(out vec3 N) {
     float steep=smoothstep(.023,.28,1.-topo.y);
     // Orthophotos only see the tops of near-vertical ledges. Transition to
     // a neutral rock albedo before projecting field textures along the wall.
-    float wall=smoothstep(.09,.49,1.-topo.y);
+    // Fine sediment stains the foot of a wall unevenly. Keep the wall
+    // projection on near-vertical faces even where they meet the floor.
+    vec3 scree=warpRock(vStone.xz*vec2(.69,.77)+vStone.y*vec2(.16,.48));
+    vec3 scuff=warpRock(vStone.zx*2.6+vStone.y*vec2(1.2,-.8));
+    float bank=smoothstep(-.18,1.44,vRise+1.09*scree.x+.36*scuff.z);
+    float toe=mix(1.,bank,smoothstep(.15,.84,topo.y));
+    float wall=smoothstep(.07,.46,1.-topo.y)*mix(.77,1.,toe);
+    vec3 deposition=facies(vStone);
     vec3 shadeFree=rgb/max(.32,dot(rgb,vec3(.30,.57,.13)));
-    vec3 cliffColor=vec3(.232,.184,.145)*clamp(shadeFree,vec3(.86),vec3(1.16));
-    cliffColor*=.81+.33*smoothstep(.30,.86,lum);
+    vec3 cliffColor=vec3(.292,.273,.252)*clamp(shadeFree,vec3(.97),vec3(1.04));
+    cliffColor*=.90+.23*smoothstep(.30,.86,lum);
+    cliffColor*=mix(vec3(1.),vec3(1.02,.823,.714),deposition.x);
+    cliffColor*=mix(vec3(1.),vec3(.62,.665,.699),deposition.y);
+    cliffColor*=mix(vec3(1.),vec3(1.14,1.09,.982),deposition.z);
+    cliffColor*=mix(vec3(.96,.929,.88)+.072*scree.y,vec3(1.),bank);
     land=mix(land,cliffColor,wall*(1.-smoothstep(1250.,3250.,d)));
     float grit=clamp((.79-lum)*2.65+.29+.14*sin(dot(p,vec2(.33,.12))),.06,.95);
     grit=mix(grit,.08,wash);
@@ -133,40 +147,92 @@ vec3 sediment(out vec3 N) {
     vec3 fold=washDrift(rot*p*.018);
     float along=dot(p,vec2(.61,.79));
     vec3 wear=washDrift(vec2(along,vGround.y)*.073);
-    float strata=vGround.y+.155*p.x-.05*p.y+11.*fold.x+1.75*wear.y+.14*vein.z;
+    float strata=vStone.y+.155*vStone.x-.05*vStone.z+11.*fold.x+1.75*wear.y;
     float axis=smoothstep(.22,.78,abs(topo.z));
-    vec2 uvZ=vec2(p.y+2.25*wear.z,strata+.057*p.y);
-    vec2 uvX=vec2(p.x+2.1*wear.x,strata-.033*p.x);
+    vec2 uvZ=vec2(vStone.z+2.25*wear.z,strata+.057*vStone.z);
+    vec2 uvX=vec2(vStone.x+2.1*wear.x,strata-.033*vStone.x);
     vec3 rock=mix(texture2D(scan2,uvZ*vec2(.06,.098)).rgb,
                   texture2D(scan2,uvX*vec2(.06,.098)).rgb,axis);
     vec3 outcrop=texture2D(scan2,vec2(along+7.*fold.z,strata)*vec2(.008,.013)).rgb;
     vec2 dxZ=dFdx(uvZ),dyZ=dFdy(uvZ),dxX=dFdx(uvX),dyX=dFdy(uvX);
-    float band=1.;
+    vec2 localZ=vec2(vStone.z,vStone.y+.127*vStone.x+.044*vStone.z);
+    vec2 localX=vec2(vStone.x,vStone.y+.204*vStone.x-.04*vStone.z);
+    vec2 zx=dFdx(localZ),zy=dFdy(localZ),xx=dFdx(localX),xy=dFdy(localX);
+    vec3 V=normalize(-eyePosition*mat3(viewMatrix));
+    vec3 driftRay=V-topo*dot(V,topo);
+    driftRay*=1./max(.31,dot(V,topo));
+    vec4 shelf=shelfUV(vStone);
+    vec4 reachUV=vec4(driftRay.z,driftRay.y,driftRay.x,driftRay.y)*vec2(.074,.204).xyxy;
+    vec4 pxX=dFdx(shelf)*vec2(3072.,960.).xyxy,pxY=dFdy(shelf)*vec2(3072.,960.).xyxy;
+    float lod=max(0.,.5*log2(max(.01,max(dot(pxX,pxX),dot(pxY,pxY))*.69)));
+    // Limit discontinuous mip selection across steep, narrow triangles.
+    float estimate=log2(max(1.,length(eyePosition)*.181/sqrt(max(.17,dot(V,topo)))));
+    lod=clamp(lod,estimate-.38,estimate+.55);
+    float band=1.,cutDepth=0.,rockBump=0.;
+    vec2 inclusions=vec2(0.);
+    float closeRange=1.-smoothstep(30.,95.,d);
     if(steep>.001){
         float beds=smoothstep(-.34,.34,fold.y+.56*wear.x);
         float z=0.,x=0.;
         if(axis<1.)z=faceTone(uvZ,dxZ,dyZ,beds);
         if(axis>0.)x=faceTone(uvX,dxX,dyX,beds);
         float face=mix(z,x,axis)*inversesqrt(axis*axis+(1.-axis)*(1.-axis));
-        band=clamp(1.+face+.24*wear.z+.28*fold.z,.46,1.74);
+        band=clamp(1.+face*.64+.13*wear.z+.17*fold.z,.62,1.56);
+        if(closeRange>0.){
+            vec3 weights=shelfWeights(vStone);
+            float mid=bench(rockFields,shelf,axis,weights,max(2.8,lod));
+            // Two bounded relief steps. An oblique view sees more of the
+            // sheltered underside of each shelf. Clamp travel at grazing rays.
+            float relief=bench(rockFields,shelf+reachUV*mid*.076,axis,weights,max(1.8,lod));
+            float edge=bench(rockFields,shelf+reachUV*(mid+relief)*.039,axis,weights,lod);
+            rockBump=mid*closeRange;
+            vec3 abrasion;
+            vec4 cut=outcropField(rockFields,vStone,min(.21,footprint*.65),abrasion);
+            // Additional material at centimetre scales. Retain small angular
+            // breaks at the edges of a bed when viewed almost edge-on.
+            vec2 scale=vec2(.188,.479);
+            vec3 fineZ=fieldRock(1.,localZ*scale,zx*scale,zy*scale);
+            vec3 fineX=fieldRock(1.,localX*scale,xx*scale,xy*scale);
+            vec3 chips=mix(fineZ,fineX,axis);
+            float chipsTone=dot(chips,vec3(.77,.41,.64));
+            float grain=dot(abrasion,vec3(.24,.29,.16));
+            float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
+            cutDepth=cut.x*visible;
+            float ledge=clamp(1.+1.55*edge+.14*cut.z+.14*cut.w-.46*cut.y+.39*chipsTone+.29*grain,.27,1.66);
+            band=mix(band,ledge*mix(1.,band,.43),visible*toe);
+            // Conglomerate has an irregular coarse fraction. Sample rounded
+            // gravel on the wall planes and let fine sediment partly bury it.
+            if(deposition.x>.001){
+                vec3 matrix=warpRock(vec2(dot(vStone.xz,vec2(.306,.277)),vStone.y*.64));
+                float cobbles=smoothstep(-.36,.28,matrix.x+.31*matrix.z+.18*abrasion.g);
+                float amount=visible*toe*deposition.x*(.23+.69*cobbles);
+                vec2 k=vec2(.061,.094);
+                vec3 aggregate=mix(textureGrad(scan1,localZ*k+.021*matrix.yz,zx*k,zy*k).rgb,
+                                  textureGrad(scan1,localX*k+.021*matrix.zx,xx*k,xy*k).rgb,axis);
+                inclusions=(aggregate.xy-vec2(.518,.508))*1.32*amount;
+                band=mix(band,1.+(aggregate.b-.49)*1.73+(band-1.)*.62,amount);
+            }
+        }
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
         land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
     }
     // Surface-gradient bump mapping of the blended rock field. Use the
     // derivatives of the final crossfaded sample so the relief follows the
     // fractures across triplanar transitions and does not swim with the eye.
-    vec3 dPdx=dFdx(vGround),dPdy=dFdy(vGround);
     vec3 S=cross(dPdy,topo),T=cross(topo,dPdx);
     float det=dot(dPdx,S);
-    vec3 layerSlope=(dFdx(band)*S+dFdy(band)*T)*sign(det)/max(1.e-7,abs(det));
-    layerSlope*=.043*inversesqrt(1.+.0038*dot(layerSlope,layerSlope));
+    float filtered=mix(band,rockBump,smoothstep(.1,.88,closeRange));
+    vec3 layerSlope=(dFdx(filtered)*S+dFdy(filtered)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope*=mix(.017,.047,closeRange)*inversesqrt(1.+.018*dot(layerSlope,layerSlope));
+    vec3 cuts=(dFdx(cutDepth)*S+dFdy(cutDepth)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope+=.043*cuts*inversesqrt(1.+.021*dot(cuts,cuts));
     float micro=1.-smoothstep(65.,280.,d);
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
-    float cliffDetail=mix(1.,rock.b*2.04,.50)*mix(1.,outcrop.b*2.04,.40)*band*mix(1.,grain.b*2.04,micro*.26);
-    float detail=mix(sandDetail,cliffDetail,steep);
+    float cliffDetail=mix(1.,rock.b*2.04,.50)*mix(1.,outcrop.b*2.04,.40)*band*mix(1.,grain.b*2.04,micro*.26*(1.-wall));
+    float detail=mix(sandDetail,cliffDetail,steep*(.84+.16*toe));
     land*=mix(1.,clamp(detail,.32,1.85),.69+micro*.28);
-    land*=mix(1.,vein.b*2.04,.28);
-    land*=mix(vec3(1.),vec3(.99,.946,.916),steep);
+    land*=mix(1.,vein.b*2.04,.28*(1.-wall));
+    land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up
     // the flat wash with pockets of coarse cobble, pale silt and loose sand.
     float ground=(1.-steep)*(1.-asphalt)*(1.-smoothstep(74.,150.,d));
@@ -222,9 +288,10 @@ vec3 sediment(out vec3 N) {
     land=mix(land,road.y<1.?vec3(.62,.41,.073):vec3(.74,.71,.65),stripe*.84);
     vec2 fine=(grain.rg*2.-1.)*micro+(broad.rg*2.-1.)*.30;
     vec2 cliff=(rock.rg*2.-1.)*1.18+(outcrop.rg*2.-1.)*.82;
+    cliff+=inclusions;
     vec3 gn=vec3(fine.x,0.,-fine.y);
     vec3 cn=vec3(topo.z*cliff.x,cliff.y,-topo.x*cliff.x);
-    vec3 rough=mix(gn,cn+gn*.44,steep)+ground*vec3(gritNormal.x,0.,gritNormal.y);
+    vec3 rough=mix(gn,cn+gn*.44*(1.-wall),steep)+ground*vec3(gritNormal.x,0.,gritNormal.y);
     if(d<230.&&topo.y<.95){
         vec4 survey=surveyAt(vGround,d);
         float trust=length(survey.xyz);
@@ -233,13 +300,15 @@ vec3 sediment(out vec3 N) {
         topo=normalize(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength));
         land*=1.+.13*survey.w*strength;
     }
-    rough*=1.-.27*wall;
+    rough*=1.-.57*wall;
     N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=1.-smoothstep(8.,39.,length((vGround-vec3(32572.7,136.,-1422.8))*vec3(1.6,1.2,.94)));
-    land*=mix(vec3(1.),vec3(1.22,1.50,1.61),buff*wall);
-    float lime=clamp(.29+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
+    land*=mix(vec3(1.),vec3(1.12,1.22,1.28),buff*wall);
+    float lime=clamp(.24+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
     float value=dot(land,vec3(.27,.59,.14));
     land=mix(land,value*vec3(1.12,1.04,.94),wall*lime);
-    return land;
+    float haze=smoothstep(2800.,3500.,d);
+    N=normalize(mix(N,normalize(vSlope),haze));
+    return mix(land,distant,haze);
 }

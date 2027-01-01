@@ -1,0 +1,14 @@
+// Fish Creek, north to south. These poses use the normal chase camera so
+// reloading ?check=wall1 … wall5 reproduces the view without orbit input.
+// Coordinates are in scene metres, heading in radians clockwise from north.
+const stops={
+  wall1:{x:32840.091,z:-3325.680,heading: 3.06589}, // right, north narrows
+  wall2:{x:33158.759,z:-2955.867,heading:-2.52152}, // left, eastern bend
+  wall3:{x:32886.960,z:-2476.008,heading:-2.75980}, // left, middle reach
+  wall4:{x:32659.088,z:-1870.349,heading: 2.95640}, // right, before the fold
+  wall5:{x:32700.496,z:-1226.536,heading:-2.43860}  // right, past the fold
+}
+
+export function inspectionStart(view){
+  if(Object.hasOwn(stops,view))return {...stops[view],anticline:false}
+}
