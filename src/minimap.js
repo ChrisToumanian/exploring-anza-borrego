@@ -1,4 +1,5 @@
 import {site} from './fold-data.js'
+import {destinations} from './destinations.js'
 import {boundary} from './boundary.js'
 import {mapPointer,width,height,defaultScale,nextScale} from './map-pointer.js'
 import roads from './roads.json' with {type:'json'}
@@ -9,6 +10,12 @@ import paved from './highways.json' with {type:'json'}
 const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
 const places=[
+  ...destinations.map(([,name,x,z])=>[x,z,[name],true]),
+  [16995.5,-38777.1,['Clark Dry Lake']],
+  [36874.2,-22681.2,['Shell Reef']],
+  [36809.1,-26350.1,['Pumpkin Patch']],
+  [28670.5,-19393.4,['Blowsand Hill']],
+  [32945.3,-21561.7,["Devil’s Slide"]],
   [site.x,site.z,['Split Mountain','Anticline']],
   [32356,-893,['Wind Caves','Trailhead']],
   [32910,-633,['Wind Caves']],
@@ -163,7 +170,7 @@ function indexRoads() {
   const chunks=[]
   for(const source of [roads,paved])for(const {name,points} of source){
     const path=name==='Carrizo Badlands Overlook'?[[28339.33,17815.37],...points]:points
-    const highway=source===paved||name==='Split Mountain Road'
+    const highway=source===paved
     const lengths=[0]
     for(let i=1;i<path.length;i++){
       const [x,z]=path[i], [u,v]=path[i-1]
@@ -250,6 +257,7 @@ function captions(c,routes,x,z,previous,scale,metres) {
     c.font=(bold?'bold ':'')+(size*scale)+'px Arial, sans-serif'
   }
   const names=new Set(),overview=metres>=100
+  callouts(true)
   for(const {route,first,last,lines} of routes){
     if(names.size>=(overview?3:5))break
     if(names.has(route.name))continue
@@ -298,12 +306,15 @@ function captions(c,routes,x,z,previous,scale,metres) {
     blocked.push(...best.bubbles)
   }
 
-  setFont(11.4)
-  for(const [px,pz,lines] of places){
+  callouts(false)
+  function callouts(priority){
+  setFont(priority?11.9:11.4)
+  for(const [px,pz,lines,featured=false] of places){
+    if(priority!==featured)continue
     // The four Fish Creek landmarks are only a few pixels apart at
     // regional scale. Keep one callout for the cluster until zoomed in.
-    if(metres>=40&&lines[0]!=='Split Mountain'&&lines[0]!=='Carrizo Badlands')continue
-    if(overview&&hypot(px-x,pz-z)<14*metres)continue
+    if(metres>=40&&['Fish Creek','Wind Caves','Elephant Knees'].includes(lines[0]))continue
+    if(!priority&&overview&&hypot(px-x,pz-z)<14*metres)continue
     const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
     if(sx<5||sy<5||sx>width-5||sy>height-5)continue
     const w=max(...lines.map(str=>c.measureText(str).width))
@@ -317,28 +328,36 @@ function captions(c,routes,x,z,previous,scale,metres) {
       if(!place||!onTrail)place={lx,ly,bubbles}
       if(!onTrail)break
     }
-    if(!place)continue
-    const {lx,ly,bubbles}=place
-    const ax=clamp(sx,lx-w*.5,lx+w*.5), ay=clamp(sy,ly-10,ly+10)
     const near=hypot(mx-sx,my-sy)
-    c.beginPath()
-    c.moveTo(sx,sy)
-    c.lineTo(ax,ay)
-    c.strokeStyle='#e6d8b8ad'
-    c.lineWidth=1
-    c.stroke()
-    if(near>14){
+    if(place){
+      const {lx,ly,bubbles}=place
+      const ax=clamp(sx,lx-w*.5,lx+w*.5), ay=clamp(sy,ly-10,ly+10)
       c.beginPath()
-      c.arc(sx,sy,3.2,0,Math.PI*2)
-      c.fillStyle=ivory
+      c.moveTo(sx,sy)
+      c.lineTo(ax,ay)
+      c.strokeStyle=priority?'#ffcc79cb':'#e6d8b8ad'
+      c.lineWidth=1
+      c.stroke()
+      ink(c,lines[0],lx,ly-(lines[1]?spacing:0),priority?'#ffda91':ivory)
+      if(lines[1])ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
+      blocked.push(...bubbles,[sx,sy,5])
+    }
+    if(near>14&&(place||priority)){
+      c.beginPath()
+      if(priority){
+        c.moveTo(sx,sy-5)
+        c.lineTo(sx+4,sy)
+        c.lineTo(sx,sy+5)
+        c.lineTo(sx-4,sy)
+        c.closePath()
+      }else c.arc(sx,sy,3.2,0,Math.PI*2)
+      c.fillStyle=priority?gold:ivory
       c.fill()
       c.strokeStyle='#27201d'
       c.lineWidth=1.6
       c.stroke()
     }
-    ink(c,lines[0],lx,ly-(lines[1]?spacing:0))
-    if(lines[1])ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
-    blocked.push(...bubbles,[sx,sy,5])
+  }
   }
 
   // A smaller, quieter label distinguishes the surrounding terrain from

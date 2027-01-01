@@ -59,6 +59,32 @@ async function panorama(low,progress){
   return {sky,clouds}
 }
 
+// The visible sky and window reflections retain the original capture.
+// The convolution used for indirect light only needs a lower bandwidth
+// copy. Downsample before allocating PMREM's two large half-float targets.
+export function lightingSource(sky){
+  const {data,width,height}=sky.image
+  if(width<=2048)return sky
+  const pixels=new Uint16Array(width*height)
+  const from=THREE.DataUtils.fromHalfFloat,to=THREE.DataUtils.toHalfFloat
+  for(let y=0,j=0;y<height;y+=2)for(let x=0;x<width;x+=2){
+    const offset=(y*width+x)*4
+    for(let k=0;k<3;k++){
+      const a=offset+k,b=a+width*4
+      pixels[j++]=to((from(data[a])+from(data[a+4])+from(data[b])+from(data[b+4]))*.25)
+    }
+    pixels[j++]=15360
+  }
+  const source=new THREE.DataTexture(pixels,width/2,height/2,THREE.RGBAFormat,THREE.HalfFloatType)
+  source.mapping=sky.mapping
+  source.flipY=sky.flipY
+  source.colorSpace=sky.colorSpace
+  source.wrapS=sky.wrapS
+  source.minFilter=source.magFilter=THREE.LinearFilter
+  source.needsUpdate=true
+  return source
+}
+
 export async function light(scene,renderer,progress,level=3) {
   const cloudAtlas={value:null}
   let environment,full=level!==0,wantFull=full,pending
@@ -66,8 +92,12 @@ export async function light(scene,renderer,progress,level=3) {
     // Both panoramas and the matching filtered light change together.
     const pmrem=new THREE.PMREMGenerator(renderer)
     let next
-    try{next=pmrem.fromEquirectangular(sky)}
-    finally{pmrem.dispose()}
+    const source=lightingSource(sky)
+    try{next=pmrem.fromEquirectangular(source)}
+    finally{
+      if(source!==sky)source.dispose()
+      pmrem.dispose()
+    }
     const oldSky=sunsetAtlas.value,oldClouds=cloudAtlas.value,oldMap=environment
     environment=next
     scene.environment=next.texture

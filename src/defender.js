@@ -589,7 +589,7 @@ export function rigDefender(scene,heightAt,scan) {
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
   const support=tyreSupport(root,hubs,heightAt,wheelLight.seat)
-  function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure,sink,airborne}){
+  function update({dt,speed,wheelSpeed=speed,wheelTravel=dt*wheelSpeed,steer,offsets,brake:pressure,sink,airborne}){
     wheelLight.update()
     brake.value=pressure
     reverse.value=speed<-.15&&wheelSpeed<0?1:0
@@ -599,7 +599,7 @@ export function rigDefender(scene,heightAt,scan) {
       const lateral=i<2?tangent:0
       hub.position.y=radius+offsets[i]
       hub.rotation.y=-Math.atan2(lateral,forward)
-      spin.rotation.x=(spin.rotation.x-dt*wheelSpeed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
+      spin.rotation.x=(spin.rotation.x-wheelTravel/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
     for(const patch of wheelLight.seat)patch.set(0,0,0,0)
     const travel=heightAt&&sink&&!airborne?support(offsets,sink):offsets

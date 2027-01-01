@@ -122,7 +122,7 @@ export function createFilm(renderer,camera){
     return renderer.info.render
   }
   const frame=new T.WebGLRenderTarget(1,1,{
-    type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),samples:4
+      type:T.HalfFloatType,depthTexture:new T.DepthTexture(1,1),samples:maximum.samples
   })
   const ao=new T.WebGLRenderTarget(1,1,{
     type:T.HalfFloatType,depthBuffer:false,format:T.RGFormat,

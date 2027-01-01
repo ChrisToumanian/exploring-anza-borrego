@@ -255,3 +255,19 @@ The north-up map stays centered while the wheel changes scale from 0.5 to 400 me
 A primary click uses the displayed projection, including CSS scaling and borders. The game waits for the destination terrain and nearby collision data, rebuilds the rock contacts, seats the tyres at the selected coordinates, and resets the camera and drivetrain. Heading is preserved. Off-trail slopes are valid destinations, so the Defender can roll or slide after placement. Reset vehicle in the pause menu remains the way to search for level ground.
 
 Chrome on Low showed an off-trail hillside landing, a blocked click beyond the eastern edge and a 10.6-mile jump toward Hapaha Flat. The normal local demo also loaded in Chrome without console errors. All 321 tests passed, including eight new map checks, and `npm run build:zipfx` succeeded. The website still serves the approved Wind Caves release.
+
+## January 1, 2027 · Minimap release on ZIPFX
+
+Published [8be1856](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/8be1856e4437f29f60f5f9ab4c036859ff8f5e40) after approval. [Workflow 53199201977](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53199201977) deployed static revision `f1e666d62f40bb3ac273e7066cd68e057e620d5a`, including the compatibility preview image. All three entry pages and 12 selected assets matched the local build. Chrome on Low confirmed zoom and off-trail travel at the public URL. The temporary remote staging branch was removed.
+
+The larger road and terrain area is a separate local work in progress. Keep the playable edge beyond the pavement on border roads. The next build should be checked with only one game tab open, starting at Low, after the display is stable.
+
+## January 1, 2027 · Northern expansion and renderer safeguards
+
+The 804-page map reaches beyond Clark Dry Lake and out to SR 86. See [boundary](boundary.md), [terrain](northern-land.md), [fixed sunlight](sunlight.md), [roadside detail](roadside.md) and [Ocotillo Wells](ocotillo.md). Zoom out to 640 m per map pixel. Gold diamonds mark four featured stops. The default still starts at the anticline. Add ?start=fonts, ?start=squeeze, ?start=heart or ?start=diablo to start on an approach.
+
+Run scripts/landmark-survey.py after fetching the USGS San Diego D24 OPR rasters. It packs four 1024-square inserts into a single 1.95 MB download and a 16 MiB layer in the existing height array. The same half-metre measurements feed the landscape and tyres. The Squeeze interpolates to a quarter-metre grid with modeled rock shoulders. Paired grooves on the descents are artistic estimates. The procedural details do not establish actual widths or current trail condition.
+
+On browsers with Web Locks, a second copy on the same origin waits for a manual retry. The local server and production are separate origins. Graphics loss stops the drive with an explicit low-quality restart. Fences limit in-flight work, wheel travel integrates on the fixed physics clock and initial reflection capture is staged. These are precautions. No specific hardware or driver failure is established.
+
+The CPU suite passed 341 tests and offline glslang linked 34 programs. ZIPFX production build passed with the existing bundle size warning. No browser render or hardware stress test was run after the display incident. Further scenery work includes road grades at missing bridge decks.

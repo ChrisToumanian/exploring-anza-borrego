@@ -77,7 +77,7 @@ test('steer, throttle, brake and reverse cannot change the flight path',()=>{
 })
 
 test('the boundary constrains the car during a jump',()=>{
-  const edge=constrain(37000,origin.z)
+  const edge=constrain(72000,-18000)
   const heading=Math.atan2(-edge.nx,edge.nz)
   const x=edge.x+edge.nx*33,z=edge.z+edge.nz*33
   const ground=(u,v)=>100+hill((x-u)*edge.nx+(z-v)*edge.nz)

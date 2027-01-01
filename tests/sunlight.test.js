@@ -5,6 +5,7 @@ import {inflateSync} from 'node:zlib'
 import {DirectionalLight,Vector3,MathUtils} from 'three'
 import {positionSun,terrainSun,sunset} from '../src/light.js'
 import {sunTexture,sunPages,sunSide} from '../src/sunlight.js'
+import {boundary} from '../src/boundary-data.js'
 
 const file=name=>readFileSync(new URL('../'+name,import.meta.url))
 const source=name=>file('src/'+name).toString()
@@ -18,11 +19,35 @@ test('sun visibility shares the same posts on every horizontal and vertical page
   assert.equal(texture.unpackAlignment,1)
   assert.equal(texture.generateMipmaps,false)
   assert.throws(()=>sunTexture(atlas.subarray(1)),/Invalid terrain sunlight/)
-  for(let page=0;page<19;page++)for(let i=0;i<=span;i++){
-    if(page<16&&page%4<3)assert.equal(sample(page,span,i),sample(page+1,0,i))
-    if(page<12)assert.equal(sample(page,i,span),sample(page+4,i,0))
-    if(page===16||page===17)assert.equal(sample(page,i,span),sample(page+1,i,0))
+  for(const [first,cols,rows] of [[0,4,4],[16,1,3],[19,3,3]]){
+    for(let j=0;j<rows;j++)for(let k=0;k<cols;k++){
+      const page=first+j*cols+k
+      for(let i=0;i<=span;i++){
+        if(k+1<cols)assert.equal(sample(page,span,i),sample(page+1,0,i))
+        if(j+1<rows)assert.equal(sample(page,i,span),sample(page+cols,i,0))
+      }
+    }
   }
+})
+
+test('the 16 m field covers the entire driving boundary beyond its edge fade',()=>{
+  assert.equal(sunPages,29)
+  assert.ok(atlas.length-19*sunSide*sunSide<=25_000_000)
+  for(const [x,z] of boundary){
+    const u=(x+3072)/16,v=(z+46080)/16
+    assert.ok(Math.min(u,v,3*span-u,3*span-v)>=64,`fading at ${x},${z}`)
+  }
+  const field=source('sunlight.glsl')
+  assert.match(field,/sunPage\(wide,19\.,3\.\)/)
+  assert.match(field,/sunPage\(f,28\.,1\.\)/)
+})
+
+test('the 1 m Fonts Point field resolves a shaded cut beside the sunlit overlook',()=>{
+  const fonts=(x,z)=>sample(28,x-20736,z+30720)
+  assert.equal(fonts(21430,-30015),1)
+  assert.equal(fonts(21424,-30016),1)
+  assert.equal(fonts(21424,-30032),0)
+  assert.equal(sample(19,(21424+3072)/16,(-30032+46080)/16),1,'regional grid misses this cut')
 })
 
 test('the north bend stays shadowed as the moving clipmap changes resolution',()=>{

@@ -13,7 +13,7 @@ export function trails() {
   const lines=[]
   for(const r of [...dirt,...paved]) {
     let [ax,az]=r.points[0]
-    const channel=paved.includes(r)||r.name==='Split Mountain Road'?1:0
+    const channel=paved.includes(r)?1:0
     if(r.name==='Carrizo Badlands Overlook') {
       lines.push([28339.33,17815.37,ax,az,0])
     }

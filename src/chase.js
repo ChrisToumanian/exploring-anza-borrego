@@ -5,7 +5,7 @@ export function chase(camera,s,heightAt,wallDistance) {
   const opening=s.view??(s.anticline?{look:1.72,pitch:-.195,distance:11.6,framing:.213}:{})
   let angle=s.heading,look=opening.look??0,pitch=opening.pitch??.274
   let distance=opening.distance??9.15,zoom=distance,framing=opening.framing??0
-  let eye=s.y, pause=0, reach=Infinity
+  let eye=s.y, pause=0, reach=Infinity, pending=0
   return (dt,c,present=true)=>{
     if(c.looking)pause=2.15
     if(c.looking||abs(s.speed)>.1)framing*=exp(-dt*4)
@@ -23,7 +23,10 @@ export function chase(camera,s,heightAt,wallDistance) {
     eye+=(s.y-eye)*(1-exp(-dt*11))
     // Keep follow timers and filters current while parked. Avoid repeating
     // the terrain and overhang sweeps for a frame that will not be drawn.
+    pending+=dt
     if(!present)return
+    const recovery=Math.min(.15,pending)
+    pending=0
     // As the line of sight rises, bring the camera to the back of the
     // vehicle. Aim independently of boom height to keep the lens above ground.
     const raise=smooth(clamp((.205-pitch)/1.23,0,1))
@@ -72,7 +75,7 @@ export function chase(camera,s,heightAt,wallDistance) {
     // Pull in immediately. Ease outward only after contact, so normal
     // zoom, steering, upward look and auto-follow don't acquire extra lag.
     if(limit<=reach)reach=limit
-    else reach+=min(dt*14,(limit-reach)*(1-exp(-dt*7)))
+    else reach+=min(recovery*14,(limit-reach)*(1-exp(-recovery*7)))
     if(length-reach<.002&&limit===length)reach=Infinity
     const d=min(reach,length),back=stride*d
     const x=s.x+dx*back,z=s.z+dz*back,y=lensY(d)

@@ -6,12 +6,14 @@ import sharp from 'sharp'
 import { boundary, contains } from '../src/boundary.js'
 import { unpack } from '../src/decode.js'
 import routes from '../src/roads.json' with { type: 'json' }
+import highways from '../src/highways.json' with { type: 'json' }
 
 const land = new URL('../public/land/', import.meta.url)
 const read = name => readFileSync(new URL(name, land))
 const tiles = JSON.parse(read('index.json'))
 const coverage = new Map(tiles.map(([x, z, k]) => [x + '_' + z, k]))
 const span = 2048
+const regionalSize = 5120
 const tile = x => Math.floor(x / span)
 
 // Test a continuous corridor. Sampling at most 20 m apart and padding
@@ -46,15 +48,20 @@ test('entire play area, near-field radius and named routes have tile coverage', 
     }
   }
   checkCorridor([...boundary, boundary[0]], 992, 2)
-  for (const { points } of routes) checkCorridor(points, 150, 1)
+  const fine = new Set(['Fish Creek Wash', 'Fonts Point Wash', 'Blow Sand Hill', 'Clark Dry Lake Road',
+    'Pumpkin Patch Trail', 'State Route 86', 'Borrego Salton Sea Way'])
+  for (const { name, points } of [...routes, ...highways]) checkCorridor(points, 150, fine.has(name) ? 1 : 2)
+  for (const name of fine) assert.ok([...routes, ...highways].some(route => route.name === name), name)
+  for (const [, , k] of tiles) assert.ok([1, 2, 4].includes(k))
 })
 
 function elevation(id, n) {
   const h = unpack(inflateSync(read(id + '.bin')), n)
-  // The region spans the Salton basin and nearby 2 km peaks. Check all
+  // The wider regional map extends into mountains over 2.6 km. Check all
   // samples, including the interior where a bad nodata value can wrap.
+  const ceiling = id === 'ranges' ? 2800 : 2200
   for (let i = 0; i < h.length; i++) {
-    if (!(h[i] >= -100 && h[i] <= 2200)) assert.fail(id + ' invalid elevation at ' + i)
+    if (!(h[i] >= -100 && h[i] <= ceiling)) assert.fail(id + ' invalid elevation at ' + i)
   }
   return h
 }
@@ -87,8 +94,8 @@ function checkSeams(borders, compare) {
   }
 }
 
-test('every shared DEM vertex agrees, including 1 m to 2 m transitions', () => {
-  elevation('ranges', 4608)
+test('every shared DEM vertex agrees across all three terrain resolutions', () => {
+  elevation('ranges', regionalSize)
   const borders = new Map()
   for (const [x, z, k] of tiles) {
     const n = span / k + 1, id = x + '_' + z
@@ -98,17 +105,41 @@ test('every shared DEM vertex agrees, including 1 m to 2 m transitions', () => {
     const ratio = (b.length - 1) / (a.length - 1)
     for (let i = 0; i < a.length; i++) {
       assert.equal(a[i], b[i * ratio], label)
-      if (ratio === 2 && i > 0) {
-        const linear = (a[i - 1] + a[i]) / 2
-        assert.ok(Math.abs(linear - b[i * 2 - 1]) <= 1 / 16, label)
+      for (let j = 1; i > 0 && j < ratio; j++) {
+        const linear = a[i - 1] + (a[i] - a[i - 1]) * j / ratio
+        assert.ok(Math.abs(linear - b[(i - 1) * ratio + j]) <= 1 / 16, label)
       }
     }
   })
 })
 
+test('landmark heights and the Fonts Point rim survive metre sampling', () => {
+  // Check the narrow crest and the eroded face below it, including the
+  // elevation change south across the source survey's 3,680,000 m line.
+  const points = [
+    ['Fonts Point parking', 21402, -30135, 381.4],
+    ['Fonts Point crest', 21429, -30020, 393.0],
+    ['West rib', 21412, -30020, 377.6],
+    ['Badlands', 21429, -29880, 321.8],
+    ['Clark Dry Lake', 16996, -38777, 168.6],
+    ['Blow Sand Hill', 28670, -19393, 144.3],
+    ['Shell Reef', 36874, -22681, 90.4],
+    ['Pumpkin Patch', 36809, -26350, 51.9]
+  ]
+  let last, h
+  for (const [name, x, z, y] of points) {
+    const i = tile(x), j = tile(z), id = i + '_' + j
+    assert.equal(coverage.get(id), 1, name)
+    if (id !== last) h = unpack(inflateSync(read(id + '.bin')), span + 1)
+    last = id
+    const post = h[(z - j * span) * (span + 1) + x - i * span]
+    assert.ok(Math.abs(post - y) < .4, name + ' ' + post)
+  }
+})
+
 test('decode orthophotos and check for blank tiles or abrupt changes across edges', async () => {
   const borders = new Map()
-  const jobs = [['satellite', 4608], ...tiles.map(([x, z, k]) => [x + '_' + z, span / k])]
+  const jobs = [['satellite', regionalSize], ...tiles.map(([x, z, k]) => [x + '_' + z, span / k])]
   async function inspect() {
     while (jobs.length) {
       const [id, n] = jobs.pop()
@@ -127,7 +158,7 @@ test('decode orthophotos and check for blank tiles or abrupt changes across edge
     // The photo pixels are adjacent samples rather than shared vertices.
     let difference = 0
     for (let p = 0; p < b.length; p += 3) {
-      const q = a.length === b.length ? p : Math.floor(p / 6) * 3
+      const q = Math.floor(p * a.length / (3 * b.length)) * 3
       for (let c = 0; c < 3; c++) difference += Math.abs(a[q + c] - b[p + c])
     }
     assert.ok(difference / b.length < 30, label)

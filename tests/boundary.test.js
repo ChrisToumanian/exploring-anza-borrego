@@ -22,14 +22,15 @@ function clearance(x, z) {
   return Math.sqrt(best)
 }
 
-test('both sides of SR 78, S2, Sweeny Pass Road and the drawn east edge', () => {
+test('limits enclose the road shoulders, Clark Dry Lake and Superstition Mountain', () => {
   for (const [name, outside, inside] of [
-    ['SR 78', [13978, -16350], [13978, -16200]],
+    ['north of Clark Dry Lake', [16995, -42300], [16995, -38777]],
     ['S2 near Agua Caliente', [14537, 2000], [14537, 1800]],
-    ['S2 at the LiDAR-corrected bend', [10100, 1140], [10100, 1120]],
+    ['S2 at the LiDAR-corrected bend', [10100, 1190], [10100, 1170]],
     ['S2 near Shelter Valley', [4600, -6481], [5000, -6481]],
     ['Sweeny Pass', [27331, 17350], [27331, 16950]],
-    ['eastern limit', [34800, 4415], [34400, 4415]],
+    ['east of SR 86', [68060, -9650], [68000, -9650]],
+    ['Superstition Mountain', [62500, 4800], [59823, 3145]],
     ['western tip', [-1100, -12132], [-900, -12132]],
     ['southeastern tip', [34100, 21900], [34050, 21700]],
   ]) {
@@ -46,16 +47,68 @@ test('both sides of SR 78, S2, Sweeny Pass Road and the drawn east edge', () => 
   }
 })
 
-test('visible highways meet at their true junctions and remain beyond the driving edge', () => {
-  const [north, stage, pass, imperial] = highways.map(road => road.points)
-  assert.ok(north.some(([x, z]) => x === stage[0][0] && z === stage[0][1]))
-  assert.deepEqual(stage.at(-1), pass[0])
+test('the paved network connects at shared coordinates including both lanes of SR 86', () => {
+  const withName = name => highways.filter(r => r.name === name).map(r => r.points)
+  const [main, split] = withName('State Route 78')
+  const [s2] = withName('Great Southern Overland Stage Route')
+  const [s22] = withName('Borrego Salton Sea Way')
+  const [pass] = withName('Sweeney Pass Road')
+  const [imperial] = withName('Imperial Highway')
+  const [mountain] = withName('Split Mountain Road')
+  const joins = (line, point) => line.some(([x, z]) => x === point[0] && z === point[1])
+  assert.deepEqual(main[0], s2[0])
+  assert.deepEqual(s2.at(-1), pass[0])
   assert.deepEqual(pass.at(-1), imperial[0])
+  assert.ok(joins(main, split[0]) && joins(main, split.at(-1)))
+  assert.ok(joins(main, mountain[0]))
+  assert.deepEqual(mountain.at(-1), roads.find(r => r.name === 'Fish Creek Wash').points.at(-1))
+  assert.deepEqual(mountain.at(-1), roads.find(r => r.name === 'Split Mountain Road').points[0])
+  const divided = withName('State Route 86')
+  assert.equal(divided.length, 2)
+  for (const side of divided) {
+    assert.ok(side.some(p => joins(main, p)))
+    assert.ok(side.some(p => joins(s22, p)))
+    assert.ok(side.some(([x]) => x > 67000))
+  }
+})
+
+test('every highway leaves room for the shoulder and 30 m beyond the pavement', () => {
   for (const { name, points } of highways) {
-    for (const [x, z] of points) {
-      assert.equal(contains(x, z), false, name)
-      assert.ok(clearance(x, z) >= 5.5, name)
+    for (let i = 1; i < points.length; i++) {
+      const [x, z] = points[i - 1]
+      const dx = points[i][0] - x, dz = points[i][1] - z
+      const length = Math.hypot(dx, dz)
+      assert.ok(length > 0, name)
+      const count = Math.ceil(length / 50)
+      for (let j = 0; j <= count; j++) {
+        const u = x + dx * j / count, v = z + dz * j / count
+        assert.ok(clearance(u, v) >= 43.5, name)
+        for (const sign of [-1, 1]) {
+          const offset = sign * 38 / length
+          assert.equal(constrain(u - offset * dz, v + offset * dx).blocked, false, name)
+        }
+      }
     }
+  }
+})
+
+test('major washes and destinations are reachable by mapped connections from pavement', () => {
+  const connected = new Set(highways.flatMap(r => r.points.map(String)))
+  const remaining = new Set(roads)
+  let previous
+  do {
+    previous = remaining.size
+    for (const road of remaining) {
+      if (!road.points.some(p => connected.has(String(p)))) continue
+      remaining.delete(road)
+      for (const p of road.points) connected.add(String(p))
+    }
+  } while (remaining.size !== previous)
+  for (const name of ['Fish Creek Wash', 'Rockhouse Canyon Road', 'Clark Dry Lake Road',
+    'Fonts Point Wash', 'Shell Reef Expressway', 'Blow Sand Hill', 'Tectonic Gorge Trail',
+    'Tule Wash', 'Pumpkin Patch Trail']) {
+    assert.ok(roads.some(r => r.name === name), name)
+    assert.ok(![...remaining].some(r => r.name === name), name)
   }
 })
 
@@ -81,7 +134,7 @@ test('every corner and edge resolves in one step without projecting through a ne
 
 test('wheelbase-sized margins remain independent and road points are playable', () => {
   for (const margin of [1, 5, 3]) {
-    const hit = constrain(13978, -16350, margin)
+    const hit = constrain(16995, -42350, margin)
     assert.ok(Math.abs(clearance(hit.x, hit.z) - margin) < 1e-6)
   }
   for (const name of ['Fish Creek Wash', 'Split Mountain Road', 'Sandstone Canyon',

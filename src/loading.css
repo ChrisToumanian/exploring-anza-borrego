@@ -93,3 +93,13 @@
 @media (prefers-reduced-motion:reduce) {
   #world,#instruments {transition:none!important}
 }
+#graphics-notice {
+  position:fixed;inset:0;z-index:1000;background:#211921f7;color:#fff4dc;
+  display:grid;place-content:center;justify-items:center;padding:6vw;
+  font:600 clamp(16px,2.3vmin,24px)/1.5 system-ui;text-align:center
+}
+#graphics-notice p{max-width:34em}
+#graphics-notice button{
+  color:#291a12;background:#ffc561;border:none;padding:.74em 1.4em;
+  border-radius:.4em;font:inherit;cursor:pointer
+}

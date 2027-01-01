@@ -65,7 +65,7 @@ test('four labelled range stops match the runtime budgets and preserve the full-
   assert.deepEqual(presets.map(p=>p.name),names.map(m=>m[1]))
   for(const [w,h,ratio] of [[1280,720,1],[1920,1080,1],[3840,2160,2],[360,740,3]]){
     const scaled=presets.map(p=>renderRatio(p,w,h,ratio))
-    assert.equal(scaled[3],Math.min(ratio,Math.sqrt(3800000/(w*h))))
+    assert.equal(scaled[3],Math.min(ratio,Math.sqrt(3200000/(w*h))))
     scaled.forEach((r,i)=>{
       assert.ok(Math.floor(w*r)*Math.floor(h*r)<=presets[i].pixels)
       if(i)assert.ok(r>scaled[i-1])
@@ -330,14 +330,14 @@ test('renderer releases multisampling and contact targets, then restores the sam
   const film=createFilm(renderer,camera)
   film(scene)
   const frame=calls[0].target,ao=calls[1].target
-  assert.equal(frame.samples,4)
+  assert.equal(frame.samples,2)
   assert.deepEqual([ao.width,ao.height],[51,41])
   for(const t of [frame,ao])t.addEventListener('dispose',()=>disposals++)
   for(const level of [0,0,1,2,3]){
     calls.length=0
     const p=presets[level]
     assert.deepEqual(film(scene,p),renderer.info.render)
-    assert.equal(frame.samples,[0,0,2,4][level])
+    assert.equal(frame.samples,[0,0,2,2][level])
     assert.equal(calls.length,level===0?2:3)
     assert.equal(target,null)
     const u=calls.at(-1).uniforms
@@ -369,7 +369,11 @@ test('preset cadence throttles moving reflections but always completes the initi
       render:()=>faces.push(face)
     }
     const reflect=mountReflections(renderer,new T.Scene(),root)
-    reflect(preset.cadence)
+    for(let i=0;i<6;i++){
+      reflect(preset.cadence)
+      assert.equal(faces.length,i+1)
+      assert.equal(reflect.initialized(),i===5)
+    }
     assert.deepEqual(faces,[0,1,2,3,4,5])
     for(let i=0;i<72;i++){
       root.position.x+=2

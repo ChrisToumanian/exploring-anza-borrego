@@ -4,7 +4,7 @@ export const presets=[
   {name:'Low',    scale:.50,pixels: 518400,samples:0,ao:false,glow:false,shadow:512, cadence:6},
   {name:'Medium', scale:.68,pixels:1049088,samples:0,ao:true, glow:false,shadow:1024,cadence:4},
   {name:'High',   scale:.85,pixels:2073600,samples:2,ao:true, glow:true, shadow:1536,cadence:3},
-  {name:'Maximum',scale:1,  pixels:3800000,samples:4,ao:true, glow:true, shadow:2048,cadence:2}
+  {name:'Maximum',scale:1,  pixels:3200000,samples:2,ao:true, glow:true, shadow:2048,cadence:2}
 ]
 export const maximum=presets[3]
 const key='anza-borrego.graphics'

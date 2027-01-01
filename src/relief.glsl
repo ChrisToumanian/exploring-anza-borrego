@@ -1,13 +1,19 @@
 uniform vec2 center,origin;
 uniform highp sampler2DArray corridor,localDEM;
 uniform vec4 layers,intervals;
+uniform vec4 landmarkGrid;
 uniform sampler2D ranges;
 varying vec3 vGround,vSlope;
 varying float vAmbient;
+float surveyWeight(vec2 p,float d,out vec2 at) {
+    at=(p-landmarkGrid.xy)*landmarkGrid.z;
+    vec2 edge=min(at,1023.-at);
+    return smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(220.,345.,d));
+}
 float elevation(vec2 p) {
     vec2 diff=abs(p-center);
     float d=length(diff);
-    float farHeight=textureLod(ranges,((p+vec2(24576.,36864.))/16.+.5)/4608.,0.).r;
+    float farHeight=textureLod(ranges,((p+vec2(18432.,61440.))/20.+.5)/5120.,0.).r;
     if(d>=992.) return farHeight;
     vec2 uv=(p-origin)/2048.;
     if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(2.))))return farHeight;
@@ -21,6 +27,14 @@ float elevation(vec2 p) {
         vec2 uvFine=(fract(r/1536.)*3072.+.5)/3073.;
         float close=textureLod(corridor,vec3(uvFine,floor(r.y/1536.)),0.).r;
         h=mix(h,close,smoothstep(0.,32.,width));
+    }
+    if(landmarkGrid.z>0.&&d<345.){
+        vec2 at;
+        float w=surveyWeight(p,d,at);
+        if(w>0.){
+            vec2 slot=vec2(mod(landmarkGrid.w,2.),floor(.5*landmarkGrid.w));
+            h=mix(h,textureLod(localDEM,vec3((at+slot*1024.+.5)/2049.,4.),0.).r,w);
+        }
     }
     return mix(h,farHeight,smoothstep(590.,992.,d));
 }
@@ -74,6 +88,11 @@ vec3 wallSpline(highp sampler2DArray field,vec2 at,float page,float size,float c
 }
 // At survey edges without a halo smoothly resume normal DEM sampling.
 float smoothCliff(vec2 p,float h,inout vec3 N,float weight,vec2 strike){
+    if(landmarkGrid.z>0.){
+        vec2 at;
+        weight*=1.-surveyWeight(p,length(p-center),at);
+        if(weight<=0.)return h;
+    }
     vec2 r=p-vec2(31872.,-4608.);
     vec2 edge=min(r,vec2(1536.,4608.)-r);
     float width=min(edge.x,edge.y);

@@ -119,6 +119,10 @@ test('glass, body, mirrors and rims share only completed reflection captures',as
     assert.ok(glass.value?.isCubeTexture)
     for(const binding of bindings)assert.equal(binding.value,glass.value)
   }
+  for(let k=0;k<5;k++){
+    reflect()
+    assert.equal(reflect.initialized(),false)
+  }
   frame()
   const first=glass.value
   assert.deepEqual(passes,[0,1,2,3,4,5])

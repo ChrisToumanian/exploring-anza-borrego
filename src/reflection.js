@@ -190,8 +190,8 @@ export function mountReflections(renderer,scene,root) {
     try{
       for(const mesh of hide)mesh.visible=false
       renderer.shadowMap.autoUpdate=false
-      const count=first?6:1
-      for(let i=0;i<count;i++) {
+      // Spread even the startup sweep over six separate GPU submissions.
+      {
         // Generate mipmaps only once per completed set, as CubeCamera does.
         target.texture.generateMipmaps=face===5
         renderer.setRenderTarget(target,face)
@@ -211,8 +211,10 @@ export function mountReflections(renderer,scene,root) {
       }
       // The initial sweep precedes the main pass that builds the sun
       // shadow map. Refresh once with that map even if parked.
-      if(first && renderer.shadowMap.enabled)dirty=true
-      first=false
+      if(!face&&first){
+        if(renderer.shadowMap.enabled)dirty=true
+        first=false
+      }
     } finally {
       renderer.shadowMap.autoUpdate=auto
       renderer.setRenderTarget(previousTarget)
@@ -222,5 +224,6 @@ export function mountReflections(renderer,scene,root) {
   // Discard incomplete captures if streamed geometry changes mid-sweep.
   reflect.invalidate=()=>{dirty=true;face=0}
   reflect.pending=()=>first||dirty||face!==0
+  reflect.initialized=()=>!first
   return reflect
 }

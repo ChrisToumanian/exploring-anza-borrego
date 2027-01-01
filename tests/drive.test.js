@@ -4,7 +4,7 @@ import {PerspectiveCamera,Vector3} from 'three'
 import {chase} from '../src/chase.js'
 import {driver} from '../src/drive.js'
 import {readPad} from '../src/controls.js'
-import {contains} from '../src/boundary.js'
+import {contains,constrain} from '../src/boundary.js'
 const idle=readPad()
 const flat=()=>100, surface=()=>({track:1})
 const sim=()=>driver({x:33081.8,z:-4307.48,heading:0},flat,surface)
@@ -46,9 +46,11 @@ test('analog triggers drive, brake and reverse, steering turns toward the stick'
   assert.equal(s.speed,0)
 })
 test('full throttle cannot cross the east boundary',()=>{
-  const {step,state:s}=sim()
-  s.heading=Math.PI/2
+  const edge=constrain(72000,-18000)
+  assert.ok(edge.blocked)
+  const {step,state:s}=driver({x:edge.x+edge.nx*120,z:edge.z+edge.nz*120,
+    heading:Math.atan2(-edge.nx,edge.nz)},flat,surface)
   for(let i=0;i<18000;i++)step(1/120,{...idle,throttle:1})
   assert.ok(contains(s.x,s.z))
-  assert.ok(s.x<35111)
+  assert.ok(Math.hypot(s.x-edge.x,s.z-edge.z)<.1)
 })

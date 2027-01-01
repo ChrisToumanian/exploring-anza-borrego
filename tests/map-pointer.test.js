@@ -19,7 +19,7 @@ test('north-up clicks retain off-trail coordinates and stay centered through all
   assert.ok(width*metres/2>=span(0)&&height*metres/2>=span(1))
 })
 test('out-of-area map clicks are rejected without projecting onto the nearest edge',()=>{
-  assert.equal(mapPoint({...view,metres:100},.98,.5),null)
+  assert.equal(mapPoint({...view,metres:400},.98,.5),null)
   assert.equal(mapPoint({...view,metres:400},.5,0),null)
   assert.equal(mapPoint({...view,metres:400},.5,1),null)
   assert.equal(mapPoint(view,-.01,.5),null)
@@ -87,7 +87,7 @@ test('map wheel consumes scrolling, handles trackpad deltas and cancels a pendin
 test('outside clicks have no pin and cannot dispatch a jump',async()=>{
   const visits=[]
   const {fire,pointer,target,text}=bind(p=>visits.push(p))
-  pointer.painted(view.x,view.z,100)
+  pointer.painted(view.x,view.z,640)
   fire('pointerdown')
   await fire('pointerup')
   assert.equal(target.hidden,true)

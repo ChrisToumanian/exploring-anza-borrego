@@ -35,7 +35,7 @@ export function horizonMaterial({horizon,ranges,satellite,center,gridRadius,sunA
       vec2 uv=(p-vec2(${west}.,${north}.))/${horizonStep}.+.5;
       return textureLod(horizon,uv/${horizonSize}.,0.).r;
     }
-    vec2 localUV(vec2 p){return ((p+vec2(24576.,36864.))/16.+.5)/4608.;}
+    vec2 localUV(vec2 p){return ((p+vec2(18432.,61440.))/20.+.5)/5120.;}
     float regional(vec2 p,float d){
       vec2 uv=abs(localUV(p)-.5);
       return max(smoothstep(.467,.50,max(uv.x,uv.y)),smoothstep(16200.,23000.,d));

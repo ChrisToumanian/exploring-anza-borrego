@@ -11,6 +11,7 @@ import {driver} from './drive.js'
 import {constrain} from './boundary.js'
 import {findRecovery,footingScore} from './recovery.js'
 import {driveLoop} from './drive-loop.js'
+import {gpuPace} from './gpu-guard.js'
 import {sceneRedraw} from './redraw.js'
 import {light} from './light.js'
 import {chase} from './chase.js'
@@ -19,14 +20,17 @@ import {dieselDrive} from './transmission.js'
 import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
 import {startAtFold} from './fold-data.js'
+import {arrival} from './destinations.js'
 import {fold} from './fold.js'
 import {foldMaterial} from './fold-material.js'
 import {inspectionStart,fieldCamera} from './inspection.js'
 import {tiltedSlab} from './slab.js'
 import {landmarks} from './landmarks.js'
+import {roadside} from './roadside.js'
+import {ocotillo} from './ocotillo.js'
 import {loadGroup} from './load-group.js'
 
-const start={...startAtFold}
+const start=arrival(new URLSearchParams(location.search).get('start'))??{...startAtFold}
 if(import.meta.env.DEV) {
   const view=new URLSearchParams(location.search).get('check')
   if(view)start.anticline=false
@@ -40,11 +44,23 @@ if(import.meta.env.DEV) {
   if(view==='rock')Object.assign(start,{x:32901,z:-618,heading:1.5})
   if(view==='road')Object.assign(start,{x:28342.67,z:17793.12,heading:3})
 }
-export async function run(progress){
+export async function run(progress,signal){
   const canvas=document.getElementById('world')
   const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
   const still=import.meta.env.DEV&&profile&&new URLSearchParams(location.search).has('still')
-  const renderer=new THREE.WebGLRenderer({canvas,antialias:true,preserveDrawingBuffer:still,powerPreference:'high-performance'})
+  // The film pass already resolves MSAA into a full-screen quad. A second
+  // multisampled default framebuffer adds memory without improving edges.
+  const renderer=new THREE.WebGLRenderer({canvas,antialias:false,preserveDrawingBuffer:still,powerPreference:'high-performance'})
+  const pace=gpuPace(renderer.getContext())
+  signal.addEventListener('abort',()=>{
+    renderer.setAnimationLoop(null)
+    const lost=renderer.getContext().isContextLost()
+    renderer.dispose()
+    if(!lost)renderer.forceContextLoss()
+  },{once:true})
+  if(renderer.capabilities.maxTextureSize<5120)throw Error('The regional map needs 5120 pixel texture support.')
+  if(!renderer.extensions.has('EXT_color_buffer_float')&&!renderer.extensions.has('EXT_color_buffer_half_float'))
+    throw Error('The sky needs floating-point render targets.')
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=THREE.PCFShadowMap
   renderer.toneMapping=THREE.ACESFilmicToneMapping
@@ -61,10 +77,14 @@ export async function run(progress){
     menu.resize(renderer,camera,window,level)
   }
   resize()
-  addEventListener('resize',resize)
+  addEventListener('resize',resize,{signal})
   const film=createFilm(renderer,camera)
   const input=still?()=>({throttle:0,reverse:0,brake:0,steer:0,yaw:0,pitch:0,zoom:0,looking:false,pause:false}):controls(canvas,menu)
   const engine=still?()=>{}:driveSound()
+  signal.addEventListener('abort',()=>{
+    engine.mute?.()
+    input.release?.()
+  },{once:true})
   // The terrain and both panoramas load concurrently. Weight the phases
   // independently of completion order and reserve the end for rendering.
   let terrain=0,sky=0
@@ -75,10 +95,12 @@ export async function run(progress){
     light(scene,renderer,f=>{sky=f;landscape()},level)
   ])
   progress(.65)
+  signal.throwIfAborted()
   const {surfaceAt}=land
   const slab=tiltedSlab(scene,land.sand)
   let rockAt=()=>-Infinity
-  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z))
+  const sites=ocotillo(scene,land.heightAt,land.pavement)
+  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z),sites.rockAt(x,z))
   const omitPhoto=profile&&new URLSearchParams(location.search).has('noProjection')
   const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields,omitPhoto))
   progress(.70)
@@ -87,6 +109,8 @@ export async function run(progress){
     createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab)
   ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
+  sites.grain=desert.grain
+  sites(start.x,start.z)
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
@@ -97,6 +121,7 @@ export async function run(progress){
   const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z))
   let follow=chase(camera,s,ground,distanceToRock)
   function placeVehicle(pose){
+    wheelTravel=0
     sim.reset(pose)
     s.anticline=false
     s.view=undefined
@@ -121,7 +146,8 @@ export async function run(progress){
   }
   const dust=wake(scene,ground,land.pavement)
   const points=landmarks(scene,land.heightAt)
-  let launch,accumulator=0,ready=false,frames=0,since=performance.now()
+  const shoulders=roadside(scene,land.heightAt,land.pavement)
+  let launch,accumulator=0,wheelTravel=0,ready=false,frames=0,since=performance.now()
   let observations=0,submissions=0,period=0
   const instruments=createInstruments(land.heightAt,teleport)
   const motor=dieselDrive()
@@ -133,6 +159,7 @@ export async function run(progress){
     engine.mute()
     try{
       await land.prepareTravel(x,z)
+      sites(x,z,true)
       // Place the tyres on the clicked terrain, including off-trail rocks.
       // Only the pause-menu recovery action searches for flatter ground.
       desert.invalidate()
@@ -142,6 +169,7 @@ export async function run(progress){
       launch=undefined
     }catch(error){
       land.update(s.x,s.z,0)
+      sites(s.x,s.z,true)
       desert.invalidate()
       desert.update(s.x,s.z,s.heading,s.clearance)
       throw error
@@ -179,7 +207,8 @@ export async function run(progress){
   }
   const fixed=1/120
   function draw(now,dt) {
-    if(document.hidden||switching||travelling)return
+    if(signal.aborted||document.hidden||switching||travelling)return
+    if(ready&&!still&&!document.hasFocus())return
     const c=input(dt)
     if(resumePending){
       resumePending=false
@@ -208,8 +237,11 @@ export async function run(progress){
       accumulator=0
     }
     if(paused&&ready){
-      if(resized)film(scene,presets[level])
-      resized=false
+      if(resized&&pace.ready(now,30)){
+        film(scene,presets[level])
+        pace.submitted()
+        resized=false
+      }
       return
     }
     if(import.meta.env.DEV&&profile){
@@ -229,20 +261,24 @@ export async function run(progress){
     accumulator+=dt
     while(accumulator>=fixed) {
       sim.step(fixed,c)
+      wheelTravel+=s.wheelSpeed*fixed
       if(import.meta.env.DEV&&launch)launch.distance+=Math.abs(s.speed)*fixed
       accumulator-=fixed
     }
     const changed=land.update(s.x,s.z,dt)
+    sites(s.x,s.z,changed)
     if(changed)desert.invalidate()
     updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
     const particles=dust(dt,s)
     points(s.x,s.z)
+    shoulders(s.x,s.z,changed)
     time+=dt
     const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
     if(!paused)engine(s,c,land.pavement(s.x,s.z),rpm)
     instruments.update(dt,s,gear,rpm)
-    const present=redraw(now,s,c,particles,changed,resized||!ready||still)
+    const requested=redraw(now,s,c,particles,changed,resized||!ready||still)
+    const present=requested&&pace.ready(now,level===0?30:60)
     if(import.meta.env.DEV&&profile&&!still&&ready){
       if(!period)period=now
       observations++
@@ -253,7 +289,7 @@ export async function run(progress){
         period=now
       }
     }
-    resized=false
+    if(present)resized=false
     follow(dt,c,present)
     if(import.meta.env.DEV&&still&&fieldCamera(camera,new URLSearchParams(location.search).get('check'))){
       rover.root.visible=false
@@ -261,11 +297,17 @@ export async function run(progress){
     if(!present)return
     rover.root.position.set(s.x,s.y,s.z)
     rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
-    rover.update({...s,dt})
+    rover.update({...s,dt,wheelTravel})
+    wheelTravel=0
     contact()
     illuminate(s,land.heightAt)
     reflect(presets[level].cadence)
+    if(!reflect.initialized()){
+      pace.submitted()
+      return
+    }
     const stats=film(scene,presets[level])
+    pace.submitted()
     if(profile && ++frames===240) {
       console.debug(Math.round(240000/(now-since))+' fps',Math.round(s.x),Math.round(s.z))
       since=now
@@ -291,11 +333,15 @@ export async function run(progress){
     }
   }
   progress(.90,'Preparing graphics')
+  signal.throwIfAborted()
   await warmUp()
   progress(.97,'Rendering')
   // Keep startup errors on the loading screen through the first visible
   // frame, including the initial reflection capture and terrain upload.
-  while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
+  while(!ready){
+    signal.throwIfAborted()
+    draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
+  }
   // Reproducible local comparisons. Settle the suspension and let the
   // streamed shelf and reflection cube finish before freezing the view.
   if(still){
@@ -315,13 +361,17 @@ export async function run(progress){
     document.body.dataset.still='ready'
     return
   }
-  const loop=driveLoop(draw,()=>document.hidden)
-  document.addEventListener('visibilitychange',()=>{
+  const loop=driveLoop(draw,()=>signal.aborted||document.hidden||!document.hasFocus())
+  function resetClock(){
     resized=true
     accumulator=0
     launch=undefined
     loop.reset()
     if(import.meta.env.DEV)observations=submissions=period=0
-  })
+  }
+  addEventListener('focus',resetClock)
+  addEventListener('blur',resetClock)
+  document.addEventListener('visibilitychange',resetClock)
+  signal.throwIfAborted()
   renderer.setAnimationLoop(loop.frame)
 }

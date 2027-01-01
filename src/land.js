@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
+import {selectSurvey,surveyHeight} from './landmark-terrain.js'
 import {regionalRock} from './regional.js'
 import {addScree,screeData} from './scree.js'
 import {loadSunlight} from './sunlight.js'
@@ -127,7 +128,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
       uniforms.bendProjection.value=bendProjection.clone().multiplyScalar(0)
     }
   }
-  const rangeWidth=4608
+  const rangeWidth=5120
   const coarse=decode('ranges',rangeWidth)
   const horizon=decode('salton',horizonSize)
   const satellite=loadImage('land/satellite.webp')
@@ -138,8 +139,17 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
     gorge.set(await decode('gorge'+i,gorgeSide),i*gorgeSide*gorgeSide)
   })
   const side=size+1
-  const pages=new Float32Array(4*side*side)
-  const atlas=heightLayers(pages,side,4)
+  const pages=new Float32Array(5*side*side)
+  const atlas=heightLayers(pages,side,5)
+  const survey=pages.subarray(4*side*side)
+  const surveys=decode('landmark-survey',side).then(data=>{
+    survey.set(data)
+    atlas.addLayerUpdate(4)
+    atlas.needsUpdate=true
+  })
+  const landmarkGrid=new THREE.Vector4()
+  selectSurvey(landmarkGrid,start.x,start.z)
+  uniforms.landmarkGrid={value:landmarkGrid}
   const resident=[],layers=new THREE.Vector4(),intervals=new THREE.Vector4()
   uniforms.localDEM={value:atlas}
   uniforms.layers={value:layers}
@@ -208,7 +218,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   tileX=round(start.x/size)-1
   tileZ=round(start.z/size)-1
   const [rangeData,sat,detail,loose,sun,distant]=await loadGroup([
-    coarse,satellite,maps,screeMap,loadSunlight(base),horizon,setTiles(tileX,tileZ),...corridor
+    coarse,satellite,maps,screeMap,loadSunlight(base),horizon,setTiles(tileX,tileZ),surveys,...corridor
   ],progress)
   uniforms.sunAtlas={value:sun}
   const datum=washDatum(gorge)
@@ -238,9 +248,9 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
   function heightAt(x,z) {
     const t=locate(x,z)
-    if(!t)return gorgeHeight(gorge,x,z,sample(rangeData,rangeWidth,(x+24576)/16,(z+36864)/16))
-    const regional=sample(t.data,t.n,(x-size*t.i)/t.k,(z-size*t.j)/t.k)
-    return gorgeHeight(gorge,x,z,regional)
+    const regional=t?sample(t.data,t.n,(x-size*t.i)/t.k,(z-size*t.j)/t.k):
+      sample(rangeData,rangeWidth,(x+18432)/20,(z+61440)/20)
+    return surveyHeight(survey,x,z,gorgeHeight(gorge,x,z,regional))
   }
   function surfaceAt(x,z) {
     const t=locate(x,z),track=roads.mask(x,z)
@@ -252,6 +262,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye) {
   let seen=revision
   function update(x,z,dt) {
     uniforms.center.value.set(x,z)
+    selectSurvey(landmarkGrid,x,z)
     const i=round(x/size)-1,j=round(z/size)-1
     roads.update(x,z)
     timer-=dt

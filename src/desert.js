@@ -790,7 +790,7 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         this.update(x,lastZ,lastHeading,lastClearance)
       }
     },
-    rockAt:(x,z)=>support(x,z),
+    grain,rockAt:(x,z)=>support(x,z),
     update(x, z, heading = 0, clearance = 0) {
       center.set(x, z)
       lastHeading=heading

@@ -1,9 +1,10 @@
 import {DataArrayTexture,LinearFilter,RedFormat} from 'three'
 
-// Pages 0..15 cover the region at 8 m. Pages 16..18 cover Fish Creek at
-// 1 m. Adjacent pages share their last/first post for bilinear filtering.
+// Pages 0..15 cover the original region at 8 m, 16..18 Fish Creek at 1 m,
+// 19..27 the wider region at 16 m and 28 Fonts Point at 1 m. Adjacent
+// pages share their last/first post for bilinear filtering.
 export const sunSide=1537
-export const sunPages=19
+export const sunPages=29
 
 export function sunTexture(data){
   if(data.length!==sunPages*sunSide*sunSide)throw Error('Invalid terrain sunlight field')

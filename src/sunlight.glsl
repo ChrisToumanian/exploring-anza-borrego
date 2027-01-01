@@ -1,26 +1,39 @@
 uniform highp sampler2DArray sunAtlas;
 uniform vec3 terrainSun;
 
-// Always query the same receiver in world space, even when the clipmap
-// morphs to a different ring. No driver-relative light or LOD bias.
-float hillSun(vec2 p){
-    vec2 q=(p+vec2(8192.,24576.))*.125;
-    vec2 edge=min(q,6144.-q);
-    float rim=min(edge.x,edge.y);
-    if(rim<=0.)return 1.;
+// Sample the shared row and column of posts on each page join. Select
+// level zero explicitly so branches never depend on screen derivatives.
+float sunPage(vec2 q,float first,float columns){
     vec2 tile=floor(q/1536.);
     vec2 uv=(q-1536.*tile+.5)/1537.;
-    float lit=texture(sunAtlas,vec3(uv,tile.x+4.*tile.y)).r;
-    vec2 g=p-vec2(31872.,-4608.);
-    vec2 border=min(g,vec2(1536.,4608.)-g);
-    float inset=min(border.x,border.y);
-    if(inset>0.){
-        float i=floor(g.y/1536.);
-        vec2 at=(g-vec2(0.,1536.*i)+.5)/1537.;
-        float close=texture(sunAtlas,vec3(at,16.+i)).r;
-        lit=mix(lit,close,smoothstep(0.,32.,inset));
+    return textureLod(sunAtlas,vec3(uv,first+tile.x+columns*tile.y),0.).r;
+}
+
+float sunInset(vec2 p,vec2 extent){
+    vec2 edge=min(p,extent-p);
+    return min(edge.x,edge.y);
+}
+
+// Always query the same receiver in world space. The 8 m and 16 m fields
+// blend over 1,024 m. Only the overlap needs both samples.
+float hillSun(vec2 p){
+    vec2 q=(p+vec2(8192.,24576.))*.125;
+    float rim=sunInset(q,vec2(6144.));
+    float lit=1.;
+    if(rim<128.){
+        vec2 wide=(p+vec2(3072.,46080.))*.0625;
+        float border=sunInset(wide,vec2(4608.));
+        if(border>0.)lit=mix(1.,sunPage(wide,19.,3.),smoothstep(0.,64.,border));
     }
-    return mix(1.,lit,smoothstep(0.,128.,rim));
+    if(rim>0.)lit=mix(lit,sunPage(q,0.,4.),smoothstep(0.,128.,rim));
+    // Fish Creek and Fonts Point have their own 1 m receivers.
+    vec2 g=p-vec2(31872.,-4608.);
+    float inset=sunInset(g,vec2(1536.,4608.));
+    if(inset>0.)lit=mix(lit,sunPage(g,16.,1.),smoothstep(0.,32.,inset));
+    vec2 f=p-vec2(20736.,-30720.);
+    float margin=sunInset(f,vec2(1536.));
+    if(margin>0.)lit=mix(lit,sunPage(f,28.,1.),smoothstep(0.,32.,margin));
+    return lit;
 }
 
 // The small dynamic shadow camera follows the vehicle. Let nearby object

@@ -1,163 +1,197 @@
-"""Rebuild game limits and the separate OpenStreetMap vehicle route extract."""
+"""Rebuild the road and wash extracts and the playable boundary. See docs/boundary.md."""
+import argparse
+import json
 from collections import defaultdict
 from pathlib import Path
-import json
 
 import requests
 from pyproj import Transformer
-from shapely.geometry import LineString, MultiLineString, Point, Polygon
+from shapely.geometry import LineString, MultiLineString, Point, Polygon, box
 from shapely.geometry.polygon import orient
-from shapely.ops import linemerge, substring
+from shapely.ops import linemerge, substring, unary_union
 
-SRC = Path(__file__).resolve().parents[1] / "src"
+ROOT = Path(__file__).resolve().parents[1]
+SRC = ROOT / "src"
 TIGER = "https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation_LargeScale/MapServer"
 OVERPASS = "https://overpass-api.de/api/interpreter"
 HEADERS = {"User-Agent": "Exploring-Anza-Borrego/0.1 (https://github.com/ChrisToumanian/exploring-anza-borrego)"}
-MERCATOR = Transformer.from_crs(4326, 3857, always_xy=True)
 UTM = Transformer.from_crs(4326, 32611, always_xy=True)
-FROM_MERCATOR = Transformer.from_crs(3857, 32611, always_xy=True)
+# Split the requests to keep individual Overpass responses small. Overlap
+# is intentional. A given OSM way is imported once, keyed by its way ID.
+QUERIES = {
+    "main": 'way["highway"~"^(trunk|primary|secondary|tertiary|motorway)(_link)?$"](32.755,-116.42,33.42,-115.60);',
+    "fork": 'way["highway"="primary"](33.094,-116.485,33.110,-116.455);',
+    "west": 'way["ref"="CA 78"](33.08,-116.51,33.16,-116.4);',
+    "fish": 'way["name"~"Fish Creek|Split Mountain",i](32.965,-116.17,33.18,-115.99);',
+    "base": 'way["highway"~"^(track|unclassified|service|tertiary|secondary|residential|road)$"]["name"](32.78,-116.48,33.16,-116.08);',
+    "ow": 'way["highway"~"^(track|unclassified|service|residential|road|path|tertiary)$"]["name"](33.118,-116.225,33.298,-115.92);',
+    "fonts": 'way["highway"]["name"](33.21,-116.33,33.412,-116.15);',
+    "links": 'way["highway"="track"]["name"](33.113,-116.38,33.36,-115.795);',
+    "southeast": 'way["highway"="track"]["name"](32.79,-116.13,33.159,-115.68);',
+    "north": 'way["highway"="track"]["name"](33.29,-116.2,33.4,-115.93);',
+    "local": 'way["highway"~"^(track|unclassified|service)$"](33.148,-116.20,33.246,-116.054);',
+}
 
 
-def fetch(endpoint, params):
-    response = requests.get(endpoint, params=params, headers=HEADERS, timeout=90)
-    response.raise_for_status()
-    data = response.json()
+def read(cache, key, endpoint, params):
+    path = cache / (key + ".json")
+    if path.exists():
+        return json.loads(path.read_text(encoding="utf-8"))
+    r = requests.get(endpoint, params=params, headers=HEADERS, timeout=120)
+    r.raise_for_status()
+    data = r.json()
     if any(data.get(k) for k in ("error", "remark", "exceededTransferLimit")):
         raise RuntimeError("Incomplete response from " + endpoint)
+    path.write_text(r.text, encoding="utf-8")
     return data
 
 
-def world(e, n):
-    return (e - 550000, 3650000 - n)
+def projected(lon, lat):
+    e, n = UTM.transform(lon, lat)
+    return e - 550000, 3650000 - n
 
 
-def roads_from_census(layer, names):
-    data = fetch(f"{TIGER}/{layer}/query", {
-        "geometry": "-116.55,32.70,-116.03,33.18", "geometryType": "esriGeometryEnvelope",
-        "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
-        "outSR": 4326, "outFields": "NAME", "returnGeometry": "true", "f": "json",
-        "where": "NAME IN (" + ", ".join(f"'{name}'" for name in names) + ")",
-    })
+def points(line):
+    return [[round(x, 2), round(z, 2)] for x, z in line.coords]
+
+
+def read_ways(cache):
+    ways = {}
+    dates = []
+    for name, query in QUERIES.items():
+        result = read(cache, name, OVERPASS, {"data": "[out:json][timeout:90];" + query + "out geom;"})
+        dates.append(result["osm3s"]["timestamp_osm_base"])
+        for way in result["elements"]:
+            xy = [projected(node["lon"], node["lat"]) for node in way["geometry"]]
+            ways[way["id"]] = way["tags"], LineString(points(LineString(xy)))
+    print("OSM snapshots", min(dates), "to", max(dates))
+    return ways
+
+
+def crop(line, a, b):
+    return substring(line, line.project(a), line.project(b))
+
+
+def southern_route(cache, start):
     roads = {}
-    for feature in data["features"]:
-        [path] = feature["geometry"]["paths"]
-        name = feature["attributes"]["NAME"]
-        if name in roads:
-            raise ValueError(f"Recheck TIGER joins for {name}")
-        roads[name] = LineString([world(*UTM.transform(x, y)) for x, y in path])
-    return [roads[name] for name in names]
+    for layer, names in [(1, ["State Hwy 78", "Co Hwy S2"]), (2, ["Sweeny Pass Rd", "Imperial Hwy"])]:
+        data = read(cache, f"census{layer}", f"{TIGER}/{layer}/query", {
+            "geometry": "-116.55,32.70,-116.03,33.18", "geometryType": "esriGeometryEnvelope",
+            "inSR": 4326, "spatialRel": "esriSpatialRelIntersects",
+            "outSR": 4326, "outFields": "NAME", "returnGeometry": "true", "f": "json",
+            "where": "NAME IN (" + ", ".join(f"'{name}'" for name in names) + ")",
+        })
+        for feature in data["features"]:
+            [path] = feature["geometry"]["paths"]
+            name = feature["attributes"]["NAME"]
+            if name in roads:
+                raise ValueError("Recheck TIGER joins for " + name)
+            roads[name] = LineString([projected(*xy) for xy in path])
+    s2 = roads["Co Hwy S2"]
+    sw, imperial = roads["Sweeny Pass Rd"], roads["Imperial Hwy"]
+    bend = s2.intersection(sw)
+    junction = sw.intersection(imperial)
+    route = crop(s2, s2.intersection(roads["State Hwy 78"]), bend)
+    # 1 m LiDAR road profile replaces a 1.35 km TIGER chord near Agua Caliente.
+    correction = [(9360,1204),(9440,1194),(9560,1183),(9700,1169),(9820,1158),
+                  (9900,1149),(9960,1144),(10020,1140),(10060,1137),(10100,1135),
+                  (10140,1137),(10200,1141),(10280,1148),(10360,1155),(10460,1161),
+                  (10540,1160),(10660,1157),(10760,1155),(10800,1153)]
+    a, b = (route.project(Point(correction[i])) for i in (0, -1))
+    assert 1400 < b-a < 1500
+    first, last = points(substring(route, 0, a)), points(substring(route, b, route.length))
+    # Snap the TIGER junction to the OSM junction to avoid a small gap.
+    stage = LineString([start, *first[1:-1], *correction, *last[1:]])
+    pass_road = LineString(points(crop(sw, bend, junction)))
+    end = crop(imperial, junction, Point(34100,21820))
+    return stage, pass_road, LineString(points(end))
 
 
-def east_edge():
-    # Inner contour of the red line in the 1174 x 1009 reference. Shift west
-    # by two pixels to stay inside the ink despite simplifying and map error.
-    pixels = [
-        (825,107),(823,114),(802,145),(802,163),(804,171),(815,188),(825,198),
-        (839,208),(857,226),(888,266),(909,286),(914,298),(918,324),(918,346),
-        (925,414),(925,553),(928,596),(933,624),(937,692),(936,762),(930,814),
-        (927,825),(922,864),(918,881),(915,934),(913,941),(913,963),(915,979),
-    ]
-    x, y = MERCATOR.transform(-116.475489, 33.096709)
-    s = 0.0179224  # pixels per Web Mercator metre
-    return LineString([world(*FROM_MERCATOR.transform(x + (u - 2 - 166.18) / s,
-                                                      y - (v - 235.69) / s))
-                       for u, v in pixels])
+def merge(lines):
+    return linemerge(MultiLineString(lines))
 
 
-def enclosed_area(arcs):
-    return Polygon([xy for arc in arcs for xy in list(arc.coords)[:-1]])
+def build_limits(cache, ways):
+    # Follow the eastbound carriageway through the short split in 78.
+    # Keep the parallel westbound pavement as a separate line.
+    westbound = (480772058, 480772061, 1110467699)
+    h78 = merge([path for i, (t, path) in ways.items() if t.get("name") == "Route 78"
+                 and t.get("highway") == "primary" and "78" in t.get("ref", "") and i not in westbound])
+    split = merge([ways[i][1] for i in westbound])
+    assert h78.geom_type == "LineString" and h78.coords[0][0] < 0
+    stage, sweeny, imperial = southern_route(cache, h78.coords[0])
 
-
-def build_limits():
-    hwy78, s2 = roads_from_census(1, ["State Hwy 78", "Co Hwy S2"])
-    sweeny, imperial = roads_from_census(2, ["Sweeny Pass Rd", "Imperial Hwy"])
-    east = east_edge()
-    # The Census alias "Co Hwy S2" continues east along the old alignment.
-    # Follow the pavement south at its junction with Sweeny Pass Road.
-    pieces = [hwy78, east, imperial, sweeny, s2]
-    arcs = []
-    for i, road in enumerate(pieces):
-        a = road.intersection(pieces[i-1])
-        b = road.intersection(pieces[(i+1) % len(pieces)])
-        if a.geom_type != "Point" or b.geom_type != "Point":
-            raise ValueError("Recheck road junctions before updating limits")
-        arcs.append(substring(road, road.project(a), road.project(b)))
-    region = enclosed_area(arcs)
-    assert region.is_valid and 790e6 < region.area < 810e6
-    # TIGER bridges this gentle S2 bend with a 1.35 km straight segment.
-    # Retain the more restrictive of that chord and the road picked from
-    # USGS 1 m ground profiles at the x55/x56 tile seam (see the notes).
-    s2_bend = [
-        (9360, 1204), (9440, 1194), (9560, 1183), (9700, 1169),
-        (9820, 1158), (9900, 1149), (9960, 1144), (10020, 1140),
-        (10060, 1137), (10100, 1135), (10140, 1137), (10200, 1141),
-        (10280, 1148), (10360, 1155), (10460, 1161), (10540, 1160),
-        (10660, 1157), (10760, 1155), (10800, 1153),
-    ]
-    # The ring runs east to west along S2. Replace the single long chord
-    # in the rendered road too so its visible path follows the pavement.
-    route = arcs[4].reverse()
-    start = route.project(Point(s2_bend[0]))
-    end = route.project(Point(s2_bend[-1]))
-    assert 1400 < end - start < 1500
-    before = list(substring(route, 0, start).coords)
-    after = list(substring(route, end, route.length).coords)
-    stage = LineString(before[:-1] + s2_bend + after[1:])
-    region = region.intersection(enclosed_area([*arcs[:-1], stage.reverse()]))
-    # Allow for centerline width and only then simplify sub-metre bends.
-    clipped = orient(region.buffer(-6).simplify(0.25), sign=1)
-    points = [[round(x, 2), round(z, 2)] for x, z in list(clipped.exterior.coords)[:-1]]
-    first = points.index(min(points))
-    points = points[first:] + points[:first]
-    result = Polygon(points)
-    assert result.is_valid and result.within(region) and result.exterior.is_ccw
-    assert result.boundary.distance(region.boundary) > 5.5
-    # The road can be seen beyond the limit from inside the play area.
-    # Preserve 2 km past each end of SR 78 and the far end of S2.
-    north = substring(hwy78, hwy78.project(Point(arcs[0].coords[0])) - 2000,
-                      hwy78.project(Point(arcs[0].coords[-1])) + 2000)
-    south = substring(imperial, imperial.length, imperial.project(Point(arcs[2].coords[0])) - 2000)
+    # Both directions of SR 86 extend beyond the junction with SR 78.
+    h86 = merge([line for t,line in ways.values() if t.get("highway") == "trunk"
+                 and "86" in t.get("ref", "") and t.get("oneway") == "yes"])
+    legs = h86.intersection(box(-3000, -42250, 68000, 5000))
+    south, north = sorted(legs.geoms, key=lambda a: a.coords[0][0])
+    assert south.coords[-1][0] == north.coords[0][0] == 68000
+    s22 = merge([path for t,path in ways.values() if t.get("ref") == "CR S22"
+                 and t.get("name") in ("Borrego Salton Seaway", "South Marina Drive")])
+    if s22.coords[0][0] > s22.coords[-1][0]:
+        s22 = s22.reverse()
+    s22 = substring(s22, 0, s22.project(s22.intersection(north)))
+    sm = merge([line for t,line in ways.values() if t.get("name") == "Split Mountain Road"])
+    fork = sm.project(Point(ways[560629537][1].coords[-1]))
+    paved = substring(sm, sm.length, fork)
+    dirt = substring(sm, fork, 0)
     highways = [
-        {"name": name, "points": [[round(x, 2), round(z, 2)] for x, z in line.coords]}
-        for name, line in [("State Route 78", north), ("Great Southern Overland Stage Route", stage),
-                           ("Sweeney Pass Road", arcs[3].reverse()), ("Imperial Highway", south)]
+        ("State Route 78", h78), ("Great Southern Overland Stage Route", stage),
+        ("Sweeney Pass Road", sweeny), ("Imperial Highway", imperial),
+        ("State Route 78", split), ("State Route 86", south), ("State Route 86", north),
+        ("Borrego Salton Sea Way", s22), ("Split Mountain Road", paved),
     ]
-    assert min(LineString(h["points"]).distance(result) for h in highways) > 5.5
-    return result, points, highways
+    # Non-road sides are deliberate game limits. Leave both sides of 86
+    # inside the play area and include Superstition Mountain on the return.
+    region = Polygon([stage.coords[0], (5100,-26300), (11800,-42250),
+                      *north.reverse().coords, south.coords[-1], (59900,5800),
+                      *imperial.reverse().coords, *sweeny.reverse().coords, *stage.reverse().coords])
+    assert region.is_valid
+    ring = unary_union([region, south, north, h78, s22]).buffer(44, quad_segs=7).simplify(.34)
+    assert ring.geom_type == "Polygon" and not ring.interiors
+    data = points(orient(ring, sign=1).exterior)[:-1]
+    region = Polygon(data)
+    assert region.is_valid and region.exterior.is_ccw and 2700e6 < region.area < 2800e6
+    for name, path in highways:
+        assert region.contains(path) and region.exterior.distance(path) >= 43.5, name
+    assert all(line.intersects(side) for line in (h78, s22) for side in (south, north))
+    return region, data, [{"name": n, "points": points(g)} for n,g in highways], dirt
 
 
-def build_routes(region):
-    # OpenStreetMap contributors, ODbL 1.0. This extract is kept separate
-    # from the TIGER-derived game boundary and all imagery and elevation data.
-    query = ('[out:json][timeout:60];way["highway"~"^(track|unclassified|service|'
-             'tertiary|secondary|residential|road)$"]["name"]'
-             '(32.78,-116.48,33.16,-116.08);out geom;')
-    response = fetch(OVERPASS, {"data": query})
-    by_name = defaultdict(list)
-    for way in response["elements"]:
-        tags = way["tags"]
-        name = tags["name"].strip()
-        if not name or name.isnumeric() or name == "Great Southern Overland Stage Route":
+def build_routes(region, ways, dirt):
+    # Three unnamed OSM sand tracks reach Blow Sand Hill. The shared
+    # destination label is ours. No straight lines to the summit are added.
+    hill = {435424985, 673545823, 673545824}
+    extra = {"Buckboard Trail", "Wells Fargo Trail", "Agua Caliente Springs Airport", "Rockhouse Canyon Road"}
+    paths = defaultdict(list)
+    for i, (tags, path) in ways.items():
+        name = "Blow Sand Hill" if i in hill else tags.get("name", "").strip()
+        if not name or name.isnumeric() or name == "Split Mountain Road":
             continue
+        if tags.get("highway") != "track":
+            if tags.get("highway") not in ("residential", "service", "unclassified", "road"):
+                continue
+            if tags.get("surface") not in ("dirt", "sand", "unpaved", "ground", "gravel") and name not in extra:
+                continue
         if any(tags.get(k) in ("no", "private") for k in ("access", "vehicle", "motor_vehicle")):
             continue
-        path = [world(*UTM.transform(n["lon"], n["lat"])) for n in way["geometry"]]
-        by_name[name].append(path)
+        if tags.get("surface") in ("paved", "asphalt", "concrete"):
+            continue
+        paths["Fonts Point Wash" if name == "Fonts Wash" else name].append(path)
+    paths["Split Mountain Road"] = [dirt]
+    allowed = region.buffer(-5)
     routes = []
-    inset = region.buffer(-4)
-    for name in sorted(by_name):
-        drawing = linemerge(MultiLineString(by_name[name])).intersection(inset)
-        parts = drawing.geoms if hasattr(drawing, "geoms") else [drawing]
-        for line in parts:
+    for name in sorted(paths):
+        drawing = merge(paths[name])
+        if not allowed.covers(drawing):
+            drawing = drawing.intersection(allowed)
+        for line in drawing.geoms if hasattr(drawing, "geoms") else [drawing]:
             if line.geom_type != "LineString" or line.length < 25:
                 continue
-            coords = [[round(x, 2), round(z, 2)] for x, z in line.coords]
-            routes.append({"name": name, "points": coords})
-    assert {"Fish Creek Wash", "Split Mountain Road", "Sandstone Canyon",
-            "Arroyo Seco del Diablo", "Arroyo Tapiado"} <= {r["name"] for r in routes}
-    print("OSM snapshot", response["osm3s"]["timestamp_osm_base"])
-    print(len(routes), "polylines,", round(sum(LineString(r["points"]).length
-                                            for r in routes) / 1000, 1), "km")
+            if name == "Fish Creek Wash" and line.coords[0][0] > line.coords[-1][0]:
+                line = line.reverse()
+            routes.append({"name": name, "points": points(line)})
     return routes
 
 
@@ -165,12 +199,27 @@ def array_text(items):
     return "[\n" + ",\n".join(json.dumps(row, separators=(",", ":")) for row in items) + "\n]"
 
 
-if __name__ == "__main__":
-    limits, data, highways = build_limits()
-    print(len(data), "boundary vertices,", round(limits.area / 1e6, 2), "km^2", limits.bounds)
-    routes = build_routes(limits)
-    (SRC / "boundary-data.js").write_text(
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, default=ROOT / ".cache" / "road-sources")
+    parser.add_argument("--out", type=Path, default=SRC)
+    args = parser.parse_args()
+    args.cache.mkdir(parents=True, exist_ok=True)
+    ways = read_ways(args.cache)
+    region, data, highways, dirt = build_limits(args.cache, ways)
+    routes = build_routes(region, ways, dirt)
+    wash = next(road for road in routes if road["name"] == "Fish Creek Wash")
+    assert wash["points"][-1] == highways[-1]["points"][-1] == points(dirt)[0]
+    print(len(data), "vertices,", round(region.area / 1e6, 2), "km2,", region.bounds)
+    args.out.mkdir(parents=True, exist_ok=True)
+    (args.out / "boundary-data.js").write_text(
         "// Generated by scripts/boundary.py. See docs/boundary.md.\n"
         "export const boundary = " + array_text(data) + ";\n", encoding="utf-8")
-    (SRC / "roads.json").write_text(array_text(routes) + "\n", encoding="utf-8")
-    (SRC / "highways.json").write_text(array_text(highways) + "\n", encoding="utf-8")
+    for name, items in (("roads", routes), ("highways", highways)):
+        distance = sum(LineString(row["points"]).length for row in items)
+        print(name, len(items), "lines,", round(distance / 1000, 2), "km")
+        (args.out / (name+".json")).write_text(array_text(items)+"\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    main()

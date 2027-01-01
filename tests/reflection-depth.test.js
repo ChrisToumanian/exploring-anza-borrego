@@ -30,6 +30,10 @@ function fixture(){
     for(let i=0;i<count;i++){
       reflect()
       const published=passes.findLast(p=>p.face===5)
+      if(!published){
+        assert.equal(reflect.initialized(),false)
+        continue
+      }
       for(const uniforms of [glass.uniforms,shader.uniforms]){
         assert.equal(uniforms.surroundingsDepth.value,published.target.depthTexture)
         assert.equal(uniforms.surroundings.value,published.target.texture)
@@ -42,7 +46,7 @@ function fixture(){
 
 test('the first shadow map refreshes the parked capture once, then it stays idle',()=>{
   const {passes,draw}=fixture()
-  draw(1)
+  draw(6)
   assert.deepEqual(passes.map(p=>p.face),[0,1,2,3,4,5])
   draw(12)
   assert.deepEqual(passes.slice(6).map(p=>p.face),[0,1,2,3,4,5])
@@ -53,7 +57,7 @@ test('the first shadow map refreshes the parked capture once, then it stays idle
 
 test('streaming a new wall discards partial faces and coalesces repeat invalidations',()=>{
   const {passes,draw,reflect}=fixture()
-  draw(13)
+  draw(18)
   reflect.invalidate()
   draw(6)
   reflect.invalidate()
@@ -64,7 +68,7 @@ test('streaming a new wall discards partial faces and coalesces repeat invalidat
 
 test('movement mid-sweep never separates the capture origin from glass and clearcoat depth',()=>{
   const {root,passes,draw}=fixture()
-  draw(13)
+  draw(18)
   root.position.x+=2
   draw(4)
   assert.equal(passes.length,14)

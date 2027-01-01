@@ -62,7 +62,7 @@ function kneesMaterial(uniforms){
       uniform float kneesBlend;
       uniform sampler2D ranges;
       float regional(vec2 p){
-        return textureLod(ranges,((p+vec2(24576.,36864.))/16.+.5)/4608.,0.).r;
+        return textureLod(ranges,((p+vec2(18432.,61440.))/20.+.5)/5120.,0.).r;
       }
     `+shader.vertexShader.replace('#include <begin_vertex>',`
       vec2 p=position.xz;
@@ -88,7 +88,7 @@ function kneesMaterial(uniforms){
       uniform vec3 terrainSun;
     `+shader.fragmentShader
       .replace('#include <map_fragment>',`
-        vec3 rgb=texture2D(satellite,((vRidge.xz+vec2(24576.,36864.))/16.+.5)/4608.).rgb;
+        vec3 rgb=texture2D(satellite,((vRidge.xz+vec2(18432.,61440.))/20.+.5)/5120.).rgb;
         float lum=dot(rgb,vec3(.30,.57,.13));
         rgb=mix(rgb,vec3(.60,.51,.44)+rgb*.12,.85*(1.-smoothstep(.18,.67,lum)));
         rgb=mix(vec3(lum),rgb,1.07);

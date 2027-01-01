@@ -1,7 +1,7 @@
 import {constrain} from './boundary.js'
 
 export const width=350,height=216
-const levels=[.5,.75,1,1.5,2.5,4,6.5,10,16,25,40,64,100,160,250,400]
+const levels=[.5,.75,1,1.5,2.5,4,6.5,10,16,25,40,64,100,160,250,400,640]
 export const defaultScale=10
 export function nextScale(metres,direction){
   const i=levels.indexOf(metres)+Math.sign(direction)

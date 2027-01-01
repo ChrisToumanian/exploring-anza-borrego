@@ -308,7 +308,7 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         ao=mix(1.,length(n),w);
     }
     N=topo;
-    vec3 rgb=texture2D(satellite,((p+vec2(24576.,36864.))/16.+.5)/4608.).rgb;
+    vec3 rgb=texture2D(satellite,((p+vec2(18432.,61440.))/20.+.5)/5120.).rgb;
     rgb=mix(ortho(p),rgb,smoothstep(510.,970.,d));
     float lum=dot(rgb,vec3(.30,.57,.13));
     // Avoid lighting strong, pre-existing photographic shadows a second time.
