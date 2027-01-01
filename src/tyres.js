@@ -131,6 +131,12 @@ const treadColour=`
   float pad=smoothstep(.3854,.3892,crown)*smoothstep(.57,.93,tyreArc.w);
   float recess=belt*(1.-pad);
   float sidewall=(1.-shoulder)*outside;
+  // The inward cheek has a nearly uniform 0.21 baked shadow even as
+  // the tyre rotates into the light reflected by the wash. Keep half
+  // its optical density below the axle, clear of the contact patch.
+  float washSide=(1.-smoothstep(-.130,-.085,axial))*(1.-shoulder)
+                *(1.-wheelProfile.z)*(1.-wheelProfile.w);
+  diffuseColor.rgb*=mix(1.,inversesqrt(max(.16,relief)),washSide);
   float footprint=fwidth(r);
   vec2 rib=sidewall*(sidewallRib(r-.240,.0021,footprint)
            +.62*sidewallRib(r-.249,.0015,footprint)
@@ -223,6 +229,9 @@ export function wheelLighting(root){
         #include <aomap_fragment>
         // Preserve well, channel and contact shadows. Applying the full
         // lateral falloff twice turns even the exposed lug faces black.
+        // At 10–24 cm the inner cheek still sees about half a hemisphere
+        // of ground. Avoid occluding that return again with the axle mask.
+        access=mix(access,1.,washSide);
         float rubberAO=mix(.46,1.,relief)*mix(.58,1.,access)*(1.-.22*recess);
         rubberAO*=1.-mix(.55,.28,outside)*wheelProfile.z;
         rubberAO*=1.-.64*wheelProfile.w;

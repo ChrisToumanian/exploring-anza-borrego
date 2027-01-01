@@ -572,11 +572,15 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float carved=0.,intact=0.;
     if(natural>.001){
         float mip=clamp(log2(max(.1,54.*sqrt(footprint*pixelSize))),-2.,4.2);
-        vec4 joints;
+        vec4 joints,limits;
         // Slice the displaced surface with continuous world-space beds.
         // Interpolating the old height through a projected joint produces
         // little stair steps on the longest faces.
-        vec4 beds=strataField(vStone,min(.28,footprint),0.,joints);
+        vec4 beds=strataField(vStone,min(.28,footprint),0.,joints,limits);
+        vec3 splitFace=shelfBreak(vStone,joints,limits,footprint);
+        beds.x+=splitFace.x;
+        beds.y=clamp(beds.y+splitFace.y,0.,1.);
+        beds.z-=.24*splitFace.z;
         intact=beds.w*natural;
         vec2 platesHere=fractureSignal(vStone,vAxis,mip,joints);
         float fracture=clamp(platesHere.x,-.39,.3);
@@ -588,7 +592,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         float ledge=clamp(1.-.76*beds.y+.62*beds.x,.26,1.22);
         band=mix(band,(projected+mix(.36,.10,beds.w)*(band-1.))*ledge,natural*.94);
         float buffWall=(1.-smoothstep(18.,32.,returnQ.y))*(1.-smoothstep(20.,46.,length(returnQ.xz)));
-        land*=1.+natural*(.018+.076*buffWall);
+        land*=1.+natural*(.018+.076*buffWall+.135*nearFold(vStone));
         land*=1.+vec3(.056,-.023,-.083)*beds.z*natural;
         // Differentiate the rock shape, never the edge of a photo mask.
         carved=beds.x;
@@ -664,7 +668,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Surface grit belongs on top of the completed face. Keeping it
     // outside the height derivative prevents hot pixels at grazing light.
     land*=clamp(1.+fines*wall*1.48,.82,1.18);
-    land*=1.+natural*(1.-bare*intact)*clamp(flakeDust*1.4,-.17,.17);
+    land*=1.+natural*(1.-bare*intact)*clamp(flakeDust*(2.35-.76*intact),-.25,.24);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
     land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up

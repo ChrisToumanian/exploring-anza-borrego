@@ -48,3 +48,9 @@ Run `node --test tests/defender-wing.test.js`. Across five camera positions on e
 ## Bonnet clearcoat
 
 The four reflection samples on top of the bonnet now overlap on flat parts of the pressing. A sample near the centre previously covered only 0.22 cubemap texels, leaving a gap of up to 2.33 texels to its nearest neighbour. The revised width there is 2.37 texels before fine paint variation. This is a subtle change to thin reflected streaks in the [previous](screenshots/defender-bonnet.jpg) and [revised](screenshots/bonnet-clearcoat.jpg) frames. The larger trapezoid is a real depression in the supplied bonnet. The [test](../tests/defender-bonnet.test.js) also checks that large gradients and other panels keep their existing footprint.
+
+## Inside the rear wheel
+
+With the original GLB at rest on level ground, the inward sidewall has the same baked shadow value of 0.208 above and below the hub. Only 6% of the upper sample's cosine-weighted rays reach the ground, against 56% lower down. The [ray check](../tests/defender-inner.test.js) uses 64 directions per sample and tests intersections with the assembled model.
+
+At the exposed lower cheek the material keeps half the baked optical density and removes the second approximation of axle shading. It tapers at the tread, wheel arch and contact patch. Look through the back axle to the [far tyre on the left](screenshots/west-angles.jpg). The earlier whole-body black flash could not be reproduced. This fix concerns a separate persistent dark patch on the tyre.

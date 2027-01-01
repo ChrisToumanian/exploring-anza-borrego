@@ -200,3 +200,9 @@
 - The [bonnet](screenshots/bonnet-clearcoat.jpg) blends adjacent reflections more smoothly on the flat pressing. No change to the shape, color, or physics. The white roof highlights retained detail in this sunlit test.
 - All 268 tests passed, 30 offline shader pairs linked and the local production bundle built with the existing chunk size warning. Chrome checks used one still game view at a time. No public deployment.
 - A useful next comparison is the exposed wall left of the fold in the oblique view. It has more continuous horizontal bands and fewer angled short fractures. Apply the lessons on narrow contacts and broken edges to the regional shader, keeping the measured lines confined to the anticline.
+
+## January 1, 2027 · Irregular ledges and interior tyre shade
+
+- Compared [the west side of the fold](screenshots/west-angles.jpg) and [Sandstone Canyon](screenshots/sandstone-angles.jpg) in local Chrome. Stone away from the fold now separates more across short joints and less along continuous parallel bands. The measured eastern ledges kept their established positions in the control chart. The adjacent rock still looks grainier and flatter in shade. [Method and limitations](tower-beds.md).
+- Relaxed duplicate occlusion [inside the tyres](defender-design.md) below the axle. The original 1997 model and handling are unchanged.
+- All 270 tests, 5,438 regional field continuity checks and 30 offline shader links passed. Local production build passed with the existing chunk warning. No deployment.

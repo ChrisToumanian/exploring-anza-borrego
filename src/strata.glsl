@@ -24,7 +24,7 @@ float bedDatum(vec3 q,float region,vec3 drift,vec3 chip){
     float tilt=.708*south*inversesqrt(1.+.000121*south*south);
     return y-sinNombreBank(q.xz+vec2(-163.,603.))*(tilt+2.55*drift.x);
 }
-vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
+vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints,out vec4 limits){
     vec3 q=r-vec3(-163.,20.,603.);
     vec3 drift=warpRock(q.xz*.037);
     vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
@@ -84,8 +84,13 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // Hard lower edges project over a hollowed upper edge on the
     // preceding bed. The two sides share both the erosion and the cut.
     float erosion=.36+.79*mass.z-.81*chip.b+.48*drift.y+.87*wear.z-.83*chipFace+.34*split.x;
-    float lip=smoothstep(.03,.99,erosion+.61*(low.g-.41));
-    float cave=smoothstep(.03,.99,erosion+.61*(high.g-.41));
+    // Away from the traced slabs, a ledge survives in patches. Both
+    // sides of each bed see the same abrading field and exposed rim.
+    float outcrop=smoothstep(16.,42.,length(q.xz))*(1.-locality);
+    float shelter=.69*mass.x-.56*wear.z+chip.x+.17*split.z;
+    float survival=1.-.78*outcrop*(1.-smoothstep(-.23,.33,shelter));
+    float lip=survival*smoothstep(.03,.99,erosion+.61*(low.g-.41));
+    float cave=survival*smoothstep(.03,.99,erosion+.61*(high.g-.41));
     // Hold the overhang over the full run of a resistant layer. Both
     // sides of the boundary see the same strength, taper and setback.
     lip=mix(lip,1.,shelf);
@@ -135,14 +140,14 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // Paired fragment derivatives can step across the joint floor and
     // flake rim at once. Widen both profiles in proportion to the pixel
     // footprint. Leave surveyed contacts and mesh displacement unchanged.
-    float edgeFilter=distant*min(.072,4.2*width)*(1.-smoothstep(.034,.10,width));
+    float edgeFilter=outcrop*min(.072,4.2*width)*(1.-smoothstep(.034,.10,width));
     float inset=.054+.136*chipFace+.14*width+edgeFilter;
     float exposed=smoothstep(.0,.19+.41*chipFace+.44*width,bed);
     float fissure=smoothstep(-.18,.20,chip.g+.79*wear.g+.36*mass.z+.28*chip.x+.55*split.g);
     // Let block faces keep a coherent depth through the weaker
     // parts of a joint. Reserve fine variation for the chipped edge.
     float splitBed=smoothstep(-.42,.29,.87*chip.g+.44*mass.z+.17*wear.g+.18*chip.x);
-    fissure=mix(fissure,.151+.37*splitBed+.479*fissure,distant);
+    fissure=mix(fissure,.151+.37*splitBed+.479*fissure,outcrop);
     fissure=mix(fissure,.27+.62*splitBed,resistant);
     float joint=((1.-smoothstep(.0,inset,left))*(.18+.82*a.z)+(1.-smoothstep(.0,inset,right))*(.18+.82*b.z))
                *exposed*fissure;
@@ -153,6 +158,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float broken=(1.-smoothstep(.15,.31+.24*b.y,bevel))*core*smoothstep(.0,.34,wear.r+.62*split.z);
     float rake=(right-left)/span;
     joints=vec4(base,top,side,core);
+    limits=vec4(left,right,cell+seed,k);
     // One depth, slight lean and mineral character per coherent block.
     // A recessed shared border keeps the field continuous when the
     // neighbouring block has a different depth or tilt. Cross joints
@@ -167,7 +173,13 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     float reveal=smoothstep(.0,ramp,side);
     // Each flake has its own slight lean. The taper goes to zero
     // at every boundary, where the next flake can change shape.
-    stepBack+=distant*(.049*(a.y-.5)+.30*(a.x-.5)*(.5-base/(base+top)));
+    // An oblique sheared plane crosses a single corner. The shared
+    // boundary suppresses the local offset on both faces. The same
+    // plane also shapes the silhouette on the coarser mesh.
+    float endRun=a.x<.5?base:top;
+    float endWidth=b.z<.5?left:right;
+    float spall=max(0.,.63+.55*b.x-(.39+.47*b.y)*endRun-endWidth);
+    stepBack+=outcrop*(.085*(a.y-.5)+.44*(a.x-.5)*(.5-base/(base+top))-.27*spall);
     float plate=firm*(stack*(1.-distant*.17)+fissure*(stepBack*reveal-.147*(1.-reveal)));
     // Short planar cuts through a corner give a different silhouette
     // than inflating each face. Keep one common recessed floor where
@@ -203,14 +215,14 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // joint and a bed. Keep both cuts in that block's own coordinate frame
     // so the broken face persists as the view moves around the outcrop.
     float rind=0.;
-    if(width<.26&&distant>.001){
+    if(width<.26&&outcrop>.001){
         vec3 fault=stoneHash(cell+seed+237.1);
         float u=fault.z<.5?left:right;
         float v=a.x<.59?base:top;
         float extent=.22+.94*fault.y;
         float trace=max(.43*u+v-.84*extent,u+(.24+.53*b.y)*v-extent)
                     +.12*wear.y+.046*split.x+.21*chip.r;
-        float weight=distant*smoothstep(.14,.68,fault.x+.25*mass.x)*
+        float weight=outcrop*smoothstep(.14,.68,fault.x+.25*mass.x)*
             smoothstep(.0,.11+.35*width,bed)*smoothstep(.0,.08+.35*width+.64*edgeFilter,side);
         weight*=1.-smoothstep(.085,.26,width);
         float range=.033+.81*width;
@@ -233,10 +245,10 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
         // Keep the measured stack at the tower. Elsewhere the rock
         // splits in patches with a local rake, including unbroken beds.
         // Offset in fractions of a layer, never in screen coordinates.
-        line+=distant*(.47*wear.b+.31*chip.x+.24*mass.z+.18*split.r
+        line+=outcrop*(.47*wear.b+.31*chip.x+.24*mass.z+.18*split.r
                        +(.23-.46*b.z)*rake+.18*lean*(a.x-.5));
         vec3 grain=stoneHash(floor(line)+173.5+13.*k);
-        float delta=fract(line)-(.5+(.44+.18*distant)*(grain.x-.5));
+        float delta=fract(line)-(.5+(.44+.18*outcrop)*(grain.x-.5));
         float decay=smoothstep(-.21,.54,.76*chip.z+.44*mass.y+.39*wear.r+.62*low.z-.045);
         float scar=abs(left-(.06+.88*grain.g)*(left+right)+.41*split.z+.23*wear.r);
         float brokenEdge=min(side,scar+.19*grain.x);
@@ -250,10 +262,10 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
         // support ends before the neighbouring random interval can change.
         // Keep the full support inside the random interval. The minimum
         // distance to its end is .28 at the tower and .19 elsewhere.
-        float hood=1.-smoothstep(.067+.069*grain.g,.277-.09*distant,abs(delta));
+        float hood=1.-smoothstep(.067+.069*grain.g,.277-.09*outcrop,abs(delta));
         float rim=smoothstep(-.057,.085,delta);
         float seamStrength=smoothstep(.29,.78,grain.g+.51*mass.x-.36*chip.y+.48*wear.y);
-        float parting=hood*plates*detail*mix(1.,.67*seamStrength,distant);
+        float parting=hood*plates*detail*mix(1.,.67*seamStrength,outcrop);
         height+=parting*(.050*rim-.031)-.064*crack*detail;
         occlusion+=.38*parting*(1.-rim)+.47*crack*detail;
     }
@@ -261,7 +273,7 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     // lips and cracks wholly into the continuous surface gradient.
     float broad=.05+.178*buttress+.091*mass.x+.028*wear.y;
     float bell=smoothstep(0.,.45+.35*width,bed);
-    float rounded=broad+(.105+.039*shelf)*(nose-under)+bell*(stack+.86*fissure*stepBack*reveal);
+    float rounded=broad+(.105+.039*shelf)*(nose-under)+bell*(stack+(.86+.21*outcrop)*fissure*stepBack*reveal);
     height=mix(height,rounded,broadWeight);
     float stain=(low.y-.48)*1.32*exposed+.52*mass.y+.47*chip.g+.26*drift.z+.46*(a.g-.53)*core-.57*rind;
     // Neighbouring beds alternate plain durable slabs and thinner,
@@ -271,6 +283,6 @@ vec4 strataField(vec3 r,float footprint,float broadWeight,out vec4 joints){
     return vec4(height*inversesqrt(1.+2.48*height*height),clamp(occlusion,0.,1.),clamp(stain,-1.,1.),intact);
 }
 float shelfHeight(vec3 r,float span3d){
-    vec4 joints;
-    return strataField(r,clamp(.72*span3d,.11,.52),smoothstep(.08,.28,span3d),joints).x;
+    vec4 joints,limits;
+    return strataField(r,clamp(.72*span3d,.11,.52),smoothstep(.08,.28,span3d),joints,limits).x;
 }

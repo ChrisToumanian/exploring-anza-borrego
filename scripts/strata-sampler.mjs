@@ -57,7 +57,7 @@ function scalarField(src){
     dot,centered,min,max,floor,fract,inversesqrt:v=>1/sqrt(v),stoneHash}
   const factory=compileFunction(
     '"use strict"; function stepShade(separation,projection){'+shade.replaceAll('float ','let ')+'}'+
-    'return (q,region,y,drift,chip,strike,mass,wear,width,split,broadWeight)=>{let joints;'+code+'}',
+    'return (q,region,y,drift,chip,strike,mass,wear,width,split,broadWeight)=>{let joints,limits;'+code+'}',
     Object.keys(env))
   return factory(...Object.values(env))
 }

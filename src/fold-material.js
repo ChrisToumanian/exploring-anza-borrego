@@ -150,8 +150,12 @@ export function foldMaterial(fields,omitPhoto=false){
         vec4 beds=vec4(0.);
         vec2 flakes=vec2(0.);
         if(blend>0.){
-          vec4 joints;
-          beds=strataField(stonePos,min(.28,footprint),0.,joints);
+          vec4 joints,limits;
+          beds=strataField(stonePos,min(.28,footprint),0.,joints,limits);
+          vec3 splitFace=shelfBreak(stonePos,joints,limits,footprint)*(1.-wrap);
+          beds.x+=splitFace.x;
+          beds.y=clamp(beds.y+splitFace.y,0.,1.);
+          beds.z-=.24*splitFace.z;
           if(wrap>0.){
             vec3 across=warpRock(vec2(arc,bent)*vec2(1.82,1.53));
             vec3 limb=foldJoint(arc,bent+.73*shear+.078*across.r,across,footprint);

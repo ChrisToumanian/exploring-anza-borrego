@@ -123,7 +123,7 @@ vec2 fractureSignal(vec3 p,float axis,float level,vec4 joints){
     float y=bedDatum(q,regional,undulation,chip);
     // Apply the same edge treatment along Fish Creek away from
     // the two registered photographic exposures and their shoulders.
-    float field=max(regionalBank(p),.76*smoothstep(57.,167.,length(q.xz)));
+    float field=max(regionalBank(p),.76*smoothstep(18.,59.,length(q.xz)));
     vec2 z=vec2(0.),x=vec2(0.);
     float t=smoothstep(.12,.88,axis);
     if(t<1.)z=plates(vec2(q.z+.46*chip.x+.71*undulation.z,y),level,field);
@@ -149,6 +149,52 @@ vec2 fractureSignal(vec3 p,float axis,float level,vec4 joints){
 }
 vec2 fractureSignal(vec3 p,float axis,float level){
     return fractureSignal(p,axis,level,vec4(1.));
+}
+// Break through a plate in short, angular segments. Distances are
+// measured along this block's own bedding and cross joints. The local
+// curvature of the Split Mountain fold never enters this field.
+// Outputs are signed relief, cavity shade and exposed mineral.
+vec3 shelfBreak(vec3 p,vec4 joints,vec4 limits,float pixel){
+    float edge=min(joints.x,joints.y);
+    float support=smoothstep(.005,.102,edge)*smoothstep(.005,.096,joints.z);
+    support*=1.-smoothstep(.035,.112,pixel);
+    if(support<=0.)return vec3(0.);
+    vec3 seed=stoneHash(limits.z+1287.73);
+    vec3 tip=stoneHash(limits.z+22.191*limits.w+281.63);
+    // A family of inclined breaks on the bedding and a family of
+    // shorter cross joints. Alternating endpoints limit their reach.
+    bool across=seed.y<.47;
+    vec2 along=across?limits.xy:joints.xy;
+    vec2 sides=across?joints.xy:limits.xy;
+    float u=tip.x<.5?along.x:along.y;
+    float v=seed.x<.5?sides.x:sides.y;
+    float span=sides.x+sides.y;
+    float stick=.41+.47*tip.z;
+    float phase=u/stick+.7*seed.z;
+    float segment=floor(phase),s=fract(phase);
+    vec3 a=stoneHash(limits.z+199.291+segment);
+    vec3 b=stoneHash(limits.z+200.291+segment);
+    // Offset changes at each bend. Both segments meet at one point.
+    float rake=(tip.y-.5)*(across?1.12:1.27);
+    float vein=(.16+.52*seed.z)*span+rake*(u-.81);
+    vein+=stick*(mix(a.x,b.x,s)-.5)*.56;
+    vec3 chip=warpRock(vec2(dot(p.xz,vec2(5.63,-4.22)),p.y*6.91));
+    float d=v-vein+.041*chip.x+.025*chip.z;
+    float range=(across?1.21:.72)+1.74*abs(2.*seed.x-1.)+.62*tip.z;
+    float strength=smoothstep(.07,.47,abs(2.*tip.x-1.));
+    strength*=1.-smoothstep(range-.54,range,u);
+    strength*=mix(.32,1.,smoothstep(.01,.61,mix(a.y,b.y,s)+.29*chip.y));
+    float taper=.016+.028*mix(a.z,b.z,s);
+    float groove=(1.-smoothstep(.001,taper+.66*pixel,abs(d)))*taper/(taper+.32*pixel);
+    // Erode one face up to the break and let the neighbouring edge
+    // catch light. Chip only the unsupported corners.
+    float lip=(1.-smoothstep(.008,.115+pixel,abs(d)))*smoothstep(-.046,.059,d);
+    float lost=1.-smoothstep(.004,.076+pixel,abs(d+.059));
+    lost*=smoothstep(.01,.46,chip.r+.51*chip.g+.43*mix(a.y,b.y,s)-.2);
+    float back=(1.-smoothstep(.026,.147+pixel,abs(d)))*(1.-smoothstep(-.067,.021,d));
+    float height=.036*lip-.068*groove-.072*lost-.064*back;
+    float shade=.92*groove+.37*back+.46*lost-.26*lip;
+    return support*strength*vec3(height,shade,lip-.39*back);
 }
 // Beyond the mapped units, carry over the mechanics of weathering.
 // Estimate mixtures from slope, elevation and nearby debris,
