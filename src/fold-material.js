@@ -21,7 +21,9 @@ export function foldMaterial(fields){
         // surveyed contact of the vehicle and the photographed arch.
         float fringe=vMapUv.x+.018*warpRock(vStone.zy*.9).x;
         float margin=smoothstep(.746,.903,fringe)*smoothstep(.13,.38,vMapUv.y);
-        diffuseColor.a=opacity*smoothstep(.18,.93,vColor.a)*(1.-margin);
+        // Confidence selects the stone finish. The returning shoulder
+        // occludes the hillside all the way to the buried intersection.
+        diffuseColor.a=opacity*step(.065,vColor.a);
       `)
       .replace('#include <normal_fragment_maps>',`
         #include <normal_fragment_maps>
@@ -38,7 +40,7 @@ export function foldMaterial(fields){
         float micro=clamp(lum/middle,.11,2.15);
         float relief=clamp(middle/broad,.24,1.67);
         float daylight=smoothstep(.28,.58,middle);
-        float contact=smoothstep(.52,.995,vColor.a);
+        float contact=smoothstep(.50,.90,vColor.a)*(1.-margin);
         float grain=pow(micro,.94)*pow(relief,.86-.57*daylight);
         float tone=pow(clamp(broad/.245,.55,1.25),.45)*(1.-.13*daylight);
         vec3 ratio=diffuseColor.rgb/lum;
@@ -47,14 +49,14 @@ export function foldMaterial(fields){
         vec3 albedo=chroma*grain*tone*.281;
         // The surrounding procedural field is sampled at the same world
         // coordinates as the terrain. Avoid fading the photographed arch.
-        float blend=(1.-contact)*.74;
+        float blend=1.-smoothstep(.21,.82,contact+.31*warpRock(vStone.zy*2.4).y);
         vec4 uvStone=shelfUV(vStone);
         float axis=smoothstep(.22,.78,abs(rockN.z));
         float level=clamp(log2(max(1.,length(vViewPosition)*.24)),0.,6.);
         float ledge=bench(rockFields,uvStone,axis,shelfWeights(vStone),level);
         vec3 exterior=vec3(.331,.297,.256)*(1.+vec3(.06,.002,-.052)*nearFold(vStone));
         float shade=clamp(1.+1.27*ledge,.39,1.61);
-        diffuseColor.rgb=mix(albedo,exterior*shade*pow(micro,.52),blend);
+        diffuseColor.rgb=mix(albedo,exterior*shade*pow(micro,.16),blend);
       `)
       // Only this west wall faces away from the low sun. Headlights and
       // skylight remain active under the overhang.

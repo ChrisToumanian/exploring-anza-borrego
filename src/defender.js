@@ -20,7 +20,6 @@ function bodyEnamel(m,scan){
   finishPaint(m,scan)
   const prepare=m.onBeforeCompile,key=m.customProgramCacheKey()
   m.customProgramCacheKey=()=>key+'-panels'
-  m.clearcoatRoughness=.12
   m.onBeforeCompile=(shader,renderer)=>{
     prepare.call(m,shader,renderer)
     shader.fragmentShader=shader.fragmentShader
@@ -62,11 +61,29 @@ function bodyEnamel(m,scan){
   }
 }
 
-// Only the exposed plastic lips beside the painted arches collect this dust.
-// Mirrors, window trim and grille share the material.
-function archDust(m){
-  m.customProgramCacheKey=()=> 'defender-arch-dust'
+// Smooth and textured mouldings have a similar dielectric interface but
+// scatter reflections over different angles. Preserve the GLB's black tones.
+function blackPlastic(m,rough){
+  m.metalness=0
+  m.ior=1.47
+  m.specularIntensity=rough?.79:.88
+  m.roughness=rough?.57:.37
+  const probe=m.userData.probe={value:null}
+  m.customProgramCacheKey=()=>rough?'defender-arch-dust':'defender-smooth-trim'
   m.onBeforeCompile=shader=>{
+    shader.uniforms.surroundings=probe
+    shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader.replace('#include <lights_fragment_maps>',`
+      #include <lights_fragment_maps>
+      #ifdef RE_IndirectSpecular
+        vec3 trimRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+        float trimMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
+        vec3 trimSky=textureLod(surroundings,trimRay,trimMip).rgb;
+        radiance=mix(radiance,trimSky,.45*(1.-smoothstep(.48,.84,material.roughness)));
+      #endif
+    `)
+    if(!rough)return
+    // Only the exposed arch lips collect dust. Mirrors, window trim and
+    // the grille share this material.
     const varying='varying float archDeposit;\n'
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
@@ -78,6 +95,9 @@ function archDust(m){
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),archDeposit);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor+=1.45*archDeposit;
     `)
   }
 }
@@ -304,11 +324,12 @@ export function rigDefender(scene,heightAt,scan) {
     let m=src.material
     if(!prepared.has(m)){
       if(m.name==='BodyColour_Mat1')bodyEnamel(m,scan)
-      if(m.name==='PlasticRoughBlack_Y_Mat1')archDust(m)
       if(m.name.startsWith('RAM_1500TRX'))wheelLight.rubber(m)
       if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,wheelLight)
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m)
-      if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
+      if(m.name==='PlasticRoughBlack_Y_Mat1'||m.name==='PlasticSmoothBlack_Mat1')
+        blackPlastic(m,m.name==='PlasticRoughBlack_Y_Mat1')
+      else if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
       if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46;lowerTrim(m,false)}
       if(m.name==='TyreCover_Y_Mat1')lowerTrim(m,true)
       if(m.name==='Taillights_Mat1'){m.roughness=.36;m.color.multiplyScalar(.58)}
@@ -325,6 +346,20 @@ export function rigDefender(scene,heightAt,scan) {
     if(id===135||id===149||id===87)m=lens(m,id===135?'front':id===149?'rear':'centre',brake,reverse)
     const mesh=new T.Mesh(g,m)
     mesh.name=src.name
+    // The supplied Trunk_Z backing and visible Trunk_XY carrier overlap
+    // to within 0.1 mm across the rear door. Bias just the opaque backing
+    // draw so the shared paint and trim on the rest of the car stay intact.
+    if(id>=61&&id<=67&&!m.transparent){
+      mesh.onBeforeRender=()=>{
+        m.polygonOffset=true
+        m.polygonOffsetFactor=.5
+        m.polygonOffsetUnits=4
+      }
+      mesh.onAfterRender=()=>{
+        m.polygonOffset=false
+        m.polygonOffsetFactor=m.polygonOffsetUnits=0
+      }
+    }
     mesh.castShadow=!m.transparent
     mesh.receiveShadow=true
     const wheel=hubs.find(w=>w.ids.includes(id))

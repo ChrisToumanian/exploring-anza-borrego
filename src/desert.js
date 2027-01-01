@@ -733,8 +733,6 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
     screeBatches.push(mesh)
     const small=base<.4
     bands.push(ring(heightAt,range,(i,j,out)=>{
-      const cx=(i+.5)*TILE,cz=(j+.5)*TILE
-      if (cx<31872||cx>33408||cz<-4608||cz>0)return
       const random=randomFor(i,j,seed)
       const parent=palette[floor(random()*palette.length)]
       for(let k=0;k<trials;k++){

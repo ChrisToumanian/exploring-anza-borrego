@@ -4,10 +4,12 @@ import {parallaxGLSL,reflectionUniforms} from './reflection.js'
 // Keep its specular tint and strength beneath a clear dielectric top layer.
 export function finishPaint(material, gravellySand) {
   material.color.set(0x456554)
-  material.metalness=.055
-  material.roughness=.31
+  // Solid enamel over metal. The pigment is opaque and the clear film
+  // supplies the narrow, neutral reflection above its broader highlight.
+  material.metalness=0
+  material.roughness=.32
   material.clearcoat=.86
-  material.clearcoatRoughness=.136
+  material.clearcoatRoughness=.128
   const field=material.userData.reflectionField=reflectionUniforms()
   material.userData.probe=field.surroundings
   const scan=gravellySand?.value??gravellySand
@@ -58,7 +60,7 @@ export function finishPaint(material, gravellySand) {
       `)
       .replace('#include <roughnessmap_fragment>',`
         #include <roughnessmap_fragment>
-        roughnessFactor=mix(roughnessFactor,.87,dust);
+        roughnessFactor=mix(roughnessFactor+.018*variation,.87,dust);
       `)
       .replace('#include <clearcoat_normal_fragment_maps>',`
         #include <clearcoat_normal_fragment_maps>
@@ -75,7 +77,10 @@ export function finishPaint(material, gravellySand) {
         #include <lights_physical_fragment>
         #ifdef USE_CLEARCOAT
           material.clearcoat*=1.-smoothstep(.02,.59,dust);
-          material.clearcoatRoughness=mix(material.clearcoatRoughness,.73,dust);
+          // The same filtered film variation affects highlight width without
+          // adding high-frequency sparkle or tinting the reflected sky.
+          float filmRoughness=clamp(material.clearcoatRoughness+.013*variation,.10,1.);
+          material.clearcoatRoughness=mix(filmRoughness,.73,dust);
         #endif
       `)
       .replace('#include <lights_fragment_maps>',`

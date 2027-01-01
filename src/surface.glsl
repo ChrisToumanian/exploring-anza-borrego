@@ -347,6 +347,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float toe=mix(1.,bank,smoothstep(.15,.84,topo.y));
     float wall=smoothstep(.07,.46,1.-topo.y)*mix(.77,1.,toe);
     vec3 deposition=facies(vStone);
+    vec3 mixture=bankMixture(vStone,topo,vScree.x,d);
     vec3 shadeFree=rgb/max(.32,dot(rgb,vec3(.30,.57,.13)));
     vec3 cliffColor=vec3(.292,.273,.252)*clamp(shadeFree,vec3(.97),vec3(1.04));
     cliffColor*=mix(1.015,.90+.23*smoothstep(.30,.86,lum),smoothstep(.08,.61,topo.y));
@@ -354,6 +355,14 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     cliffColor*=mix(vec3(1.),vec3(.62,.665,.699),deposition.y);
     cliffColor*=mix(vec3(1.),vec3(1.14,1.09,.982),deposition.z);
     cliffColor*=mix(vec3(.96,.929,.88)+.072*scree.y,vec3(1.),bank);
+    // On regional walls aerial colour is low-frequency evidence. Use
+    // gentle chroma corrections only, without baking in overhead shade.
+    vec2 regionEdge=min(vGround.xz-vec2(31872.,-4608.),vec2(33408.,0.)-vGround.xz);
+    float regional=(1.-smoothstep(-160.,147.,min(regionEdge.x,regionEdge.y)))*
+        (1.-smoothstep(485.,1040.,d));
+    vec3 tint=clamp(shadeFree,vec3(.82),vec3(1.19));
+    float tone=.91+.14*smoothstep(.29,.79,lum);
+    cliffColor*=mix(vec3(1.),tone*mix(vec3(1.),tint,.56),regional);
     land=mix(land,cliffColor,wall*(1.-smoothstep(1250.,3250.,d)));
     float grit=clamp((.79-lum)*2.65+.29+.14*sin(dot(p,vec2(.33,.12))),.06,.95);
     grit=mix(grit,.08,wash);
@@ -438,8 +447,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             float chipsTone=dot(chips,vec3(.77,.41,.64));
             float grain=dot(abrasion,vec3(.24,.29,.16));
             float visible=closeRange*(1.-smoothstep(.05,.24,footprint));
-            cutDepth=cut.x*visible;
+            float highBank=vChannel.y*smoothstep(3.,6.,vStone.y-vChannel.x);
+            cutDepth=cut.x*visible*(1.+.66*highBank);
             float ledge=clamp(1.082+1.13*edge+.23*cut.z+.21*cut.w-.58*cut.y+.34*chipsTone+.24*grain,.27,1.65);
+            ledge*=1.+highBank*clamp(.18*cut.z+.21*cut.w-.32*cut.y,-.4,.24);
             // Reuse the high frequencies in the local cliff photographs.
             // The difference of mips avoids imposing a second set of beds.
             // A scale just below 1 mm per texel gives fine grain at arm's length.
@@ -483,7 +494,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
             // the same material around returns and under overhangs.
             float darkBank=(1.-smoothstep(11.,48.,length(vStone-vec3(-202.,13.,589.))+7.*wear.r))
                 *(1.-nearFold(vStone));
-            float coarse=max(deposition.x+.71*deposition.y,.592*darkBank);
+            float coarse=max(mixture.x+.71*mixture.y,.592*darkBank);
             if(coarse>.001){
                 vec3 matrix=warpRock(vec2(dot(vStone.xz,vec2(.306,.277)),vStone.y*.64));
                 float cobbles=smoothstep(-.36,.28,matrix.x+.31*matrix.z+.18*abrasion.g);
@@ -522,7 +533,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                 float activeZone=vChannel.y*visible*reserve*smoothstep(-.7,.25,above)*
                                  (1.-smoothstep(4.,6.,above))*smoothstep(.19,.67,1.-topo.y);
                 vec4 patina=lowRock(vStone,above,footprint,scree,scuff);
-                polished=activeZone*patina.x*(1.-.55*deposition.x-.30*deposition.y);
+                polished=activeZone*patina.x*(1.-.55*mixture.x-.30*mixture.y);
                 land*=mix(vec3(1.),vec3(1.23,1.195,1.123)*(1.+patina.w)*max(.31,1.-1.04*patina.y),polished);
                 band=mix(band,1.+.29*(band-1.)+.14*chipsTone,polished);
                 // Narrow diffuse bounce under ceilings and shade at the
@@ -538,7 +549,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
         land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
     }
-    float pale=deposition.z*steep*toe*(1.-smoothstep(65.,158.,d))*(1.-nearFold(vStone));
+    float pale=mixture.z*steep*toe*(1.-smoothstep(65.,158.,d))*(1.-nearFold(vStone));
     pale*=smoothstep(31.,67.,distance(vGround,vec3(32602.,145.,-1449.)));
     if(pale>.001)land*=paleBank(vStone,wear,pixelSize,pale,band,cutDepth);
     float registered=0.;

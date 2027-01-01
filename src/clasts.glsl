@@ -4,6 +4,29 @@ vec3 washHash(vec2 cell){
     h+=dot(h,h.yxz+33.33);
     return fract((h.xxy+h.yxx)*h.zyx)-.5;
 }
+// Beyond the mapped units, carry over the mechanics of weathering.
+// Estimate mixtures from slope, elevation and nearby debris,
+// not from a repeated outcrop. No measured fold or sight line moves.
+vec3 bankMixture(vec3 p,vec3 normal,float talus,float d){
+    vec3 mapped=facies(p);
+    vec2 edge=min(p.xz-vec2(-896.,-2560.),vec2(640.,2048.)-p.xz);
+    float region=(1.-smoothstep(-160.,147.,min(edge.x,edge.y)))
+        *(1.-smoothstep(107.,222.,d));
+    if(region<=.001)return mapped;
+    vec3 belt=warpRock(vec2(.0061*p.x+.003*p.z,.0074*p.z-.0041*p.x));
+    vec3 regionGrain=warpRock(vec2(.033*p.x+.027*p.z,p.y*.054+.016*p.z));
+    float breaks=smoothstep(-.32,.36,belt.r+.51*regionGrain.g+.27*regionGrain.b);
+    float gravel=smoothstep(-.33,.33,belt.z+.67*regionGrain.x+.16*breaks);
+    float cliff=1.-smoothstep(.35,.93,normal.y);
+    // Dominant coarse material on broken slopes and thinner plates
+    // across the smoother cliff. Regional proportions are estimates.
+    float angular=.16+.57*breaks;
+    float packedGrains=(.14+.69*gravel)*(1.-.53*angular);
+    float porous=(.22+.70*(1.-breaks))*(.61+.39*cliff);
+    vec3 field=vec3(packedGrains,angular,porous);
+    field.x=mix(field.x,.78,talus*.72);
+    return mix(mapped,field,region);
+}
 // Take interior samples only. The three overlapping patches are anchored
 // to a triangular lattice in metres. No source edge wraps onto itself.
 // Each dot in one exposure stays a single dot as the camera goes past.

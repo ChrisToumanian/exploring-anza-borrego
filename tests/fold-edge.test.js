@@ -12,13 +12,13 @@ import {chase} from '../src/chase.js'
 
 const read=name=>readFileSync(new URL('../public/'+name,import.meta.url))
 const packed=read('materials/anticline.bin')
-const {geometry,contact,wallDistance,select,near,far}=buildFold(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.length))
 const heights=new Float32Array(3*gorgeSide*gorgeSide)
 heights.set(unpack(inflateSync(read('land/gorge2.bin')),gorgeSide),2*gorgeSide*gorgeSide)
 const terrain=(x,z)=>gorgeHeight(heights,x,z,0)
+const {geometry,contact,wallDistance,select,near,far}=buildFold(packed.buffer.slice(packed.byteOffset,packed.byteOffset+packed.length),terrain)
 const collision=collisionHeight(terrain,contact)
 
-test('both fold resolutions separate the translucent fringe from the solid depth pass',()=>{
+test('both fold resolutions separate the buried return from the measured core',()=>{
   for(const index of [far,near]){
     select(index)
     const [inner,edge]=geometry.groups

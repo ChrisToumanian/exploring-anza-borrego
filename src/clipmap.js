@@ -39,6 +39,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     shader.vertexShader=`
       attribute float cavity;
       uniform highp sampler2D washDatum;
+      uniform vec2 rockCorner;
       varying vec2 vChannel, vScree;
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
@@ -102,10 +103,10 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         if(dist<485.){
           vec2 local=q-vec2(31872.,-4608.);
           vec2 border=min(local,vec2(1536.,4608.)-local);
+          vec4 rockData=textureLod(washDatum,(q-rockCorner)/1024.,0.);
+          if(!upper)vScree=rockData.ba*(1.-smoothstep(336.,416.,dist));
           if(min(border.x,border.y)>0.){
-            vec4 rockData=textureLod(washDatum,local/vec2(1536.,4608.),0.);
             vec2 datum=rockData.rg;
-            if(!upper)vScree=rockData.ba*(1.-smoothstep(353.,463.,dist));
             float support=smoothstep(.25,4.,datum.y)*smoothstep(0.,36.,min(border.x,border.y));
             vChannel=vec2(datum.x/max(.001,datum.y)-wallOrigin.y,support);
           }
@@ -186,6 +187,11 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float signal=clamp(cut.x*(.40+.61*fineWeight)+stoneFace*(1.1+3.22*fineWeight)+resolved*fineWeight*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
           float sigma=min(.045,.055*length(objectNormal.xz));
           float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
+          // Continue resistant shelves above the wash into less certain
+          // banks. Use the same bed and joint field as the shaded surface.
+          float exposedBank=vChannel.y*smoothstep(3.,6.,r.y-vChannel.x)
+            *(1.-smoothstep(.14,.78,confidence))*(1.-smoothstep(32.,75.,dist));
+          if(!upper)fine+=exposedBank*clamp(.078*cut.x+.113*cut.w-.054*cut.y,-.15,.14);
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);
@@ -201,7 +207,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           // Let the actual rock silhouette catch the sunset. Irregular
           // high-frequency fragments stay in the fragment shader. Limit
           // the coarser relief to the spatial support of the triangles.
-          vec3 unit=facies(r);
+          vec3 unit=bankMixture(r,objectNormal,vScree.x,dist);
           float close=(1.-smoothstep(18.,48.,dist))*outcrop*slopeWeight;
           float amount=close*(upper?1.:fineWeight*smoothstep(.31,1.14,vRise));
           if(amount>.001){

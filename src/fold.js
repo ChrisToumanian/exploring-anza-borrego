@@ -3,7 +3,7 @@ import {site,east,north,turn,columns,rows,along,altitude} from './fold-data.js'
 
 // A second, lateral surface for the vertical beds. Relative coordinates keep
 // the centimetre offsets stable even 32 km east of the scene origin.
-export function buildFold(data) {
+export function buildFold(data,terrain) {
   if(data.byteLength!==columns*rows*3)throw Error('Incomplete anticline depth grid')
   const grid=new DataView(data)
   const geometry=new T.BufferGeometry()
@@ -12,23 +12,54 @@ export function buildFold(data) {
   const colors=new Float32Array(columns*rows*4)
   const contact=new Float32Array(columns).fill(-30)
   const shoulder=new Float32Array(columns).fill(-30)
-  for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
-    const k=j*columns+i
-    const x=grid.getInt16(3*k,true)*.001
-    const y=altitude(i,j)
-    positions[3*k]=x
-    positions[3*k+1]=y
-    positions[3*k+2]=along(i)
-    const mask=grid.getUint8(3*k+2)/255
-    if(y>0&&y<2.25&&mask>.5){
-      shoulder[i]=Math.max(shoulder[i],x)
-      if(mask>.68)contact[i]=Math.max(contact[i],x)
+  // Trace each vertical section up the bank once. Unsupported edges
+  // turn back into the terrain so parallax reveals solid stone.
+  for(let i=0;i<columns;i++){
+    const station=along(i)
+    let bank=3,level=-Infinity
+    for(let j=rows-1;j>=0;j--){
+      const k=j*columns+i
+      let x=grid.getInt16(3*k,true)*.001
+      const y=altitude(i,j)
+      const mask=grid.getUint8(3*k+2)/255
+      if(terrain&&mask<.68){
+        while(bank>-15&&level<Math.max(.42,y)+.19){
+          bank-=.08
+          level=terrain(site.x+station*north+bank*east,site.z+station*east-bank*north)-site.y
+        }
+        const weight=T.MathUtils.smoothstep(mask,.12,.68)
+        x+=Math.min(0,bank-.31-x)*(1-weight)
+      }
+      positions[3*k]=x
+      positions[3*k+1]=y
+      positions[3*k+2]=along(i)
+      uv[k*2]=i/(columns-1)
+      uv[k*2+1]=1-j/(rows-1)
+      const light=.84+.16*T.MathUtils.smoothstep(y,0,1.8)
+      colors[4*k]=colors[4*k+1]=colors[4*k+2]=light
+      colors[4*k+3]=mask
     }
-    uv[k*2]=i/(columns-1)
-    uv[k*2+1]=1-j/(rows-1)
-    const light=.84+.16*T.MathUtils.smoothstep(y,0,1.8)
-    colors[4*k]=colors[4*k+1]=colors[4*k+2]=light
-    colors[4*k+3]=mask
+  }
+  // Smooth the return across small gaps in the image mask. Keep all
+  // surveyed points fixed, including the projecting lip at vehicle height.
+  if(terrain){
+    const fringe=[]
+    for(let j=1;j<rows-1;j++)for(let i=1;i<columns-1;i++){
+      const k=j*columns+i
+      const mask=colors[4*k+3]
+      if(mask>.03&&mask<(positions[3*k+1]<2.3?.49:.68))fringe.push(3*k)
+    }
+    const stride=3*columns
+    for(let pass=0;pass<32;pass++)for(const p of fringe){
+      positions[p]=.16*positions[p]+.21*(positions[p-3]+positions[p+3]+positions[p-stride]+positions[p+stride])
+    }
+  }
+  for(let k=0;k<columns*rows;k++){
+    const y=positions[3*k+1],mask=colors[4*k+3],i=k%columns
+    if(y>0&&y<2.25&&mask>.5){
+      shoulder[i]=Math.max(shoulder[i],positions[3*k])
+      if(mask>.68)contact[i]=Math.max(contact[i],positions[3*k])
+    }
   }
   // A projecting rib at the feathered edge can slip between the spare
   // and the rear bumper probes. Keep only projections anchored in solid
@@ -46,9 +77,7 @@ export function buildFold(data) {
   geometry.setAttribute('color',new T.BufferAttribute(colors,4))
   function indices(step){
     const core=[],edge=[]
-    // Only the well-supported interior should contribute depth. A nearly
-    // transparent triangle writing depth creates opaque black flakes in
-    // the screen-space contact pass. Both parts share the same vertices.
+    // Preserve the supported core group for contact regression checks.
     const opaque=k=>colors[4*k+3]>.74&&uv[2*k]<.806
     for(let j=0;j<rows-1;j+=step)for(let i=0;i<columns-1;i+=step){
       const k=j*columns+i,b=k+step*columns
@@ -115,14 +144,14 @@ export async function fold(scene,terrain,configure){
     fetch(path+'.bin').then(r=>r.arrayBuffer())])
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=8
-  const {geometry,near,far,select,contact,wallDistance}=buildFold(field)
+  const {geometry,near,far,select,contact,wallDistance}=buildFold(field,terrain)
   const material=new T.MeshLambertMaterial({
     map,bumpMap:map,bumpScale:.013,vertexColors:true,
     transparent:true,alphaTest:.018,depthWrite:true,dithering:true
   })
   material.onBeforeCompile=configure
   const edge=material.clone()
-  edge.depthWrite=false
+  edge.depthWrite=true
   edge.onBeforeCompile=configure
   const face=new T.Mesh(geometry,[material,edge])
   face.position.copy(site)

@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
+import {regionalRock} from './regional.js'
 import {addScree,screeData} from './scree.js'
 import {washDatum} from './wash.js'
 import {trails} from './trails.js'
@@ -182,8 +183,11 @@ export async function createLand(scene,start,renderer) {
   await corridor
   const loose=await screeMap
   const datum=washDatum(gorge)
-  const screeAt=loose?addScree(datum,loose):null
-  uniforms.washDatum={value:datum}
+  if(loose)addScree(datum,loose)
+  const deposits=regionalRock(heightAt,datum,!!loose)
+  const {screeAt}=deposits
+  uniforms.washDatum={value:deposits.texture}
+  uniforms.rockCorner={value:deposits.origin}
   uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
   uniforms.satellite={value:sat}
@@ -199,7 +203,7 @@ export async function createLand(scene,start,renderer) {
   const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
   function heightAt(x,z) {
     const t=locate(x,z)
-    if(!t)return sample(rangeData,rangeWidth,(x+24576)/16,(z+36864)/16)
+    if(!t)return gorgeHeight(gorge,x,z,sample(rangeData,rangeWidth,(x+24576)/16,(z+36864)/16))
     const regional=sample(t.data,t.n,(x-size*t.i)/t.k,(z-size*t.j)/t.k)
     return gorgeHeight(gorge,x,z,regional)
   }
@@ -209,6 +213,7 @@ export async function createLand(scene,start,renderer) {
     const idx=(floor((x-size*t.i)*.25)+512*floor((z-size*t.j)*.25))*4
     return {r:t.pixels[idx],g:t.pixels[idx+1],b:t.pixels[idx+2],track}
   }
+  deposits.update(start.x,start.z,revision)
   let seen=revision
   function update(x,z,dt) {
     uniforms.center.value.set(x,z)
@@ -230,6 +235,7 @@ export async function createLand(scene,start,renderer) {
       tileX=i;tileZ=j
       setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
     }
+    deposits.update(x,z,revision)
     cliffs(x,z,dt)
     rings.update(x,z,revision)
     const changed=seen!==revision
