@@ -138,7 +138,8 @@ vec4 lowRock(vec3 p,float relative,float footprint,vec3 speck,vec3 scratches){
 // Blend the registered traces into the east bank. Occluded rock and
 // surfaces grazing the original lens keep their own physical bedding.
 vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout float cutDepth,
-                inout vec3 photoSlope,inout float coverage){
+                inout vec3 photoSlope,inout float coverage,out float bare){
+    bare=0.;
     vec3 q=vStone-vec3(-163.,20.,603.);
     vec3 delta=q*vec3(.55,.67,.88);
     float zone=1.-smoothstep(22.,43.,length(delta)+5.*wear.b);
@@ -148,9 +149,14 @@ vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     float rise=q.y-.151*q.x-.026*q.z;
     float bed=rise+.06*wear.r+.034*warpRock(q.xy*vec2(.46,1.51)).b;
     float warm=smoothstep(-5.32,-5.07,bed)*(1.-smoothstep(-3.04,-2.72,bed));
-    warm+=smoothstep(4.87,5.69,bed)*(1.-smoothstep(8.1,8.52,bed));
+    float above=smoothstep(8.1,8.52,bed);
+    float red=smoothstep(4.87,5.69,bed)*(1.-above);
+    warm+=red;
     warm+=smoothstep(10.92,11.79,bed)*(1.-smoothstep(13.8,14.3,bed));
     float buff=smoothstep(-9.08,-8.64,bed)*(1.-smoothstep(-6.82,-6.54,bed));
+    // The buff slab and upper red lip have broad, fresh fracture planes.
+    // Reduce loose flecks in their interiors. Chipped edges keep the grit.
+    bare=rock*(.73*buff+.83*red+.18*above);
     vec3 tint=mix(vec3(1.),mix(vec3(.82,.72,.609),vec3(.794,.602,.52),warm)
                          *(1.+.174*buff+.083*wear.r),rock);
     if(rock<.001)return tint;
@@ -547,8 +553,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float pale=mixture.z*steep*toe*(1.-smoothstep(65.,158.,d))*(1.-nearFold(vStone));
     pale*=smoothstep(31.,67.,distance(vGround,vec3(32602.,145.,-1449.)));
     if(pale>.001)land*=paleBank(vStone,wear,pixelSize,pale,band,cutDepth);
-    float registered=0.;
-    land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
+    float registered=0.,bare;
+    land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered,bare);
     land*=bendDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
     // The east shoulder continues the warmer rock exposed on the tower.
     vec3 returnQ=vStone-vec3(-163.,20.,603.);
@@ -658,7 +664,7 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     // Surface grit belongs on top of the completed face. Keeping it
     // outside the height derivative prevents hot pixels at grazing light.
     land*=clamp(1.+fines*wall*1.48,.82,1.18);
-    land*=1.+natural*clamp(flakeDust*1.4,-.17,.17);
+    land*=1.+natural*(1.-bare*intact)*clamp(flakeDust*1.4,-.17,.17);
     land*=mix(1.,vein.b*2.04,.28*(1.-wall));
     land*=mix(vec3(1.),vec3(.99,.972,.965),steep);
     // The scans store normal XY and relative reflectance in RGB. Break up

@@ -159,3 +159,30 @@ test('subdivision shortens stretched DEM triangles at every Fish Creek wall prev
   }
   t.diagnostic(all.length+' steep cells, median / p95 longest edge (m) '+summary(all)+' → '+summary(fine))
 })
+
+test('a diagonal face can change strike without changing its sample count',()=>{
+  let slope=1.5
+  const update=escarpment((x,z)=>2*x+slope*z)
+  function sample(revision){
+    const g=update(0,0,revision),p=g.attributes.position,ix=g.index.array
+    let count=0,tall=0
+    const y=i=>.25*(2*p.getX(i)+slope*p.getZ(i))
+    for(let i=0;i<g.drawRange.count;i+=3){
+      const a=ix[i],b=ix[i+1],c=ix[i+2]
+      if(Math.max(Math.abs(p.getX(a)),Math.abs(p.getZ(a)))>=16)continue
+      const h=Math.max(y(a),y(b),y(c))-Math.min(y(a),y(b),y(c))
+      if(h>.25)tall++
+      count++
+    }
+    assert.ok(count>1000)
+    checkMesh(g)
+    return {n:g.userData.vertices,faces:g.drawRange.count,tall:tall/count}
+  }
+  const same=sample(0)
+  slope=-1.5
+  const opposite=sample(1)
+  assert.equal(same.n,opposite.n)
+  assert.equal(same.faces,opposite.faces)
+  assert.equal(same.tall,0)
+  assert.ok(opposite.tall<.30,'most triangles should follow the contour')
+})

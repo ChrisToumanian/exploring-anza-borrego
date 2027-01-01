@@ -154,3 +154,32 @@ test('directional promotions along the ledges do not reach the outer collapse',(
   // The extra DEM row alone left twenty unmatched faces in this phase.
   checkShifts(32581,-1429,.4,0,[[0,-.5]])
 })
+
+test('diagonal walls preserve world-space triangles through the Wind Caves and tower snaps',()=>{
+  for(const name of ['lower','tip','platesSouth']){
+    const s=inspectionStart(name)
+    const x=Math.round(2*s.x)*.5,z=Math.round(2*s.z)*.5
+    checkShifts(x,z,0,0,[[-.5,0],[0,-.5],[-.5,-.5]])
+  }
+})
+
+test('a 32 by 4 shelf stays stitched halfway through the finest morph',()=>{
+  const x=32610,z=-1425
+  // Rise over the two half-metres nearest the inflection is 3.05 m
+  // in X and -0.31 m in Z. The SW–NE diagonal would add both rises.
+  const ridge=(u,v)=>3.6*Math.tanh(2.5*(u-x-10))-.62*(v-z)
+  const g=escarpment(ridge)(x,z),p=g.attributes.position
+  let fine=0
+  for(let i=0;i<g.userData.vertices;i++){
+    if(p.getX(i)>39&&p.getX(i)<40&&p.getZ(i)>=0&&p.getZ(i)<2)fine++
+  }
+  assert.equal(fine,15*4,'expected a full quarter-metre strip with 32 by 4 subdivisions')
+  // The 10 m anchor minus 0.225 m places the cell at r = 9.775 m.
+  // The finest interval is then exactly half collapsed during a Z snap.
+  const [,start,end]=bands[0]
+  const phase=10-.5*(start+end)
+  assert.ok(phase>0&&phase<.5)
+  checkShifts(x,z,phase,0,[[0,-.5]],ridge)
+  const across=(u,v)=>ridge(x+v-z,z+u-x)
+  checkShifts(x,z,0,phase,[[-.5,0]],across)
+})

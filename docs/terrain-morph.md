@@ -25,11 +25,11 @@ node scripts/cliff-support.mjs --motion wall1 narrows wall2 wall3 wall4 slab wal
 node scripts/cliff-support.mjs --coverage sinNombre narrowsBank platesWest platesSouth ledges turn
 ```
 
-The tests hold the vehicle fixed at a grid transition and compare every distinct projected triangle in a 52 m square before and after moving the mesh origin. All 255,588 matched at Wall 2, 153,572 at platesWest, 282,318 on a regional sandstone page and 209,012 at Canyon Sin Nombre. The Sin Nombre check also detects 8,896 finely subdivided faces with 1.5625 cm spacing on X and at least 6.25 cm on Z.
+The tests hold the vehicle fixed at a grid transition and compare every distinct projected triangle in a 52 m square before and after moving the mesh origin. All 255,588 matched at Wall 2, 153,572 at platesWest, 282,318 on a regional sandstone page and 209,012 at Canyon Sin Nombre. The Sin Nombre check also detects 8,882 finely subdivided faces with 1.5625 cm spacing on X and at least 6.25 cm on Z.
 
 The motion check samples 81 mesh origins per stop, every 0.5 m along the inspection heading from −20 m to +20 m. It uses packed heights with the shelf floor corrections. Across 1,215 samples the average rose from 237,788 to 266,802 triangles submitted per position. The peak rose from 438,028 to 488,976. The largest consecutive count change fell from 6.73% to 4.84%. The synthetic 8x + 6z slope still needs the fallback.
 
-The coverage check samples the ground at 256 × 160, excluding areas hidden by detached meshes. Among steep ground pixels within 24 m, the share on triangles spanning more than 25 cm vertically fell from 52.0% to 13.3% at Sin Nombre and from 82.4% to 41.0% at the narrows bank. Some faces are much steeper. At platesSouth the figure is still 81.2%. The camera at ledges sees no eligible near terrain, so the script reports null there.
+The coverage check samples the ground at 256 × 160, excluding areas hidden by detached meshes. Among steep ground pixels within 24 m, the share on triangles spanning more than 25 cm vertically fell from 52.0% to 13.3% at Sin Nombre and from 82.4% to 41.0% at the narrows bank. The subsequent [contour-aware diagonal](diagonal.md) reduced those two figures to 10.5% and 18.4% and improved platesSouth from 81.2% to 26.3%. The camera at ledges sees no eligible near terrain, so the script reports null there.
 
 These checks cover indexed geometry and projected coordinates before shader rock displacement. They include triangles which later collapse. They do not measure frame time, GPU rounding, visibility or collision response. A visual check should still include driving close to the walls during a change in detail.
 

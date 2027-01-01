@@ -208,16 +208,18 @@ function lens(material,kind,brake,reverse) {
 
 // Dust catches the light on the exposed edges of the frame. The spare
 // cover is sheltered against the rear door and underneath the carrier.
-function lowerTrim(m,spare){
+function lowerTrim(m,spare,sand){
   m.ior=1.5
   m.specularIntensity=spare?.89:.83
   if(spare)m.roughness=.51
   const reflect=trimReflection(m,spare?.74:.58)
-  m.customProgramCacheKey=()=>spare?'defender-cover':'defender-frame'
+  const scan=sand?.value??sand
+  m.customProgramCacheKey=()=>spare?'defender-cover-'+(scan?.isDataArrayTexture?'array':scan?'scan':'dry'):'defender-frame'
   m.onBeforeCompile=shader=>{
     reflect(shader)
-    const varying='varying vec3 trimLight;\n'
+    const varying='varying vec3 trimLight;\n'+(spare?'varying vec2 coverXY;\n':'')
     const field=spare?`
+      coverXY=position.xy-vec2(.0834,1.1655);
       float lower=1.-smoothstep(.79,1.18,position.y);
       float behind=1.-smoothstep(1.85,2.035,position.z);
       trimLight=vec3(.012+.063*lower,(1.-.32*behind)*(1.-.33*lower),position.z);
@@ -237,7 +239,21 @@ function lowerTrim(m,spare){
       // Fine dust in the canvas weave and on the rearward face scatters
       // light. Keep the supplied badge ink and retaining band legible.
       ${spare?`float canvas=(1.-smoothstep(.022,.036,diffuseColor.g))*smoothstep(2.075,2.117,trimLight.z);
-      float residue=.040*canvas*(1.-smoothstep(.012,.075,trimLight.x));`:
+      float residue=.040*canvas*(1.-smoothstep(.012,.075,trimLight.x));
+      // The printed oval reaches 171 mm. The GLB steps outward by
+      // 13.5 mm from radius 197 to 233 mm, forming a shallow dust lip.
+      float coverRadius=length(coverXY);
+      float surround=canvas*smoothstep(.174,.195,coverRadius);
+      float seam=surround*(1.-smoothstep(.002,.022,abs(coverRadius-.198)));
+      vec2 coverUV=(coverXY+(trimLight.z-2.)*vec2(.78,-.47))*.194+.42;
+      vec3 sediment=${scan?.isDataArrayTexture?'texture(coverSand,vec3(coverUV,2.),1.15).rgb':
+                       scan?'texture2D(coverSand,coverUV,1.15).rgb':'vec3(.505,.498,.488)'};
+      float patina=clamp(8.*(sediment.b-.488),-.72,.72);
+      residue+=surround*(.019+.034*patina)+seam*.043*(.5-2.*coverXY.y);
+      // Follow the real retaining band between its turned edges.
+      float band=(1.-smoothstep(2.045,2.072,trimLight.z))*smoothstep(.084,.163,diffuseColor.g);
+      float lip=band*(1.-smoothstep(.004,.023,min(trimLight.z-1.8733,2.0639-trimLight.z)));
+      residue+=band*(.046+.052*patina)+.075*lip;`:
       'float residue=trimLight.z;'}
       diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.198,.143,.101),trimLight.x+residue);
     `).replace('#include <roughnessmap_fragment>',`
@@ -250,14 +266,27 @@ function lowerTrim(m,spare){
         saturate(dot(geometryNormal,geometryViewDir)),trimLight.y,material.roughness);
     `)
     if(spare){
-      // The atlas has a light metal retaining band alongside the black
-      // cover. Keep the badge printed in the face, away from the band.
-      shader.fragmentShader=shader.fragmentShader.replace(
-        '#include <metalnessmap_fragment>',`
+      if(scan){
+        shader.uniforms.coverSand={value:scan}
+        shader.fragmentShader=(scan.isDataArrayTexture?'uniform highp sampler2DArray coverSand;\n':
+          'uniform sampler2D coverSand;\n')+shader.fragmentShader
+      }
+      shader.fragmentShader='uniform mat3 normalMatrix;\n'+shader.fragmentShader
+        .replace('#include <metalnessmap_fragment>',`
           #include <metalnessmap_fragment>
-          float band=(1.-smoothstep(2.045,2.072,trimLight.z))*smoothstep(.084,.163,diffuseColor.g);
-          metalnessFactor=.54*band;
-          roughnessFactor-=.23*band;
+          metalnessFactor=.54*band*(1.-residue);
+          roughnessFactor+=band*(-.145+.078*patina)+.052*lip+.055*patina*surround;
+        `).replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          // The band normal map is almost constant outside the clasp.
+          // A soft edge roll catches the sky as the camera orbits.
+          vec2 grit=(sediment.rg-vec2(.505,.498))*(.26*band+.12*surround);
+          vec3 bump=normalMatrix*vec3(grit,dot(grit,vec2(.78,-.47))
+                        +.13*lip*sign(trimLight.z-1.9686));
+          normal=normalize(normal+bump-normal*dot(normal,bump));
+        `).replace('#include <aomap_fragment>',`
+          #include <aomap_fragment>
+          reflectedLight.indirectDiffuse*=1.-.17*seam;
         `)
     }
   }
@@ -473,7 +502,7 @@ export function rigDefender(scene,heightAt,scan) {
       }
       else if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
       if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46;lowerTrim(m,false)}
-      if(m.name==='TyreCover_Y_Mat1')lowerTrim(m,true)
+      if(m.name==='TyreCover_Y_Mat1')lowerTrim(m,true,scan)
       if(m.name==='Taillights_Mat1'){m.roughness=.36;m.color.multiplyScalar(.58)}
       if(/^(Headlights|Taillights)Glass/.test(m.name)){
         m.metalness=0

@@ -39,7 +39,8 @@ const stops={
   lip:{x:32690.65,z:-1210.81,heading:-2.50},
   tyre:{x:32690.65,z:-1210.81,heading:-2.50,view:{look:.93,pitch:.032,distance:4.33,framing:-.17}},
   broadside:{x:32690.65,z:-1210.81,heading:-2.50,view:{look:1.52,pitch:.032,distance:4.33,framing:-.32}},
-  wall5:{x:32700.496,z:-1226.536,heading:-2.43860}  // right, past the fold
+  wall5:{x:32700.496,z:-1226.536,heading:-2.43860}, // right, past the fold
+  bank:{x:32616.62,z:-1155.55,heading:.83,view:{look:-1.32,pitch:-.18,distance:6.8}}
 }
 
 export function inspectionStart(view){

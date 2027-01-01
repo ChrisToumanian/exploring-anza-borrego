@@ -5,6 +5,8 @@ import {inflateSync} from 'node:zlib'
 import {regionalRock,exposureAt} from '../src/regional.js'
 import {inspectionStart} from '../src/inspection.js'
 import {unpack} from '../src/decode.js'
+import {gorgeHeight,gorgeSide} from '../src/gorge.js'
+import {MathUtils} from 'three'
 
 const empty={image:{data:new Float32Array(4),width:1,height:1}}
 const url=file=>new URL('../public/land/'+file,import.meta.url)
@@ -31,6 +33,46 @@ function sampleExposure(map,x,z){
   const a=(i+j*width)*4,b=a+width*4
   return (1-t)*((1-s)*data[a]+s*data[a+4])+t*((1-s)*data[b]+s*data[b+4])
 }
+
+test('the short baseline recovers the Fish Creek bank without turning ramps into rock',()=>{
+  // Keep the scalar check aligned with the vertex shader. No WebGL required.
+  const source=readFileSync(new URL('../src/clipmap.js',import.meta.url),'utf8').replace(/\s/g,'')
+  const gates=source.match(/floatscarp=smoothstep\(([\d.]+),([\d.]+),score\)\*smoothstep\(([\d.]+),([\d.]+),span\);/)
+  const floor=source.match(/score=max\(score,([\d.]+)\*scarp\*smoothstep\(([\d.]+),([\d.]+),rise\)\);/)
+  assert.ok(gates&&floor,'expected scarp and score gates in the clipmap vertex shader')
+  const [,s0,s1,b0,b1]=gates.map(Number),[,peak,r0,r1]=floor.map(Number)
+  const ss=MathUtils.smoothstep
+  function recover(h,x,z,score){
+    const dx=h(x-.51,z)-h(x+.51,z),dz=h(x,z-.51)-h(x,z+.51)
+    const d=3.5/Math.max(.001,Math.hypot(dx,dz))
+    const rise=h(x,z)-h(x+d*dx,z+d*dz)
+    const span=Math.hypot(h(x-1.43,z)-h(x+1.43,z),h(x,z-1.43)-h(x,z+1.43))
+    const scarp=ss(score,s0,s1)*ss(span,b0,b1)
+    return Math.max(score,peak*scarp*ss(rise,r0,r1))
+  }
+  // Move the southern tile to layer zero for gorgeHeight. The atlas
+  // samples used by this bank lie entirely inside that one tile.
+  const dem=unpack(inflateSync(readFileSync(url('gorge2.bin'))),gorgeSide)
+  const height=(x,z)=>gorgeHeight(dem,x,z-3072,0)
+  const map=regionalRock(height,empty,false)
+  const bank=inspectionStart('bank')
+  map.update(bank.x,bank.z)
+  for(const [x,z] of [[32609,-1157.5],[32613,-1165.5],[32614,-1167],[32615,-1167.5],[32617,-1170]]){
+    const score=sampleExposure(map,x,z)
+    assert.ok(ss(score,.14,.84)<.10)
+    assert.ok(ss(recover(height,x,z,score),.14,.84)>.5)
+  }
+  // A gentle floor or the foot of a wall can borrow score from the
+  // cliff. A steep planar ramp can have relief but no measured breaks.
+  assert.equal(recover(x=>.26*x,0,0,.25),.25)
+  assert.equal(recover(x=>Math.max(-.4,3*x),0,0,.25),.25)
+  const ramp=x=>1.1*x
+  const flat=regionalRock(ramp,empty,false)
+  flat.update(bank.x,bank.z)
+  const score=sampleExposure(flat,bank.x,bank.z)
+  assert.equal(score,0)
+  assert.equal(recover(ramp,bank.x,bank.z,score),0)
+})
 
 test('regional scree retains overlap in both axes and reproduces a full rebuild',()=>{
   let calls=0,flat=false

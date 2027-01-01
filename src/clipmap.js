@@ -202,6 +202,11 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           // banks. Use the same bed and joint field as the shaded surface.
           vec2 scoreUV=(q-rockCorner+vec2(-256.,768.))/vec2(1024.,1536.);
           float score=textureLod(washDatum,scoreUV,0.).r;
+          // A four-metre sample may straddle a narrow face and level
+          // ground. Recover broken rock when the shorter baseline also
+          // finds a strong drop. Flat ramps and zero-score cells stay bare.
+          float scarp=smoothstep(.06,.18,score)*smoothstep(2.95,3.9,span);
+          score=max(score,.55*scarp*smoothstep(1.9,3.2,rise));
           // A coarse lattice cell may contain both a vertical wall and
           // the track. Check the undisturbed local face before adding rock.
           float exposed=smoothstep(.14,.84,score)*(1.-smoothstep(.41,.77,objectNormal.y));

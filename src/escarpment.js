@@ -18,10 +18,15 @@ function pattern(n,mRows,mask){
   }
   for(let j=0;j<mRows;j++)for(let i=0;i<n;i++){
     const a=post(i,j),b=post(i+1,j),c=post(i,j+1),d=post(i+1,j+1)
-    // When both axes collapse together, adjacent vertices can round
-    // differently in world space. Aim this diagonal at the far corner
-    // of the shared edge, avoiding a sliver across the omitted post.
-    if(n===mRows&&((mask&2&&i===n-1&&j%2)||(mask&4&&j===0&&!(i%2)))){
+    // The SW post of every surviving quad is fixed through the NE
+    // collapse, including on a 2:1 edge. Keep the old diagonal if
+    // that post belongs to the parent 25 cm grid. Otherwise a snap at
+    // the outer limit could flip an already visible parent triangle.
+    const alternate=(mask&16)&&(i%(n/2)!==0||(j+1)%(mRows/2)!==0)
+    // On square transitions keep the diagonal reaching the far corner
+    // of the shared edge to prevent slivers after world-space rounding.
+    const corner=n===mRows&&((mask&2&&i===n-1&&j%2)||(mask&4&&j===0&&!(i%2)))
+    if(alternate||corner){
       triangle(a,c,d)
       triangle(a,d,b)
     }else{
@@ -48,11 +53,12 @@ for(const n of splits)for(const m of splits)patterns[n*33+m]=[]
 // Terrain-only subdivision before applying a moving distance cap. The game
 // supplies a square of cells. The offline budget check uses wider strips.
 // Each classification overwrites all three outputs, independent of history.
-export function classifyCells(heights,span,margin,resolution,rows,support){
+export function classifyCells(heights,span,margin,resolution,rows,support,diagonal){
   const row=span+1,length=resolution.length/span
   resolution.fill(2)
   rows.fill(2)
   support.fill(2)
+  diagonal?.fill(0)
   for(let j=margin;j<length-margin;j++)for(let i=margin;i<span-margin;i++){
     const a=j*row+i,k=j*span+i
     const h=heights[a],r=heights[a+1],b=heights[a+row],q=heights[a+row+1]
@@ -62,6 +68,9 @@ export function classifyCells(heights,span,margin,resolution,rows,support){
     // Spend samples on the steeper axis. Near a diagonal ridge, both
     // directions contribute enough rise to keep the original square cells.
     if(rise>.40){
+      // Use the NW–SE split where it shortens the rise across the cell
+      // by over 35 cm. Ignore weak cross-slopes near an axial wall.
+      if(diagonal&&Math.abs(h-q)+.35<Math.abs(r-b))diagonal[k]=16
       const minor=Math.min(dx,dz)
       if(rise<minor*1.65){
         resolution[k]=rows[k]=rise>3.3?16:rise>1.34?8:4
@@ -124,6 +133,7 @@ export function escarpment(heightAt,radius=112){
   const rows=new Uint8Array(resolution.length)
   const support=new Uint8Array(resolution.length)
   const previous=new Uint8Array(resolution.length)
+  const diagonal=resolution.slice(),previousDiagonal=resolution.slice()
   const previousRows=new Uint8Array(resolution.length)
   const limits=new Uint8Array(resolution.length)
   for(let j=0;j<span;j++)for(let i=0;i<span;i++){
@@ -177,7 +187,7 @@ export function escarpment(heightAt,radius=112){
     prevRevision=revision
     prevX=x
     prevZ=z
-    classifyCells(heights,span,margin,resolution,rows,support)
+    classifyCells(heights,span,margin,resolution,rows,support,diagonal)
     // Promote neighbours before applying the distance limits. The extra
     // support remains through the matching GPU transition to a coarser grid.
     for(let k=0;k<resolution.length;k++){
@@ -198,10 +208,12 @@ export function escarpment(heightAt,radius=112){
     }
     // Skip both mesh generation and GPU uploads on uniform terrain.
     let changed=0
-    while(changed<resolution.length&&resolution[changed]===previous[changed]&&rows[changed]===previousRows[changed])changed++
+    while(changed<resolution.length&&resolution[changed]===previous[changed]&&
+          rows[changed]===previousRows[changed]&&diagonal[changed]===previousDiagonal[changed])changed++
     if(changed===resolution.length)return geo
     previous.set(resolution)
     previousRows.set(rows)
+    previousDiagonal.set(diagonal)
     let count=prefix?.count??0,verts=prefix?.verts??0
     if(prefix)above.set(prefix.edge)
     for(let j=prefix?margin:0;j<span;j++){
@@ -231,7 +243,7 @@ export function escarpment(heightAt,radius=112){
           count+=24
           continue
         }
-        const mask=(rows[k-1]<m?1:0)|(rows[k+1]<m?2:0)|
+        const mask=diagonal[k]|(rows[k-1]<m?1:0)|(rows[k+1]<m?2:0)|
                    (resolution[k-span]<n?4:0)|(resolution[k+span]<n?8:0)
         // The top and left edges already exist. Emit each row's new
         // vertices contiguously, skipping odd samples on coarser edges.
