@@ -1,5 +1,3 @@
-import {dieselDrive} from './transmission.js'
-
 // CC0 engine-bay recording. Each loop contains a known number of firing
 // pulses. Mix by indicated RPM, play back at actual crank speed.
 const clips=[
@@ -36,7 +34,6 @@ async function engineBank(context,output){
 
 export function driveSound(){
   let context,master,gain,gravel,impact,wind,filter
-  const motor=dieselDrive()
   let audible=false,bank=[]
   const start=()=>{
     if(!window.AudioContext)return
@@ -78,7 +75,7 @@ export function driveSound(){
   }
   window.addEventListener('blur',mute)
   document.addEventListener('visibilitychange',mute)
-  return (s,c,paved=0)=>{
+  function update(s,c,paved,rpm){
     const demand=Math.max(c.throttle,c.reverse)
     if(!context&&demand>.08)start()
     if(!context||document.hidden||!document.hasFocus())return
@@ -91,7 +88,6 @@ export function driveSound(){
     // The opposite pedal is a brake until the transmission engages.
     const throttle=s.brake?0:demand
     const load=throttle*(s.airborne?.24:clamp(.85+(s.grade||0)*.8))
-    const {rpm}=motor(t,s,throttle)
     // Throttle opens the intake and brings in the more heavily loaded
     // recording earlier without changing its pitch relative to the others.
     const mix=rpm+load*180
@@ -106,8 +102,10 @@ export function driveSound(){
     gain.gain.setTargetAtTime(.57+.52*load+.16*clamp(a*.11),t,.08)
     filter.frequency.setTargetAtTime(1800+rpm*.55+load*3000,t,.09)
     impact.setTargetAtTime((s.landing??0)**2*.92,t,.02)
-    const tyre=Math.min(1,a*.12)*(.07+Math.min(.18,s.rough*.26)+.08*s.brake)
+    const tyre=Math.min(1,a*.12)*(.07+Math.min(.18,s.rough*.26)+.08*s.brake)+.125*s.slip
     gravel.setTargetAtTime(s.airborne?0:tyre*(1-.9*clamp(paved)),t,.055)
     wind.setTargetAtTime(.013+.00045*a*a,t,.1)
   }
+  update.mute=mute
+  return update
 }

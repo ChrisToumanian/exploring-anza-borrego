@@ -19,3 +19,12 @@
 - Moved the default start to the west-wall anticline. The entrance remains available for development checks. Compared the launch view with the supplied closeup and local archive frames.
 - Integrated five processed loops from a real TDI recording. Lowered the top pitch, held gears longer and reduced periodic rumble on the two high-rev takes. Fixed the local server's asset watcher so newly installed data and audio are discoverable on reload.
 - Tested the local Chrome build under the intended ZIPFX path. Public deployment remains pending approval.
+
+
+## January 1, 2027 · Fish Creek field detail
+
+- Registered photographs from two visits with airborne laser measurements for the [fold at the start](anticline.md). Added [sparse 3D laser measurements](point-cloud.md) in nine sections along the wash. Checked each adjacent pair for identical samples at shared edges.
+- Added a trail map, tachometer, MPH readout and [pause controls](screenshots/controls.jpg). Escape and Start freeze the simulation and silence the engine.
+- Added progressive wheel slip, body clearance probes and a swept chase camera. Tested reversing against the reconstructed rock face. The transmission holds gears longer and the highest-speed engine takes have less periodic rumble.
+- Added [shallow sand](sand-physics.md) in low areas between opposing banks. Individual wheels settle into the sand, leave broader grooves and kick up grains. Roads and loose hillsides are excluded.
+- Refined the dark glass, paint and local reflections. Updated the probe to publish only complete sets of six views. The browser tests use the local development and production preview servers. No ZIPFX publication.

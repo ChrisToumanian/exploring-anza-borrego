@@ -27,7 +27,10 @@ export function dieselDrive(){
     }
     const ratio=s.speed<0?162:ratios[gear]
     const clutch=throttle*(s.airborne?430:135)
-    const raw=780+speed*ratio+clutch
+    // Only the shaft races when the tyres lose traction. Shift decisions
+    // above continue to follow road speed, so a climb cannot trigger a shift.
+    const shaft=s.slip?Math.max(speed,Math.abs(s.wheelSpeed)):speed
+    const raw=780+shaft*ratio+clutch
     // Roll off the top of the rev range smoothly. Keep the highest sample
     // near its recorded pitch even at full throttle and on downhill runs.
     const rpm=raw<2460?raw:2460+275*(1-Math.exp((2460-raw)/275))

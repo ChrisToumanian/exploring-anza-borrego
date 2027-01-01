@@ -43,25 +43,79 @@ function lens(material,kind,brake,reverse) {
   return m
 }
 
-// Use the tyre's existing tread and baked occlusion to retain dark grooves.
+// This GLB's tyre COLOR_0 is grayscale occlusion, with zero alpha. Keep
+// recesses dark under ambient light without tinting the entire direct term.
 function dustTyre(m) {
-  m.roughness=.84
-  m.metalness=.015
-  m.customProgramCacheKey=()=> 'sand-on-tyres'
+  m.roughness=.72
+  m.metalness=0
+  m.specularIntensity=.69
+  m.customProgramCacheKey=()=> 'rubber-tread'
   m.onBeforeCompile=shader=>{
-    shader.vertexShader='varying vec3 wheelPoint;\n'+shader.vertexShader.replace(
-      '#include <begin_vertex>','#include <begin_vertex>\nwheelPoint=position;')
-    shader.fragmentShader='varying vec3 wheelPoint;\n'+shader.fragmentShader.replace(
+    shader.vertexShader='varying float tyreRadius;\n'+shader.vertexShader.replace(
+      '#include <begin_vertex>','#include <begin_vertex>\ntyreRadius=length(position.yz);')
+    shader.fragmentShader='varying float tyreRadius;\n'+shader.fragmentShader.replace(
       '#include <color_fragment>',`
-      #include <color_fragment>
-      float radial=length(wheelPoint.yz);
-      float tread=smoothstep(.22,.40,radial);
-      float coat=.024+.236*tread*tread;
-      coat*=.71+.29*sin(28.*wheelPoint.y+2.*cos(17.*wheelPoint.z))*sin(44.*wheelPoint.z);
+      float relief=1.;
       #if defined(USE_COLOR) || defined(USE_COLOR_ALPHA)
-        coat*=vColor.r;
+        relief=vColor.r;
       #endif
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),coat);
+      float shoulder=smoothstep(.28,.39,tyreRadius);
+      float deposit=(.027+.19*shoulder)*(.17+.83*relief);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),deposit);
+      diffuseColor.rgb*=mix(.65,1.,relief);
+    `).replace('#include <roughnessmap_fragment>',`
+      #include <roughnessmap_fragment>
+      roughnessFactor+=.54*deposit;
+    `).replace('#include <aomap_fragment>',`
+      #include <aomap_fragment>
+      float rubberAO=mix(.35,1.,relief);
+      reflectedLight.indirectDiffuse*=rubberAO;
+      reflectedLight.indirectSpecular*=computeSpecularOcclusion(
+        saturate(dot(geometryNormal,geometryViewDir)),rubberAO,material.roughness);
+    `)
+  }
+}
+
+// Use the same moving landscape capture as the glass and paint. A mip
+// footprint approximates the broad brushed-alloy lobe on the rim. The
+// existing prefiltered HDR still supplies the low-frequency component.
+function reflectedMetal(m,rim) {
+  const probe=m.userData.probe={value:null}
+  m.metalness=rim?.89:1
+  m.roughness=rim?.37:.066
+  if(!rim)m.color.setScalar(.82)
+  m.customProgramCacheKey=()=>rim?'cast-alloy':'side-mirror'
+  m.onBeforeCompile=shader=>{
+    shader.uniforms.surroundings=probe
+    shader.fragmentShader='uniform samplerCube surroundings;\n'+shader.fragmentShader
+    if(rim){
+      // In this wheel mesh, spokes and lips stand 11–14 cm from the
+      // centre plane. The recessed barrel has much less sky exposure.
+      const varying='varying float rimExposure;\n'
+      shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+        #include <begin_vertex>
+        rimExposure=.38+.62*smoothstep(.045,.117,abs(position.x));
+      `)
+      shader.fragmentShader=varying+shader.fragmentShader
+        .replace('#include <roughnessmap_fragment>',`
+          #include <roughnessmap_fragment>
+          roughnessFactor+=(1.-rimExposure)*.29;
+        `)
+        .replace('#include <aomap_fragment>',`
+          #include <aomap_fragment>
+          reflectedLight.indirectDiffuse*=rimExposure;
+          reflectedLight.indirectSpecular*=computeSpecularOcclusion(
+            saturate(dot(geometryNormal,geometryViewDir)),rimExposure,material.roughness);
+        `)
+    }
+    shader.fragmentShader=shader.fragmentShader.replace('#include <lights_fragment_maps>',`
+      #include <lights_fragment_maps>
+      #ifdef RE_IndirectSpecular
+        vec3 localRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+        float mip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
+        vec3 field=textureLod(surroundings,localRay,mip).rgb;
+        radiance=mix(radiance,field,${rim?'.56':'1.'});
+      #endif
     `)
   }
 }
@@ -128,7 +182,15 @@ export function rigDefender(scene,heightAt,scan) {
     if(!prepared.has(m)){
       if(m.name==='BodyColour_Mat1')finishPaint(m,scan)
       if(m.name.startsWith('RAM_1500TRX'))dustTyre(m)
-      if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=.065;m.roughness=.68}
+      if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,true)
+      if(m.name==='DefenderMirror_Mat1')reflectedMetal(m,false)
+      if(/Rubber|Plastic|TyreCover/.test(m.name)){m.metalness=0;m.roughness=.68}
+      if(m.name==='PaintSatinBlack_Y_Mat1'){m.metalness=0;m.roughness=.46}
+      if(/^(Headlights|Taillights)Glass/.test(m.name)){
+        m.metalness=0
+        m.roughness=.14
+        m.specularIntensity=.94
+      }
       if(m.transmission>0){m.transmission=0;m.transmissionMap=null}
       if(m.transparent){m.depthWrite=false;m.forceSinglePass=true}
       prepared.add(m)
@@ -155,16 +217,16 @@ export function rigDefender(scene,heightAt,scan) {
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
   const shadow=addContactShadow(root,heightAt)
-  function update({dt,speed,steer,offsets,brake:pressure}){
+  function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure}){
     brake.value=pressure
-    reverse.value=speed<-.15?1:0
+    reverse.value=speed<-.15&&wheelSpeed<0?1:0
     const tangent=Math.tan(steer)
     hubs.forEach(({hub,spin},i)=>{
       const forward=1-tangent*hub.position.x/axle
       const lateral=i<2?tangent:0
       hub.position.y=radius+offsets[i]
       hub.rotation.y=-Math.atan2(lateral,forward)
-      spin.rotation.x=(spin.rotation.x-dt*speed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
+      spin.rotation.x=(spin.rotation.x-dt*wheelSpeed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
     for(const spring of springs)spring(offsets)
     shadow(offsets)

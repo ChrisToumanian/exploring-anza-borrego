@@ -11,17 +11,33 @@ export function readPad(p) {
   }
 }
 
+export function pauseEdge(){
+  let wasHeld=false
+  return (pressed,escape)=>{
+    const toggle=escape||pressed&&!wasHeld
+    wasHeld=pressed
+    return toggle
+  }
+}
+
 export function controls(canvas) {
   const down = new Set()
   const active = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Space'])
+  const menuEdge=pauseEdge()
+  let escape=false
   let dragging = false, dx=0, dy=0, wheel=0
   window.addEventListener('keydown',e=>{
+    if(e.code==='Escape'){
+      if(!e.repeat)escape=true
+      e.preventDefault()
+      return
+    }
     if (!active.has(e.code) || e.altKey || e.ctrlKey || e.metaKey) return
     e.preventDefault()
     down.add(e.code)
   })
   window.addEventListener('keyup',e=>down.delete(e.code))
-  window.addEventListener('blur',()=>{ down.clear(); dragging=false; dx=dy=wheel=0 })
+  window.addEventListener('blur',()=>{ down.clear(); escape=false; dragging=false; dx=dy=wheel=0 })
   canvas.addEventListener('pointerdown',e=>{
     dragging=true
     canvas.setPointerCapture(e.pointerId)
@@ -39,14 +55,17 @@ export function controls(canvas) {
   },{passive:false})
   const key = (a,b) => Number(down.has(a)||down.has(b))
   return dt=>{
-    let p
+    let p,start=false
     try {
       for (const pad of document.hasFocus() ? (navigator.getGamepads?.() ?? []) : []) {
         if (!pad?.connected) continue
-        if (pad.buttons.some(b=>b.value>.04)||pad.axes.some(v=>Math.abs(v)>.14)) { p=pad; break }
+        if(pad.buttons[9]?.pressed||pad.buttons[9]?.value>.5)start=true
+        if(!p&&(pad.buttons.some(b=>b.value>.04)||pad.axes.some(v=>Math.abs(v)>.14)))p=pad
       }
     } catch { /* Ignore missing Gamepad permission, keyboard remains available. */ }
     const c=readPad(p)
+    c.pause=menuEdge(start,escape)
+    escape=false
     c.steer=clamp(c.steer+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),-1,1)
     c.throttle=Math.max(c.throttle,key('KeyW','ArrowUp'))
     c.reverse=Math.max(c.reverse,key('KeyS','ArrowDown'))

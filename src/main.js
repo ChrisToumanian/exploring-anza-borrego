@@ -9,14 +9,19 @@ import {driver} from './drive.js'
 import {light} from './light.js'
 import {chase} from './chase.js'
 import {wake} from './wake.js'
+import {dieselDrive} from './transmission.js'
+import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
+import {startAtFold} from './fold-data.js'
+import {fold} from './fold.js'
 import {landmarks} from './landmarks.js'
 
-const start={x:32574.95,z:-1433.4,heading:2.62,anticline:true}
+const start={...startAtFold}
 if(import.meta.env.DEV) {
   const view=new URLSearchParams(location.search).get('check')
   if(view)start.anticline=false
   if(view==='jump'||view==='entrance')Object.assign(start,{x:33081.8,z:-4307.48,heading:view==='jump'?2.042:-2.635})
+  if(view==='climb')Object.assign(start,{x:32701.074,z:-1309.953,heading:-2.092507})
   if(view==='gorge')Object.assign(start,{x:32976.35,z:-3253.36,heading:-2.50})
   if(view==='wind')Object.assign(start,{x:32343.78,z:-913.11,heading:2.76})
   if(view==='bend')Object.assign(start,{x:32355,z:-526,heading:1.415})
@@ -25,7 +30,7 @@ if(import.meta.env.DEV) {
   if(view==='road')Object.assign(start,{x:28342.67,z:17793.12,heading:3})
 }
 async function run(){
-  const canvas=document.querySelector('canvas')
+  const canvas=document.getElementById('world')
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
   renderer.shadowMap.type=THREE.PCFShadowMap
@@ -35,7 +40,9 @@ async function run(){
   const scene=new THREE.Scene()
   scene.fog=new THREE.FogExp2(0xc9afac,.00047)
   const camera=new THREE.PerspectiveCamera(54,1,.14,48000)
+  let resized=true
   function resize(){
+    resized=true
     camera.aspect=innerWidth/innerHeight
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(devicePixelRatio,Math.sqrt(3800000/(innerWidth*innerHeight))))
@@ -47,38 +54,58 @@ async function run(){
   const input=controls(canvas)
   const engine=driveSound()
   const [land,illuminate]=await Promise.all([createLand(scene,start,renderer),light(scene,renderer)])
-  const {heightAt,surfaceAt}=land
-  const [rover,desert]=await Promise.all([createDefender(heightAt,land.sand),createDesert(scene,heightAt,surfaceAt)])
+  const {surfaceAt}=land
+  const {heightAt,wallDistance,update:updateFold}=await fold(scene,land.heightAt)
+  const [rover,desert]=await Promise.all([createDefender(land.heightAt,land.sand),createDesert(scene,land.heightAt,surfaceAt)])
   scene.add(rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
-  const sim=driver(start,heightAt,surfaceAt)
+  const sim=driver(start,heightAt,surfaceAt,land.soilAt)
   const s=sim.state
-  const follow=chase(camera,s,heightAt)
-  const dust=wake(scene,heightAt,land.pavement)
-  const points=landmarks(scene,heightAt)
+  const follow=chase(camera,s,land.heightAt,wallDistance)
+  const dust=wake(scene,land.heightAt,land.pavement)
+  const points=landmarks(scene,land.heightAt)
   const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
   let last=performance.now(),accumulator=0,ready=false,frames=0,since=last
+  const instruments=createInstruments(land.heightAt)
+  const motor=dieselDrive()
+  let time=0,paused=false
   const fixed=1/120
   function draw(now) {
     const dt=Math.min(.09,Math.max(0,(now-last)*.001))
     last=now
     if(document.hidden)return
     const c=input(dt)
+    if(c.pause){
+      paused=!paused
+      instruments.pause(paused)
+      if(paused)engine.mute()
+      accumulator=0
+    }
+    if(paused&&ready){
+      if(resized)film(scene)
+      resized=false
+      return
+    }
+    resized=false
     accumulator+=dt
     while(accumulator>=fixed) {
       sim.step(fixed,c)
       accumulator-=fixed
     }
     if(land.update(s.x,s.z,dt))desert.invalidate()
+    updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
     rover.root.position.set(s.x,s.y,s.z)
     rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
     rover.update({...s,dt})
     follow(dt,c)
-    land.light(illuminate(s,heightAt))
+    land.light(illuminate(s,land.heightAt))
     dust(dt,s)
     points(s.x,s.z)
-    engine(s,c,land.pavement(s.x,s.z))
+    time+=dt
+    const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
+    if(!paused)engine(s,c,land.pavement(s.x,s.z),rpm)
+    instruments.update(dt,s,gear,rpm)
     reflect()
     const stats=film(scene)
     if(profile && ++frames===240) {

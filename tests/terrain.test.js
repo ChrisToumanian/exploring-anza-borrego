@@ -4,6 +4,10 @@ import {inflateSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {unpack} from '../src/decode.js'
 import {gorgeHeight,gorgeSide} from '../src/gorge.js'
+import {buildFold,collisionHeight} from '../src/fold.js'
+import {site,startAtFold,east,north,columns,rows} from '../src/fold-data.js'
+import {PerspectiveCamera} from 'three'
+import {chase} from '../src/chase.js'
 import {driver} from '../src/drive.js'
 import {contains,boundary} from '../src/boundary.js'
 import roads from '../src/roads.json' with {type:'json'}
@@ -40,9 +44,43 @@ test('half-metre gorge survey has continuous joins and a smooth return to the ba
     assert.ok(Math.abs(heightAt(x+.001,z+.001)-heightAt(x-.001,z-.001))<.1)
   }
 })
+const packedFold=read('../materials/anticline.bin')
+const {geometry,wallDistance,contact}=buildFold(packedFold.buffer.slice(packedFold.byteOffset,packedFold.byteOffset+packedFold.byteLength))
+const collision=collisionHeight(heightAt,contact)
+test('the projected rock is continuous and the camera samples the same wall',()=>{
+  const p=geometry.attributes.position
+  let largest=0
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i),y=p.getY(i)
+    if(i%columns)largest=Math.max(largest,Math.abs(x-p.getX(i-1)))
+    if(i>=columns)largest=Math.max(largest,Math.abs(x-p.getX(i-columns)))
+    if(i%53===0&&i%columns>1&&i%columns<columns-2&&i>columns*2&&i<columns*(rows-2))
+      assert.ok(Math.abs(wallDistance(site.x+x*east+z*north,site.y+y,site.z+z*east-x*north))<.001)
+  }
+  assert.ok(largest<.65,'largest adjacent depth difference '+largest)
+})
+test('a reverse approach to the reconstructed wall stops with the camera off the face',()=>{
+  const start={x:site.x+7*east,z:site.z-7*north,heading:Math.atan2(east,north)}
+  const {step,state:s}=driver(start,collision,()=>({track:0}))
+  const camera=new PerspectiveCamera()
+  const follow=chase(camera,s,heightAt,wallDistance)
+  const input={steer:0,brake:0,throttle:0,reverse:1,yaw:0,pitch:0,zoom:0}
+  let prev
+  for(let i=0;i<600;i++){
+    step(1/120,input)
+    follow(1/120,input)
+    const {x,y,z}=camera.position
+    assert.ok(wallDistance(x,y,z)>.27)
+    assert.ok(y>heightAt(x,z)+.58)
+    if(prev)assert.ok(Math.abs(prev-y)<.3,'camera moved vertically '+(prev-y))
+    prev=y
+  }
+  assert.ok(Math.abs(s.speed)<.1&&s.slip>.5)
+  assert.ok(Math.abs(s.pitch)<.15)
+})
 test('the new start is on the wash beside the steep western fold and can drive forward',()=>{
-  const start={x:32574.95,z:-1433.4,heading:2.62}
-  const {step,state}=driver(start,heightAt,()=>({track:1}))
+  const start=startAtFold
+  const {step,state}=driver(start,collision,()=>({track:1}))
   assert.ok(state.y>130&&state.y<132&&contains(state.x,state.z))
   assert.ok(heightAt(32562,-1438)>state.y+20)
   assert.ok(Math.abs(state.roll)<.1&&Math.abs(state.pitch)<.1)
@@ -81,9 +119,33 @@ test('?check=jump launches from the Fish Creek bank and lands under full throttl
   assert.ok(!s.airborne && s.landing===0 && s.speed>12)
 })
 
+test('?check=climb crawls up the surveyed bank, spins at the limit and reverses out',()=>{
+  const start={x:32701.074,z:-1309.953,heading:-2.092507}
+  // The approach and the steep bank are both off the mapped driving lines.
+  const {state:s,step}=driver(start,heightAt,()=>({track:0}))
+  const forward={throttle:1,reverse:0,brake:0,steer:0}
+  const initial=s.y
+  let crawlTicks=0
+  for(let tick=0;tick<1200;tick++){
+    step(1/120,forward)
+    if(s.grade>.8 && s.speed>.3 && s.speed<2 && s.slip>.4) crawlTicks++
+    assert.ok(!s.airborne && s.brake===0)
+  }
+  assert.ok(crawlTicks>3*120)
+  assert.ok(Math.hypot(s.x-32691.83,s.z+1304.64)<1)
+  assert.ok(s.y-initial>6 && s.y-initial<8)
+  assert.ok(Math.abs(s.speed)<.1 && s.slip>.8 && s.wheelSpeed>5)
+  for(let tick=0;tick<60;tick++)step(1/120,{...forward,throttle:0,brake:1})
+  const highPoint=s.y
+  assert.equal(s.wheelSpeed,0)
+  for(let tick=0;tick<360;tick++)step(1/120,{...forward,throttle:0,reverse:1})
+  assert.ok(s.y<highPoint-3 && s.speed<-2 && s.speed>-4)
+  assert.equal(s.slip,0)
+})
+
 test('drive the real Fish Creek Wash route through the gorge to the trailhead',()=>{
   const route=roads.find(r=>r.name==='Fish Creek Wash').points.slice(545,696).reverse()
-  const sim=driver({x:route[0][0],z:route[0][1],heading:-2.635},heightAt,()=>({track:1}))
+  const sim=driver({x:route[0][0],z:route[0][1],heading:-2.635},collision,()=>({track:1}))
   const s=sim.state
   assert.ok(s.y>75&&s.y<145)
   let index=1

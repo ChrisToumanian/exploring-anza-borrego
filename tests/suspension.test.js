@@ -91,3 +91,16 @@ test('the boundary constrains the car during a jump',()=>{
   }
   assert.ok(contacted)
 })
+
+test('an airborne car hitting a cliff drops onto the approach instead of climbing the wall',()=>{
+  const ground=(_,z)=>100+hill(origin.z-z)+(origin.z-z>=32?8:0)
+  const {step,state:s}=driver(origin,ground,surface)
+  s.speed=20
+  let hit=false
+  for(let tick=0;tick<360;tick++){
+    step(dt,{...idle,throttle:Math.max(0,Math.min(1,(20-s.speed)*.7+.22))})
+    if(s.airborne && !s.speed)hit=true
+    assert.ok(origin.z-s.z+1.85<32 && s.y<105)
+  }
+  assert.ok(hit && !s.airborne && s.slip>.8)
+})

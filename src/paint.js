@@ -74,7 +74,7 @@ export function finishPaint(material, gravellySand) {
       .replace('#include <lights_fragment_maps>',`
         #include <lights_fragment_maps>
         #if defined(USE_CLEARCOAT) && defined(RE_IndirectSpecular)
-          // The moving 192px cubemap has no mip chain. Four fixed samples
+          // Four taps on the mip-filtered local cubemap
           // soften the clean reflection. Dust and curved edges progressively
           // defer to the scene's prefiltered HDR environment. Three applies
           // its BRDF and Fresnel to the result once, with direct sun separate.

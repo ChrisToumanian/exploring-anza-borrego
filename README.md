@@ -2,6 +2,8 @@
 
 Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sunset. The game opens beside the folded sandstone on the west wall of Split Mountain Gorge. The camera starts looking at the anticline and settles behind the Defender when you set off. Follow the wash around the bend toward the Wind Caves trailhead.
 
+![Starting beside the folded sandstone](docs/screenshots/split-mountain.jpg)
+
 ## Run locally
 
 Use a recent version of Chrome with hardware acceleration and WebGL 2. Install Node.js 22.12 or later and run these commands from the repository root.
@@ -21,12 +23,15 @@ Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds shi
 | Steer | A and D or ← and → | Left stick or D-pad |
 | Look around | Drag in the direction you want to look | Right stick |
 | Move camera closer or farther | Mouse wheel | Left or right bumper |
+| Pause, see controls and resume | Escape | Start / Menu |
 
-The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
+The north-up map covers 3.5 × 2.16 km and highlights the nearest trail in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin. [View the controls overlay](docs/screenshots/controls.jpg).
+
+The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook), [steep bank](http://127.0.0.1:5178/?check=climb) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
 
 ## World and limits
 
-The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a second, half-metre survey. The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
+The [boundary](docs/boundary.md) follows SR 78, S2 and the eastern line on the supplied map. Its 795.56 km² are covered by USGS elevation data and USDA aerial imagery. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [shallow sand](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). The eastern outline, landmark placement, cliff detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
 
 - [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
 - [Defender credits and preparation](docs/defender-design.md), [handling](docs/physics.md) and [engine audio](docs/sound.md)

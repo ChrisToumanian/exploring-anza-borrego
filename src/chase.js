@@ -1,11 +1,13 @@
 import {clamp} from './drive.js'
 const {sin,cos,exp,abs,max,min}=Math
 const smooth=t=>t*t*(3-2*t)
-export function chase(camera,s,heightAt) {
-  let angle=s.heading, look=s.anticline?2.05:0, pitch=s.anticline?-.15:.274, distance=9.15, zoom=distance
-  let eye=s.y, pause=0
+export function chase(camera,s,heightAt,wallDistance) {
+  let angle=s.heading, look=s.anticline?1.72:0, pitch=s.anticline?-.195:.274, distance=s.anticline?11.6:9.15, zoom=distance
+  let framing=s.anticline?.213:0
+  let eye=s.y, pause=0, reach=Infinity
   return (dt,c)=>{
     if(c.looking)pause=2.15
+    if(c.looking||abs(s.speed)>.1)framing*=exp(-dt*4)
     pause-=dt
     // Positive yaw turns the view to the driver's right on mouse and gamepad.
     look+=c.yaw
@@ -24,22 +26,56 @@ export function chase(camera,s,heightAt) {
     const radius=distance+.041*abs(s.speed)
     const elevation=max(.01,pitch-s.pitch*.62*cos(look))
     const a=angle+look, dx=-sin(a), dz=cos(a)
-    let back=radius*cos(elevation)*(1-raise)+3.35*raise
-    let up=radius*sin(elevation)*(1-raise)+.18*raise
+    const requested=radius*cos(elevation)*(1-raise)+3.35*raise
+    const up=radius*sin(elevation)*(1-raise)+.18*raise
     const y0=max(eye,s.y-.15)+1.23
-    for(let f=.25;f<1.01;f+=.04){
-      const y=heightAt(s.x+dx*back*f,s.z+dz*back*f)+.56
-      if(y>y0+up*f) {
-        if((y-y0)/f<up+2.1)up=(y-y0)/f
-        else {back*=max(.26,f-.05);up*=f;break}
-      }
+    // Retraction ends above the roof even when the rear spare is nearly
+    // touching a cliff. The fully extended boom keeps its original framing.
+    const roof=s.y+2.55+.55*abs(s.roll||0)+max(0,-s.pitch*cos(look))
+    const length=Math.hypot(requested,up)
+    const stride=requested/length
+    const pivot=min(roof,y0+up)
+    function lensY(d){
+      const y=pivot+(y0+up-pivot)*(d/length)
+      const close=smooth(clamp((3.35-abs(stride*d))/.97,0,1))
+      return y+max(0,roof-y)*close
     }
-    const x=s.x+dx*back,z=s.z+dz*back
-    const y=max(y0+up,heightAt(x,z)+.61)
+    // Check the lens and near-plane shoulders. A heightfield alone cannot
+    // detect the beds projecting over the wash at the anticline.
+    function blocked(d){
+      const x=s.x+dx*stride*d,z=s.z+dz*stride*d,y=lensY(d)
+      if(wallDistance&&wallDistance(x,y,z)<.28)return true
+      const bx=x+dx*.28,bz=z+dz*.28
+      return heightAt(x,z)>y-.61 || heightAt(bx,bz)>y-.61 ||
+        heightAt(bx+dz*.17,bz-dx*.17)>y-.61 || heightAt(bx-dz*.17,bz+dx*.17)>y-.61
+    }
+    // Search from the car out, including the last sample. Refine the first
+    // contact instead of jumping between sample points or up to the rim.
+    let limit=length
+    for(let lo=0;lo<length;){
+      let hi=min(length,lo+.15)
+      if(blocked(hi)){
+        for(let i=0;i<9;i++){
+          const mid=(lo+hi)*.5
+          if(blocked(mid))hi=mid
+          else lo=mid
+        }
+        limit=lo
+        break
+      }
+      lo=hi
+    }
+    // Pull in immediately. Ease outward only after contact, so normal
+    // zoom, steering, upward look and auto-follow don't acquire extra lag.
+    if(limit<=reach)reach=limit
+    else reach+=min(dt*14,(limit-reach)*(1-exp(-dt*7)))
+    if(length-reach<.002&&limit===length)reach=Infinity
+    const d=min(reach,length),back=stride*d
+    const x=s.x+dx*back,z=s.z+dz*back,y=lensY(d)
     camera.position.set(x,y,z)
     const track=Math.atan2(y0+.24+s.pitch*1.12-y,back+2.7)
     const tilt=smooth(clamp((.23-pitch)/.45,0,1))
     const aim=track*(1-tilt)-pitch*tilt
-    camera.lookAt(x-dx*cos(aim),y+sin(aim),z-dz*cos(aim))
+    camera.lookAt(x+sin(a-framing)*cos(aim),y+sin(aim),z-cos(a-framing)*cos(aim))
   }
 }

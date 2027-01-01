@@ -28,9 +28,9 @@ Chris Toumanian's three Fish Creek photographs supply the local rock patterns. [
 
 The [original USGS survey](https://www.fisheries.noaa.gov/inport/item/80431) provides a 0.5 m bare-earth grid. [gorge.py](../scripts/gorge.py) reads 18 of the original San Diego County D24 GeoTIFFs and packs three adjoining 1,536 m squares. The corridor runs from X 31,872 to 33,408 and Z −4,608 to 0. [Vehicle ground probes](../src/gorge.js) and [terrain vertices](../src/relief.glsl) use the same 32 m smooth blend into the surrounding 1 m grid. On the GPU, separate texture arrays store the three survey grids and the four active base grids. Incoming base tiles replace only the changed array layers.
 
-The default spawn is at X 32,574.95, Z −1,433.4 beside the folded beds on the west wall. The wall location near X 32,564, Z −1,438 is estimated from [Winker and Kidwell, figure 16, stop 1-3b](https://d3qi0qp55mx5f5.cloudfront.net/geosci/i/basic_pages/WinkerKidwell1996FieldGuide.pdf?mtime=1609607856#page=24), the [ABDNHA route](https://abdnha.org/4wdtours/) and the shape of the bluff. The supplied reference has no GPS tags. [pack-fold.mjs](../scripts/pack-fold.mjs) extracts the folded strata from IMG_0156_2.jpg and excludes the car and visitor. The shader projects that exposure once on the face and blends the margins into neighboring stone. Neither the setting nor the apparent dimensions are a ground survey of the fold.
+The default spawn is at X 32,573.32, Z −1,431.27 beside the west wall. The [Split Mountain study](anticline.md) explains how a multi-view reconstruction and the airborne point cloud place the fold and give it depth.
 
-Elsewhere the shader blends overlapping crops of three local rock samples. Every triangle of a world-space sampling grid interpolates among offsets, reflections and scales. Two sizes of this pattern break up repeating fissures. Explicit texture gradients keep the transitions stable as the camera moves. Sloped aerial color is normalized to reduce the effects of baked shadows. The cracks, bedding and color in areas hidden from aerial view are inferred.
+Elsewhere the shader blends overlapping crops of six local rock samples. Every triangle of a world-space sampling grid interpolates among offsets, reflections and scales. Two sizes of this pattern break up repeating fissures. Explicit texture gradients keep the transitions stable as the camera moves. Sloped aerial color is normalized to reduce the effects of baked shadows. The cracks, bedding and color in areas hidden from aerial view are inferred.
 
 ## Rebuilding from source
 
@@ -66,11 +66,11 @@ node scripts/pack-scans.mjs
 - Both aerial commands are necessary. `--full` retrieves only the five priority quads. The second call fetches overviews of the remaining quads. `complete_ortho.py` adds three border quads. The overview files contain just the lower-resolution pyramid, so read them with Rasterio's `OVERVIEW_LEVEL=0`.
 - `ortho.py --fill` substitutes satellite color only where a partially covered tile has holes. If an entire source quad is missing, check the catalog and download logs before accepting the output. The [coverage tests](../tests/coverage.test.js) check the resulting files and joins.
 
-To repack the cliff texture from the original archive, pass paths to the three frames in this order. Substitute the archive locations for the sample directory.
+To repack the cliff texture from the original archive, pass paths to the two sets of three frames in this order. Substitute the archive locations for the sample directory.
 
 ```powershell
 node scripts/pack-rock.mjs "photos/DSC_2073.jpg" "photos/DSC_2119.jpg" "photos/DSC_1796.JPG"
-node scripts/pack-fold.mjs "photos/IMG_0156_2.jpg"
+node scripts/pack-rock.mjs --beds "photos/DSC_1916-preview.jpg" "photos/DSC_1991-preview.jpg" "photos/IMG_0043.JPEG"
 ```
 
 Run `node --test tests/coverage.test.js tests/terrain.test.js tests/boundary.test.js` after rebuilding. [Desert scenery](desert.md) documents the separate vegetation and stone generation.
@@ -83,4 +83,4 @@ The game uses metres in UTM zone 11 north. World X is easting minus 550,000 and 
 
 [Nested terrain grids](../src/clipmap.js) follow the vehicle. The finest mesh has 0.25 m vertex spacing and interpolates the source heights. Its edge vertices converge on the coarser grid to reduce visible jumps. [Elevation](../src/relief.glsl) blends into the regional model between 590 and 992 m. [Surface color](../src/surface.glsl) blends from aerial photography to the satellite scene between 510 and 970 m. [Road masks](../src/trails.js) guide painted asphalt, sand and overlapping tire marks.
 
-A single elevation per horizontal position cannot represent overhangs or cave interiors. The field photographs, surface normals, plants, stones and tire impressions add visual detail. The vehicle follows the elevation grid. The imagery and elevation sources span different dates, so wash channels, tracks and shadows can disagree. This is a game landscape and is unsuitable for navigation.
+A single elevation per horizontal position cannot represent overhangs or cave interiors. The field photographs, surface normals, plants, stones and tire impressions add visual detail. The vehicle follows the elevation grid with additional clearance at the anticline. The imagery and elevation sources span different dates, so wash channels, tracks and shadows can disagree. This is a game landscape and is unsuitable for navigation.

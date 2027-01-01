@@ -1,11 +1,12 @@
-uniform sampler2D anticline;
 uniform sampler2D satellite,a0,a1,a2,a3;
 uniform float sunlight;
 uniform vec3 skySun;
-uniform sampler2D scan0,scan1,scan2,scan3,roadMap;
+uniform sampler2D scan0,scan1,scan2,roadMap;
+uniform highp sampler2DArray rockFields;
 uniform highp sampler2DArray localDEM;
 uniform vec4 layers,intervals;
 uniform vec2 origin,center,roadCorner;
+varying float vSand;
 varying vec3 vGround,vSlope;
 varying vec2 vLight;
 
@@ -54,28 +55,29 @@ vec3 washDrift(vec2 q){
 // The three channels are independent photos of Fish Creek. Each node of
 // this triangular lattice picks a crop and magnification. Sample gradients
 // come from the undivided face, so mipmaps never pick up the cell borders.
-vec3 fieldCrop(vec2 cell,vec2 uv,vec2 dx,vec2 dy) {
+vec3 fieldCrop(float atlas,vec2 cell,vec2 uv,vec2 dx,vec2 dy) {
     vec3 seed=washHash(cell);
     vec2 scale=vec2(seed.z<0.?-1.:1.,1.)*(.77+abs(seed.z)*.94);
-    vec3 f=textureGrad(scan3,uv*scale+seed.xy,dx*scale,dy*scale).rgb-.5;
+    vec3 f=textureGrad(rockFields,vec3(uv*scale+seed.xy,atlas),dx*scale,dy*scale).rgb-.5;
     return seed.x<-.17?f.gbr:(seed.x>.17?f.brg:f);
 }
-vec3 fieldRock(vec2 uv,vec2 dx,vec2 dy){
-    vec2 lattice=mat2(1.,0.,-.57735027,1.15470054)*(uv*vec2(2.47,1.88));
+vec3 fieldRock(float atlas,vec2 uv,vec2 dx,vec2 dy){
+    vec2 lattice=mat2(1.,0.,-.57735027,1.15470054)*(uv*vec2(1.87,1.62));
     vec2 cell=floor(lattice),t=fract(lattice);
     float flip=step(1.,t.x+t.y);
     vec2 a=cell+flip,b=cell+vec2(1.,0.),c=cell+vec2(0.,1.);
     vec2 side=mix(t,1.-t.yx,flip);
     vec3 w=vec3(1.-side.x-side.y,side);
     w=w*w*(3.-2.*w);
+    w*=w;
     w*=inversesqrt(dot(w,w));
-    return fieldCrop(a,uv,dx,dy)*w.x+fieldCrop(b,uv,dx,dy)*w.y+fieldCrop(c,uv,dx,dy)*w.z;
+    return fieldCrop(atlas,a,uv,dx,dy)*w.x+fieldCrop(atlas,b,uv,dx,dy)*w.y+fieldCrop(atlas,c,uv,dx,dy)*w.z;
 }
 float faceTone(vec2 q,vec2 dx,vec2 dy,float fold){
-    const vec2 small=1./vec2(23.7,8.1),large=1./vec2(68.9,22.7);
-    vec3 grain=fieldRock(q*small,dx*small,dy*small);
-    vec3 slabs=fieldRock(q*large+vec2(7.17,5.2),dx*large,dy*large);
-    return mix(grain.r,grain.g,fold)*1.13+mix(slabs.b,slabs.r,fold)*1.38;
+    const vec2 small=1./vec2(17.7,5.8),large=1./vec2(34.2,10.7);
+    vec3 grain=fieldRock(0.,q*small,dx*small,dy*small);
+    vec3 slabs=fieldRock(1.,q*large+vec2(7.17,5.2),dx*large,dy*large);
+    return mix(grain.r,grain.g,fold)*.83+mix(slabs.b,slabs.r,fold)*1.88;
 }
 vec3 sediment(out vec3 N) {
     vec2 p=vGround.xz;
@@ -150,6 +152,14 @@ vec3 sediment(out vec3 N) {
         vec3 mineral=mix(vec3(.917,.825,.76),vec3(1.05,1.095,1.15),beds);
         land*=mix(vec3(1.),mineral,steep*(1.-smoothstep(800.,3000.,d)));
     }
+    // Surface-gradient bump mapping of the blended rock field. Use the
+    // derivatives of the final crossfaded sample so the relief follows the
+    // fractures across triplanar transitions and does not swim with the eye.
+    vec3 dPdx=dFdx(vGround),dPdy=dFdy(vGround);
+    vec3 S=cross(dPdy,topo),T=cross(topo,dPdx);
+    float det=dot(dPdx,S);
+    vec3 layerSlope=(dFdx(band)*S+dFdy(band)*T)*sign(det)/max(1.e-7,abs(det));
+    layerSlope*=.043*inversesqrt(1.+.0038*dot(layerSlope,layerSlope));
     float micro=1.-smoothstep(65.,280.,d);
     float sandDetail=grain.b*2.04*mix(1.,broad.b*2.04,.34);
     float cliffDetail=mix(1.,rock.b*2.04,.50)*mix(1.,outcrop.b*2.04,.40)*band*mix(1.,grain.b*2.04,micro*.26);
@@ -168,6 +178,8 @@ vec3 sediment(out vec3 N) {
         // Fixed mip for stable metre-scale patches as the camera moves.
         float bar=textureLod(scan1,p*.0057,3.).b-.49;
         float chips=smoothstep(-.035,.081,bar+.26*(broad.b-.49)+.04*(.75-lum));
+        float loose=road.y<3.95?0.:vSand*(1.-.38*clamp(max(3.45-road.x,5.45-road.y),0.,1.));
+        chips*=1.-loose;
         float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
         float tone=1.+gritTone+.53*bar+.16*(broad.b-.49);
         vec2 stones=(cobble.rg-vec2(.518,.508))*vec2(2.,-2.);
@@ -194,6 +206,14 @@ vec3 sediment(out vec3 N) {
                                  textureLod(roadMap,lane+stepUV.yx,0.).r)*8.-(fresh+.84);
             gritNormal-=crossSlope*sign(fresh)*imprint*lip*.72;
         }
+        // Drift margins break around real gravel. Finer grains settle
+        // in shallow pockets, reducing the contrast of old tracks.
+        float drift=smoothstep(.02,.84,loose+.21*loose*(bar+.42*(grain.b-.49)));
+        float sandTone=dot(land,vec3(.25,.61,.14));
+        vec3 dune=mix(land,vec3(1.24,1.035,.806)*max(.188,sandTone),.64);
+        land=mix(land,dune,drift);
+        tone=mix(tone,1.054+.76*(sand.b-.49)+.13*bar,.88*drift);
+        gritNormal*=1.-.78*drift;
         land*=mix(vec3(1.),clamp(tone,.56,1.53)*mix(vec3(1.04,1.02,.98),
                   vec3(.92,.93,.96),chips),ground);
     }
@@ -205,21 +225,21 @@ vec3 sediment(out vec3 N) {
     vec3 gn=vec3(fine.x,0.,-fine.y);
     vec3 cn=vec3(topo.z*cliff.x,cliff.y,-topo.x*cliff.x);
     vec3 rough=mix(gn,cn+gn*.44,steep)+ground*vec3(gritNormal.x,0.,gritNormal.y);
-    N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt));
-    // The overturned beds are a single exposure in the west wall. Register
-    // the fold in vertical metres, independent of vehicle and mesh LOD.
-    vec3 offset=vGround-vec3(32564.,130.68,-1438.);
-    vec2 st=vec2( .5-offset.z/17.1,1.-(offset.y-.021*offset.z)/9.82);
-    vec2 ddx=dFdx(st),ddy=dFdy(st);
-    if(abs(offset.x)<6. && all(greaterThan(st,vec2(0.))) && all(lessThan(st,vec2(1.)))){
-        float margin=min(st.x,1.-st.x);
-        float opacity=smoothstep(0.,.16,margin)*smoothstep(0.,.20,st.y);
-        opacity*=1.-smoothstep(.92,1.,st.y);
-        opacity*=smoothstep(.15,.72,topo.x)*(1.-smoothstep(3.,6.,abs(offset.x)));
-        vec3 beds=textureGrad(anticline,st,ddx,ddy).rgb;
-        vec3 face=pow(beds,vec3(1.66))*vec3(.96,1.02,1.16);
-        face*=clamp(.75+.50*rock.b+.19*(grain.b-.5),.74,1.23);
-        land=mix(land,face,opacity*.98);
+    if(d<230.&&topo.y<.95){
+        vec4 survey=surveyAt(vGround,d);
+        float trust=length(survey.xyz);
+        float outcrop=smoothstep(9.,17.,distance(vGround,vec3(32572.7,137.,-1422.8)));
+        float strength=(1.-smoothstep(.70,.95,topo.y))*outcrop;
+        topo=normalize(topo*(1.-.89*trust*strength)+survey.xyz*(.89*strength));
+        land*=1.+.13*survey.w*strength;
     }
+    rough*=1.-.27*wall;
+    N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
+    // Buff sandstone continues beyond the reconstructed outcrop.
+    float buff=1.-smoothstep(8.,39.,length((vGround-vec3(32572.7,136.,-1422.8))*vec3(1.6,1.2,.94)));
+    land*=mix(vec3(1.),vec3(1.22,1.50,1.61),buff*wall);
+    float lime=clamp(.29+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
+    float value=dot(land,vec3(.27,.59,.14));
+    land=mix(land,value*vec3(1.12,1.04,.94),wall*lime);
     return land;
 }

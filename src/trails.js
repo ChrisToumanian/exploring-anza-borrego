@@ -1,6 +1,6 @@
 import * as THREE from 'three'
-import dirt from './roads.json'
-import paved from './highways.json'
+import dirt from './roads.json' with {type:'json'}
+import paved from './highways.json' with {type:'json'}
 
 // Store distance to nearby centre lines. A stable world grid lets the shader
 // draw soft-edged shoulders and paired worn lanes without coplanar road decals.

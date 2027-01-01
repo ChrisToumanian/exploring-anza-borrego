@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import {sunset} from './light.js'
 import heights from './relief.glsl?raw'
+import soil from './soil.glsl?raw'
+import cloud from './cliff-volume.glsl?raw'
 import surface from './surface.glsl?raw'
 
 // The inner opening follows the finer ring, which can sit one grid step
@@ -29,7 +31,7 @@ export function clipmap(scene,uniforms) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=heights+'\n'+shader.vertexShader
+    shader.vertexShader=cloud+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
@@ -42,9 +44,26 @@ export function clipmap(scene,uniforms) {
         vGround = vec3(q.x,altitude,q.y);
         vec3 objectNormal = relief(q,altitude,gridStep,edge);
         vSlope=objectNormal;
+        vSand=deposit(q,altitude,objectNormal);
+        float dist=distance(q,center);
+        if(objectNormal.y<.942&&dist<112.){
+          vec4 survey=surveyAt(vGround,dist);
+          float confidence=length(survey.xyz);
+          // Offset only the steep rock. Calibrate the smaller, unresolved
+          // departures on the 42,220 fitted patches in docs/calibration.md.
+          float slopeWeight=1.-smoothstep(.56,.94,objectNormal.y);
+          float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
+          vec2 field=vec2(q.x*.164+q.y*.121,altitude*.40-q.y*.015);
+          vec3 sampleBed=textureLod(rockFields,vec3(field,1.),4.).rgb-.5;
+          float signal=clamp(dot(sampleBed,vec3(6.,5.,4.)),-2.,2.);
+          float sigma=min(.045,.055*length(objectNormal.xz));
+          float fine=signal*sigma*(1.-.78*confidence)*(1.-smoothstep(27.,64.,dist));
+          float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
+          vGround+=objectNormal*(laser+fine)*slopeWeight*outcrop;
+        }
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=surface+'\n'+shader.fragmentShader
+    shader.fragmentShader=cloud+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without

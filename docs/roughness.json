@@ -1,0 +1,918 @@
+{
+  "tile": "USGS_LPC_CA_SanDiegoCo_D24_11SNS582651",
+  "anchors": 42703,
+  "valid": 42220,
+  "low_wash_sample": 873,
+  "low_wash_floor_m": 0.013,
+  "bands": [
+    {
+      "slope_min_deg": 0,
+      "slope_max_deg": 10,
+      "patch_count": 2335,
+      "rms08_m": 0.015404,
+      "samples08": 2302,
+      "rms16_m": 0.025625,
+      "samples16": 2335,
+      "rms35_m": 0.059028,
+      "samples35": 2333,
+      "short_angle_deg": 1.458271,
+      "short_offset_m": 0.011543,
+      "long_angle_deg": 1.402752,
+      "long_offset_m": 0.029939,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 2253,
+          "laser_rms_m": 0.01527,
+          "grid_rms_m": 0.009447,
+          "detrended_residual_m": 0.016135,
+          "angle_deg": 1.74546,
+          "remaining_by_scan_slope_m": 0.0,
+          "remaining_by_grid_slope_m": 0.0
+        },
+        "16": {
+          "matched": 2270,
+          "laser_rms_m": 0.025235,
+          "grid_rms_m": 0.016139,
+          "detrended_residual_m": 0.020796,
+          "angle_deg": 0.723301,
+          "remaining_by_scan_slope_m": 0.009602,
+          "remaining_by_grid_slope_m": 0.009676
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 2242,
+          "laser_rms_m": 0.015309,
+          "grid_rms_m": 0.00578,
+          "detrended_residual_m": 0.015754,
+          "angle_deg": 2.284875,
+          "remaining_by_scan_slope_m": 0.004521,
+          "remaining_by_grid_slope_m": 0.004658
+        },
+        "16": {
+          "matched": 2261,
+          "laser_rms_m": 0.025291,
+          "grid_rms_m": 0.012691,
+          "detrended_residual_m": 0.023204,
+          "angle_deg": 1.148406,
+          "remaining_by_scan_slope_m": 0.013335,
+          "remaining_by_grid_slope_m": 0.013548
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 2244,
+          "laser_rms_m": 0.015348,
+          "grid_rms_m": 0.003394,
+          "detrended_residual_m": 0.01558,
+          "angle_deg": 2.478544,
+          "remaining_by_scan_slope_m": 0.005639,
+          "remaining_by_grid_slope_m": 0.005882
+        },
+        "16": {
+          "matched": 2256,
+          "laser_rms_m": 0.025315,
+          "grid_rms_m": 0.010642,
+          "detrended_residual_m": 0.024507,
+          "angle_deg": 1.448875,
+          "remaining_by_scan_slope_m": 0.014759,
+          "remaining_by_grid_slope_m": 0.015341
+        }
+      }
+    },
+    {
+      "slope_min_deg": 10,
+      "slope_max_deg": 20,
+      "patch_count": 5317,
+      "rms08_m": 0.023754,
+      "samples08": 5241,
+      "rms16_m": 0.04353,
+      "samples16": 5317,
+      "rms35_m": 0.093715,
+      "samples35": 5304,
+      "short_angle_deg": 2.629264,
+      "short_offset_m": 0.018976,
+      "long_angle_deg": 2.346659,
+      "long_offset_m": 0.04745,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 5172,
+          "laser_rms_m": 0.023609,
+          "grid_rms_m": 0.010239,
+          "detrended_residual_m": 0.022773,
+          "angle_deg": 2.530835,
+          "remaining_by_scan_slope_m": 0.015053,
+          "remaining_by_grid_slope_m": 0.014012
+        },
+        "16": {
+          "matched": 5212,
+          "laser_rms_m": 0.04269,
+          "grid_rms_m": 0.021972,
+          "detrended_residual_m": 0.031956,
+          "angle_deg": 1.021983,
+          "remaining_by_scan_slope_m": 0.028332,
+          "remaining_by_grid_slope_m": 0.026892
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 5178,
+          "laser_rms_m": 0.023614,
+          "grid_rms_m": 0.006328,
+          "detrended_residual_m": 0.023393,
+          "angle_deg": 3.646473,
+          "remaining_by_scan_slope_m": 0.017315,
+          "remaining_by_grid_slope_m": 0.016855
+        },
+        "16": {
+          "matched": 5218,
+          "laser_rms_m": 0.042701,
+          "grid_rms_m": 0.016164,
+          "detrended_residual_m": 0.037474,
+          "angle_deg": 1.757686,
+          "remaining_by_scan_slope_m": 0.032946,
+          "remaining_by_grid_slope_m": 0.031372
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 5165,
+          "laser_rms_m": 0.023599,
+          "grid_rms_m": 0.004544,
+          "detrended_residual_m": 0.023753,
+          "angle_deg": 4.146528,
+          "remaining_by_scan_slope_m": 0.017593,
+          "remaining_by_grid_slope_m": 0.017598
+        },
+        "16": {
+          "matched": 5205,
+          "laser_rms_m": 0.042651,
+          "grid_rms_m": 0.013786,
+          "detrended_residual_m": 0.039318,
+          "angle_deg": 2.207904,
+          "remaining_by_scan_slope_m": 0.033918,
+          "remaining_by_grid_slope_m": 0.033043
+        }
+      }
+    },
+    {
+      "slope_min_deg": 20,
+      "slope_max_deg": 30,
+      "patch_count": 10506,
+      "rms08_m": 0.030579,
+      "samples08": 10373,
+      "rms16_m": 0.05494,
+      "samples16": 10506,
+      "rms35_m": 0.106713,
+      "samples35": 10493,
+      "short_angle_deg": 3.621976,
+      "short_offset_m": 0.024461,
+      "long_angle_deg": 2.883845,
+      "long_offset_m": 0.052227,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 10246,
+          "laser_rms_m": 0.030376,
+          "grid_rms_m": 0.010635,
+          "detrended_residual_m": 0.028911,
+          "angle_deg": 3.571625,
+          "remaining_by_scan_slope_m": 0.023829,
+          "remaining_by_grid_slope_m": 0.023176
+        },
+        "16": {
+          "matched": 10360,
+          "laser_rms_m": 0.054329,
+          "grid_rms_m": 0.02515,
+          "detrended_residual_m": 0.042485,
+          "angle_deg": 1.365429,
+          "remaining_by_scan_slope_m": 0.04094,
+          "remaining_by_grid_slope_m": 0.039998
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 10255,
+          "laser_rms_m": 0.030413,
+          "grid_rms_m": 0.006319,
+          "detrended_residual_m": 0.030088,
+          "angle_deg": 4.922833,
+          "remaining_by_scan_slope_m": 0.025803,
+          "remaining_by_grid_slope_m": 0.025438
+        },
+        "16": {
+          "matched": 10359,
+          "laser_rms_m": 0.054278,
+          "grid_rms_m": 0.016754,
+          "detrended_residual_m": 0.049044,
+          "angle_deg": 2.257234,
+          "remaining_by_scan_slope_m": 0.046312,
+          "remaining_by_grid_slope_m": 0.04537
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 10243,
+          "laser_rms_m": 0.030397,
+          "grid_rms_m": 0.004603,
+          "detrended_residual_m": 0.030577,
+          "angle_deg": 5.468816,
+          "remaining_by_scan_slope_m": 0.025877,
+          "remaining_by_grid_slope_m": 0.025958
+        },
+        "16": {
+          "matched": 10344,
+          "laser_rms_m": 0.054267,
+          "grid_rms_m": 0.014241,
+          "detrended_residual_m": 0.051945,
+          "angle_deg": 2.784747,
+          "remaining_by_scan_slope_m": 0.047006,
+          "remaining_by_grid_slope_m": 0.047054
+        }
+      }
+    },
+    {
+      "slope_min_deg": 30,
+      "slope_max_deg": 40,
+      "patch_count": 12021,
+      "rms08_m": 0.036646,
+      "samples08": 11858,
+      "rms16_m": 0.07197,
+      "samples16": 12021,
+      "rms35_m": 0.154804,
+      "samples35": 12008,
+      "short_angle_deg": 4.834363,
+      "short_offset_m": 0.035775,
+      "long_angle_deg": 4.47206,
+      "long_offset_m": 0.08174,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 11712,
+          "laser_rms_m": 0.03652,
+          "grid_rms_m": 0.012086,
+          "detrended_residual_m": 0.03461,
+          "angle_deg": 5.111702,
+          "remaining_by_scan_slope_m": 0.030093,
+          "remaining_by_grid_slope_m": 0.030061
+        },
+        "16": {
+          "matched": 11838,
+          "laser_rms_m": 0.071434,
+          "grid_rms_m": 0.034584,
+          "detrended_residual_m": 0.055896,
+          "angle_deg": 2.22582,
+          "remaining_by_scan_slope_m": 0.05426,
+          "remaining_by_grid_slope_m": 0.054013
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 11717,
+          "laser_rms_m": 0.036546,
+          "grid_rms_m": 0.007722,
+          "detrended_residual_m": 0.036297,
+          "angle_deg": 7.258702,
+          "remaining_by_scan_slope_m": 0.032276,
+          "remaining_by_grid_slope_m": 0.03212
+        },
+        "16": {
+          "matched": 11828,
+          "laser_rms_m": 0.071483,
+          "grid_rms_m": 0.023288,
+          "detrended_residual_m": 0.065473,
+          "angle_deg": 3.696773,
+          "remaining_by_scan_slope_m": 0.061803,
+          "remaining_by_grid_slope_m": 0.061356
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 11699,
+          "laser_rms_m": 0.036532,
+          "grid_rms_m": 0.006233,
+          "detrended_residual_m": 0.036883,
+          "angle_deg": 8.178282,
+          "remaining_by_scan_slope_m": 0.032293,
+          "remaining_by_grid_slope_m": 0.032255
+        },
+        "16": {
+          "matched": 11818,
+          "laser_rms_m": 0.071472,
+          "grid_rms_m": 0.02061,
+          "detrended_residual_m": 0.069262,
+          "angle_deg": 4.590444,
+          "remaining_by_scan_slope_m": 0.062507,
+          "remaining_by_grid_slope_m": 0.062585
+        }
+      }
+    },
+    {
+      "slope_min_deg": 40,
+      "slope_max_deg": 50,
+      "patch_count": 6107,
+      "rms08_m": 0.046789,
+      "samples08": 5903,
+      "rms16_m": 0.104957,
+      "samples16": 6107,
+      "rms35_m": 0.236727,
+      "samples35": 6088,
+      "short_angle_deg": 7.368243,
+      "short_offset_m": 0.058656,
+      "long_angle_deg": 7.856394,
+      "long_offset_m": 0.144062,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 5767,
+          "laser_rms_m": 0.046434,
+          "grid_rms_m": 0.014913,
+          "detrended_residual_m": 0.043425,
+          "angle_deg": 9.064833,
+          "remaining_by_scan_slope_m": 0.039379,
+          "remaining_by_grid_slope_m": 0.038003
+        },
+        "16": {
+          "matched": 5891,
+          "laser_rms_m": 0.103519,
+          "grid_rms_m": 0.05083,
+          "detrended_residual_m": 0.082442,
+          "angle_deg": 4.741429,
+          "remaining_by_scan_slope_m": 0.081767,
+          "remaining_by_grid_slope_m": 0.078348
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 5776,
+          "laser_rms_m": 0.04644,
+          "grid_rms_m": 0.0099,
+          "detrended_residual_m": 0.045286,
+          "angle_deg": 12.300392,
+          "remaining_by_scan_slope_m": 0.042038,
+          "remaining_by_grid_slope_m": 0.039267
+        },
+        "16": {
+          "matched": 5891,
+          "laser_rms_m": 0.103637,
+          "grid_rms_m": 0.033954,
+          "detrended_residual_m": 0.093786,
+          "angle_deg": 7.520485,
+          "remaining_by_scan_slope_m": 0.093065,
+          "remaining_by_grid_slope_m": 0.089214
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 5764,
+          "laser_rms_m": 0.04644,
+          "grid_rms_m": 0.008248,
+          "detrended_residual_m": 0.046598,
+          "angle_deg": 13.521837,
+          "remaining_by_scan_slope_m": 0.041877,
+          "remaining_by_grid_slope_m": 0.039056
+        },
+        "16": {
+          "matched": 5882,
+          "laser_rms_m": 0.10357,
+          "grid_rms_m": 0.030317,
+          "detrended_residual_m": 0.098857,
+          "angle_deg": 8.915067,
+          "remaining_by_scan_slope_m": 0.093781,
+          "remaining_by_grid_slope_m": 0.089779
+        }
+      }
+    },
+    {
+      "slope_min_deg": 50,
+      "slope_max_deg": 60,
+      "patch_count": 2964,
+      "rms08_m": 0.053349,
+      "samples08": 2552,
+      "rms16_m": 0.125932,
+      "samples16": 2964,
+      "rms35_m": 0.278693,
+      "samples35": 2944,
+      "short_angle_deg": 10.093837,
+      "short_offset_m": 0.073835,
+      "long_angle_deg": 10.213886,
+      "long_offset_m": 0.171879,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 2437,
+          "laser_rms_m": 0.05288,
+          "grid_rms_m": 0.014649,
+          "detrended_residual_m": 0.051181,
+          "angle_deg": 13.347916,
+          "remaining_by_scan_slope_m": 0.046994,
+          "remaining_by_grid_slope_m": 0.04332
+        },
+        "16": {
+          "matched": 2781,
+          "laser_rms_m": 0.12349,
+          "grid_rms_m": 0.053906,
+          "detrended_residual_m": 0.103546,
+          "angle_deg": 7.390928,
+          "remaining_by_scan_slope_m": 0.103437,
+          "remaining_by_grid_slope_m": 0.096227
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 2460,
+          "laser_rms_m": 0.052924,
+          "grid_rms_m": 0.009887,
+          "detrended_residual_m": 0.052205,
+          "angle_deg": 15.509928,
+          "remaining_by_scan_slope_m": 0.049197,
+          "remaining_by_grid_slope_m": 0.044591
+        },
+        "16": {
+          "matched": 2790,
+          "laser_rms_m": 0.124214,
+          "grid_rms_m": 0.035241,
+          "detrended_residual_m": 0.114097,
+          "angle_deg": 10.296109,
+          "remaining_by_scan_slope_m": 0.114464,
+          "remaining_by_grid_slope_m": 0.104342
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 2450,
+          "laser_rms_m": 0.052869,
+          "grid_rms_m": 0.007997,
+          "detrended_residual_m": 0.052838,
+          "angle_deg": 16.543968,
+          "remaining_by_scan_slope_m": 0.049037,
+          "remaining_by_grid_slope_m": 0.043515
+        },
+        "16": {
+          "matched": 2781,
+          "laser_rms_m": 0.124216,
+          "grid_rms_m": 0.03158,
+          "detrended_residual_m": 0.119598,
+          "angle_deg": 11.612806,
+          "remaining_by_scan_slope_m": 0.11571,
+          "remaining_by_grid_slope_m": 0.101785
+        }
+      }
+    },
+    {
+      "slope_min_deg": 60,
+      "slope_max_deg": 70,
+      "patch_count": 1674,
+      "rms08_m": 0.05516,
+      "samples08": 1020,
+      "rms16_m": 0.130807,
+      "samples16": 1674,
+      "rms35_m": 0.293721,
+      "samples35": 1665,
+      "short_angle_deg": 11.978724,
+      "short_offset_m": 0.080058,
+      "long_angle_deg": 11.513269,
+      "long_offset_m": 0.188486,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 937,
+          "laser_rms_m": 0.054555,
+          "grid_rms_m": 0.013033,
+          "detrended_residual_m": 0.053249,
+          "angle_deg": 16.846197,
+          "remaining_by_scan_slope_m": 0.048678,
+          "remaining_by_grid_slope_m": 0.044619
+        },
+        "16": {
+          "matched": 1503,
+          "laser_rms_m": 0.128175,
+          "grid_rms_m": 0.050672,
+          "detrended_residual_m": 0.117146,
+          "angle_deg": 8.70013,
+          "remaining_by_scan_slope_m": 0.112803,
+          "remaining_by_grid_slope_m": 0.100549
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 968,
+          "laser_rms_m": 0.05465,
+          "grid_rms_m": 0.009036,
+          "detrended_residual_m": 0.052768,
+          "angle_deg": 18.15142,
+          "remaining_by_scan_slope_m": 0.051158,
+          "remaining_by_grid_slope_m": 0.046508
+        },
+        "16": {
+          "matched": 1530,
+          "laser_rms_m": 0.128072,
+          "grid_rms_m": 0.032474,
+          "detrended_residual_m": 0.123214,
+          "angle_deg": 11.317432,
+          "remaining_by_scan_slope_m": 0.120424,
+          "remaining_by_grid_slope_m": 0.107057
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 960,
+          "laser_rms_m": 0.054547,
+          "grid_rms_m": 0.007884,
+          "detrended_residual_m": 0.054268,
+          "angle_deg": 19.00744,
+          "remaining_by_scan_slope_m": 0.051398,
+          "remaining_by_grid_slope_m": 0.045325
+        },
+        "16": {
+          "matched": 1523,
+          "laser_rms_m": 0.128124,
+          "grid_rms_m": 0.030807,
+          "detrended_residual_m": 0.128594,
+          "angle_deg": 13.011096,
+          "remaining_by_scan_slope_m": 0.119419,
+          "remaining_by_grid_slope_m": 0.103623
+        }
+      }
+    },
+    {
+      "slope_min_deg": 70,
+      "slope_max_deg": 80,
+      "patch_count": 860,
+      "rms08_m": 0.058426,
+      "samples08": 243,
+      "rms16_m": 0.129238,
+      "samples16": 860,
+      "rms35_m": 0.295931,
+      "samples35": 847,
+      "short_angle_deg": 14.280037,
+      "short_offset_m": 0.087894,
+      "long_angle_deg": 11.951258,
+      "long_offset_m": 0.174894,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 214,
+          "laser_rms_m": 0.057537,
+          "grid_rms_m": 0.013156,
+          "detrended_residual_m": 0.059354,
+          "angle_deg": 19.58387,
+          "remaining_by_scan_slope_m": 0.052671,
+          "remaining_by_grid_slope_m": 0.044188
+        },
+        "16": {
+          "matched": 731,
+          "laser_rms_m": 0.12571,
+          "grid_rms_m": 0.04707,
+          "detrended_residual_m": 0.11876,
+          "angle_deg": 8.970239,
+          "remaining_by_scan_slope_m": 0.109849,
+          "remaining_by_grid_slope_m": 0.095322
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 228,
+          "laser_rms_m": 0.058185,
+          "grid_rms_m": 0.007994,
+          "detrended_residual_m": 0.05842,
+          "angle_deg": 20.351553,
+          "remaining_by_scan_slope_m": 0.056087,
+          "remaining_by_grid_slope_m": 0.045384
+        },
+        "16": {
+          "matched": 782,
+          "laser_rms_m": 0.125791,
+          "grid_rms_m": 0.028894,
+          "detrended_residual_m": 0.120578,
+          "angle_deg": 11.744775,
+          "remaining_by_scan_slope_m": 0.116372,
+          "remaining_by_grid_slope_m": 0.104303
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 225,
+          "laser_rms_m": 0.057962,
+          "grid_rms_m": 0.006574,
+          "detrended_residual_m": 0.058415,
+          "angle_deg": 20.383413,
+          "remaining_by_scan_slope_m": 0.053558,
+          "remaining_by_grid_slope_m": 0.044704
+        },
+        "16": {
+          "matched": 774,
+          "laser_rms_m": 0.125698,
+          "grid_rms_m": 0.027451,
+          "detrended_residual_m": 0.126072,
+          "angle_deg": 13.160008,
+          "remaining_by_scan_slope_m": 0.116486,
+          "remaining_by_grid_slope_m": 0.099249
+        }
+      }
+    },
+    {
+      "slope_min_deg": 80,
+      "slope_max_deg": 90,
+      "patch_count": 436,
+      "rms08_m": 0.0611,
+      "samples08": 36,
+      "rms16_m": 0.13135,
+      "samples16": 436,
+      "rms35_m": 0.300978,
+      "samples35": 431,
+      "short_angle_deg": 22.238964,
+      "short_offset_m": 0.10935,
+      "long_angle_deg": 13.402643,
+      "long_offset_m": 0.192848,
+      "fine": {
+        "grid_m": 0.5,
+        "08": {
+          "matched": 23,
+          "laser_rms_m": 0.052764,
+          "grid_rms_m": 0.012924,
+          "detrended_residual_m": 0.053415,
+          "angle_deg": 22.911186,
+          "remaining_by_scan_slope_m": 0.046552,
+          "remaining_by_grid_slope_m": 0.040521
+        },
+        "16": {
+          "matched": 250,
+          "laser_rms_m": 0.126542,
+          "grid_rms_m": 0.041942,
+          "detrended_residual_m": 0.124502,
+          "angle_deg": 12.334198,
+          "remaining_by_scan_slope_m": 0.109257,
+          "remaining_by_grid_slope_m": 0.080697
+        }
+      },
+      "mid": {
+        "grid_m": 1.0,
+        "08": {
+          "matched": 27,
+          "laser_rms_m": 0.05764,
+          "grid_rms_m": 0.00946,
+          "detrended_residual_m": 0.051405,
+          "angle_deg": 20.811718,
+          "remaining_by_scan_slope_m": 0.054827,
+          "remaining_by_grid_slope_m": 0.040985
+        },
+        "16": {
+          "matched": 307,
+          "laser_rms_m": 0.126811,
+          "grid_rms_m": 0.027229,
+          "detrended_residual_m": 0.125152,
+          "angle_deg": 15.08888,
+          "remaining_by_scan_slope_m": 0.116891,
+          "remaining_by_grid_slope_m": 0.096657
+        }
+      },
+      "coarse": {
+        "grid_m": 2.0,
+        "08": {
+          "matched": 28,
+          "laser_rms_m": 0.057728,
+          "grid_rms_m": 0.008274,
+          "detrended_residual_m": 0.055916,
+          "angle_deg": 21.516163,
+          "remaining_by_scan_slope_m": 0.050776,
+          "remaining_by_grid_slope_m": 0.049775
+        },
+        "16": {
+          "matched": 305,
+          "laser_rms_m": 0.126085,
+          "grid_rms_m": 0.02579,
+          "detrended_residual_m": 0.124889,
+          "angle_deg": 16.699934,
+          "remaining_by_scan_slope_m": 0.113466,
+          "remaining_by_grid_slope_m": 0.09728
+        }
+      }
+    }
+  ],
+  "directional_lags": [
+    {
+      "slope_min_deg": 35,
+      "slope_max_deg": 50,
+      "direction": "across",
+      "samples": 366417,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.078148,
+        0.098829,
+        0.134288,
+        0.155431,
+        0.179429,
+        0.205271,
+        0.224914,
+        0.253277,
+        0.272345,
+        0.303578,
+        0.324242,
+        0.340883
+      ]
+    },
+    {
+      "slope_min_deg": 35,
+      "slope_max_deg": 50,
+      "direction": "upslope",
+      "samples": 364282,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.063837,
+        0.080258,
+        0.098492,
+        0.119585,
+        0.13464,
+        0.150004,
+        0.160882,
+        0.174988,
+        0.188216,
+        0.205002,
+        0.217457,
+        0.227369
+      ]
+    },
+    {
+      "slope_min_deg": 50,
+      "slope_max_deg": 65,
+      "direction": "across",
+      "samples": 93470,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.113703,
+        0.125091,
+        0.178225,
+        0.221973,
+        0.242881,
+        0.279513,
+        0.301059,
+        0.346691,
+        0.369791,
+        0.405233,
+        0.426097,
+        0.439384
+      ]
+    },
+    {
+      "slope_min_deg": 50,
+      "slope_max_deg": 65,
+      "direction": "upslope",
+      "samples": 95843,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.103172,
+        0.117748,
+        0.158788,
+        0.194204,
+        0.214472,
+        0.245974,
+        0.263466,
+        0.271792,
+        0.307323,
+        0.325347,
+        0.350059,
+        0.357995
+      ]
+    },
+    {
+      "slope_min_deg": 65,
+      "slope_max_deg": 90,
+      "direction": "across",
+      "samples": 30883,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.10029,
+        0.131509,
+        0.175093,
+        0.224597,
+        0.244438,
+        0.28448,
+        0.298633,
+        0.358678,
+        0.359029,
+        0.400335,
+        0.423962,
+        0.429549
+      ]
+    },
+    {
+      "slope_min_deg": 65,
+      "slope_max_deg": 90,
+      "direction": "upslope",
+      "samples": 35418,
+      "lag_centers_m": [
+        0.375,
+        0.625,
+        0.875,
+        1.125,
+        1.375,
+        1.625,
+        1.875,
+        2.125,
+        2.375,
+        2.625,
+        2.875,
+        3.125
+      ],
+      "median_abs_delta_m": [
+        0.115293,
+        0.17187,
+        0.151132,
+        0.225315,
+        0.240129,
+        0.247051,
+        0.265329,
+        0.270403,
+        0.292838,
+        0.328361,
+        0.35684,
+        0.382292
+      ]
+    }
+  ],
+  "returns": 14543778
+}

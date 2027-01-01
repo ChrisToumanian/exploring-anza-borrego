@@ -1,0 +1,447 @@
+import {site} from './fold-data.js'
+import roads from './roads.json' with {type:'json'}
+import paved from './highways.json' with {type:'json'}
+
+// North up. The projection uses the same number of metres per pixel along both
+// axes. The backing store scales with DPR and the CSS aspect ratio stays fixed.
+const width=350,height=216,mx=width/2,my=height/2,metres=10
+const gold='#ffc561', ivory='#fff3db'
+const places=[
+  [site.x,site.z,['Split Mountain','Anticline']],
+  [32356,-893,['Wind Caves','Trailhead']],
+  [33084,-4312,['Fish Creek','Campground']],
+  [27838,17381,['Carrizo Badlands','Overlook']]
+]
+// Regional place names from USGS GNIS DomesticNames_CA_Text, transformed
+// from NAD83 to UTM 11N and rounded to the nearest metre in world space.
+// https://prd-tnm.s3.amazonaws.com/StagedProducts/GeographicNames/DomesticNames/DomesticNames_CA_Text.zip
+const terrainNames=[
+  [15194,4065,'Agua Caliente Springs'],
+  [12068,-12037,'Bighorn Canyon'],
+  [5639,-5084,'Blair Valley'],
+  [11730,-9002,'Blue Spring'],
+  [21751,15576,'Bow Willow Canyon'],
+  [978,-2845,'Box Canyon'],
+  [15058,3485,'Burro Spring'],
+  [22472,-16034,'Cactus Garden'],
+  [20093,9214,'Canebrake Canyon'],
+  [25654,12749,'Carrizo Valley'],
+  [8228,-13802,'Chuckwalla Canyon'],
+  [31003,17028,'Coyote Mountains'],
+  [21087,-7123,'Dave McCain Spring'],
+  [1033,-12926,'Earthquake Valley'],
+  [24107,15165,'Egg Mountain',true],
+  [30289,-7657,'Elephant Tree Area'],
+  [5792,-5516,'Foot and Walker Pass'],
+  [19775,-5359,'Hapaha Flat'],
+  [21188,-15172,'Harper Canyon'],
+  [19431,-9945,'Harper Flat'],
+  [22861,12482,'Indian Gorge'],
+  [21540,12835,'Indian Valley'],
+  [13431,7138,'Inner Pasture'],
+  [5735,-16045,'Kenyon Cove'],
+  [7173,-4476,'Little Blair Valley'],
+  [6642,-16056,'Lizard Canyon'],
+  [9351,-12150,'Mine Canyon'],
+  [16494,3918,'Moonlight Canyon'],
+  [20603,-2039,'Mud Palisades'],
+  [19213,14059,'North Fork Indian Valley'],
+  [34013,-14895,'Ocotillo Badlands'],
+  [23111,7312,'Palm Spring'],
+  [15631,-11535,'Pinyon Canyon'],
+  [10919,-7241,'Pinyon Mountain Valley'],
+  [3679,-15674,'Plum Canyon'],
+  [35985,8695,'Red Rock Canyon'],
+  [11543,11274,'Red Top',true],
+  [12433,-15693,'Round Granite Hill',true],
+  [2991,-15798,'Sentenac Canyon'],
+  [1955,-13290,'Sentenac Mountain',true],
+  [12497,1987,'Smuggler Canyon'],
+  [16317,17068,'Sombrero Peak',true],
+  [20095,14938,'South Fork Indian Valley'],
+  [32185,-2125,'Split Mountain',true],
+  [17899,-6485,'Split Rock'],
+  [14342,3625,'Mat Kwa’rar Nemaaw'],
+  [9072,-16430,'Stag Cove'],
+  [17424,-12868,'Sunset Mountain',true],
+  [26874,16885,'Sweeney Pass'],
+  [21634,12849,'Torote Canyon'],
+  [6529,-15298,'West Fork Lizard Canyon'],
+  [13863,-4743,'Whale Peak',true],
+  [3293,-16619,'Yaqui Flat'],
+  [11512,-7705,'Pinyon Mountains'],
+  [25132,15301,'Carrizo Canyon'],
+  [4983,-11860,'North Pinyon Mountains'],
+  [2037,2149,'Cottonwood Canyon'],
+  [4147,169,'Mason Valley'],
+  [1031,-12631,'San Felipe Valley'],
+  [1190,4985,'Sawtooth Range'],
+  [4781,5717,'Storm Canyon'],
+  [24997,15862,'Sweeney Canyon'],
+  [5475,2874,'Troutman Mountain',true],
+  [11032,1590,'Vallecito Valley'],
+  [11494,-14542,'Mescal Bajada'],
+  [7977,-1882,'Ghost Mountain',true],
+  [26225,3411,'East Mesa',true],
+  [645,6683,'Garnet Peak',true],
+  [23060,7336,'Mesquite Oasis'],
+  [25483,3247,'Middle Mesa',true],
+  [28463,6729,'South Mesa',true],
+  [22198,1821,'West Mesa',true],
+  [21708,13474,'Mountain Palm Springs'],
+  [18387,3028,'Ironwood Canyon']
+]
+const {sin,cos,hypot,abs,min,max,round,atan2}=Math
+const clamp=(v,a,b)=>min(b,max(a,v))
+
+// Sample a rectangular DEM cache slightly beyond the visible field. Start at
+// quarter resolution and upgrade the whole field together after scanning the
+// background buffer in small slices. Keep the sample grid fixed in world space.
+const padding=56, bufferWidth=width+2*padding, bufferHeight=height+2*padding
+function relief(heightAt) {
+  let current, pending
+  function begin(x,z,step) {
+    const surface=document.createElement('canvas')
+    const w=surface.width=round(bufferWidth/step)
+    const h=surface.height=round(bufferHeight/step)
+    const c=surface.getContext('2d')
+    return {x:round(x/metres)*metres,z:round(z/metres)*metres,w,h,c,surface,row:0,
+      dx:bufferWidth*metres/w,dz:bufferHeight*metres/h,
+      pixels:c.createImageData(w,h),rows:Array.from({length:3},()=>new Float32Array(w+2))}
+  }
+  function fill(tile,count) {
+    const {c,x,z,w,h,pixels,rows}=tile
+    const scan=(samples,j)=>{
+      const north=z+(j+.5-h/2)*tile.dz
+      for(let i=0;i<w+2;i++)samples[i]=heightAt(x+(i-.5-w/2)*tile.dx,north)
+    }
+    if(!tile.row){scan(rows[0],-1);scan(rows[1],0)}
+    const stop=min(tile.row+count,h)
+    for(;tile.row<stop;tile.row++){
+      const j=tile.row,[up,line,down]=rows
+      scan(down,j+1)
+      for(let i=1,k=j*w*4;i<=w;i++,k+=4){
+        const dx=(line[i+1]-line[i-1])/(2*tile.dx),dz=(down[i]-up[i])/(2*tile.dz)
+        const slope=dx*dx+dz*dz
+        // Northwest illumination with a restrained contour every 25 m.
+        const sun=(.55*dx+.65*dz+.52)/Math.sqrt(1+slope)
+        const level=abs(line[i]-round(line[i]/25)*25)
+        const contour=max(0,1-level/(.08+min(3,tile.dx*.62*Math.sqrt(slope))))
+        const light=clamp(42*(sun-.52)+min(13,slope*21)-contour*9,-30,36)
+        const p=pixels.data
+        p[k]=57+light*.94
+        p[k+1]=52+light*1.14
+        p[k+2]=47+light*1.30
+        p[k+3]=255
+      }
+      rows.push(rows.shift())
+    }
+    if(tile.row===h){
+      c.putImageData(pixels,0,0)
+      current=tile
+      pending=null
+      return true
+    }
+    return false
+  }
+  return (x,z)=>{
+    const offset=current?max(abs(x-current.x),abs(z-current.z)):Infinity
+    if(offset>(padding-1)*metres){
+      fill(begin(x,z,4),Infinity)
+      pending=begin(x,z,1)
+    }else if(!pending && offset>32*metres)pending=begin(x,z,1)
+    const changed=!!pending && fill(pending,9)
+    return {current,changed}
+  }
+}
+
+function indexRoads() {
+  const chunks=[]
+  for(const source of [roads,paved])for(const {name,points} of source){
+    const path=name==='Carrizo Badlands Overlook'?[[28339.33,17815.37],...points]:points
+    const highway=source===paved||name==='Split Mountain Road'
+    const lengths=[0]
+    for(let i=1;i<path.length;i++){
+      const [x,z]=path[i], [u,v]=path[i-1]
+      lengths.push(lengths[i-1]+hypot(x-u,z-v))
+    }
+    const route={name,path,lengths,highway}
+    for(let start=0;start<path.length-1;start+=24){
+      const end=min(start+24,path.length-1)
+      let left=Infinity,right=-Infinity,top=Infinity,bottom=-Infinity
+      for(let i=start;i<=end;i++){
+        const [x,z]=path[i]
+        left=min(left,x);right=max(right,x);top=min(top,z);bottom=max(bottom,z)
+      }
+      chunks.push({route,start,end,left,right,top,bottom})
+    }
+  }
+  return chunks
+}
+
+// Interpolate at an arclength, so label orientation follows a whole stretch
+// of a wash instead of the bearing of a single short survey segment.
+function at(route,d){
+  const {path,lengths}=route
+  let lo=0,hi=path.length-1
+  while(hi-lo>1){
+    const m=(lo+hi)>>1
+    if(lengths[m]<d)lo=m
+    else hi=m
+  }
+  const t=clamp((d-lengths[lo])/(lengths[hi]-lengths[lo]||1),0,1)
+  return [path[lo][0]+t*(path[hi][0]-path[lo][0]),path[lo][1]+t*(path[hi][1]-path[lo][1])]
+}
+
+function segmentDistance(x,y,[a,b,c,d]){
+  const u=c-a,v=d-b,t=clamp(((x-a)*u+(y-b)*v)/(u*u+v*v||1),0,1)
+  return Math.sqrt((x-a-t*u)**2+(y-b-t*v)**2)
+}
+
+function visible(chunks,x,z){
+  const reachX=(mx+3)*metres,reachZ=(my+3)*metres,found=new Map()
+  for(const {route,start,end,left,right,top,bottom} of chunks){
+    if(x+reachX<left||x-reachX>right||z+reachZ<top||z-reachZ>bottom)continue
+    for(let i=start;i<end;i++){
+      const [ax,az]=route.path[i],[bx,bz]=route.path[i+1]
+      if(max(ax,bx)<x-reachX||min(ax,bx)>x+reachX||max(az,bz)<z-reachZ||min(az,bz)>z+reachZ)continue
+      let entry=found.get(route)
+      if(!entry){
+        entry={route,lines:[],near:Infinity,first:i,last:i}
+        found.set(route,entry)
+      }
+      const line=[mx+(ax-x)/metres,my+(az-z)/metres,mx+(bx-x)/metres,my+(bz-z)/metres]
+      entry.near=min(entry.near,segmentDistance(mx,my,line))
+      entry.lines.push(line)
+      entry.last=i+1
+    }
+  }
+  return [...found.values()].sort((a,b)=>a.near-b.near)
+}
+
+function ink(c,text,x,y,fill=ivory) {
+  c.strokeStyle='#292521'
+  c.lineWidth=3.2
+  c.strokeText(text,x,y)
+  c.fillStyle=fill
+  c.fillText(text,x,y)
+}
+
+function routeName(name){
+  if(name==='Great Southern Overland Stage Route')return 'S2 · Great Southern Overland'
+  return name.replace(/ Road$/,' Rd').replace(/ Street$/,' St').replace('State Route 78','SR 78')
+    .replace(' Mountain',' Mtn').replace('Elephant Tree Nature Trail Rd','Elephant Tree Trl')
+    .replace(/^North /,'N ').replace(/^South /,'S ')
+}
+
+function captions(c,routes,x,z,previous,scale) {
+  const blocked=[[mx,my,15],[width-17,20,16]]
+  const occupied=([a,b,r])=>a-r<4||b-r<4||a+r>width-4||b+r>height-4||
+    blocked.some(([u,v,d])=>(u-a)**2+(v-b)**2<(r+d)**2)
+  const points=(x,y,a,w,r=7*scale)=>{
+    const n=max(1,Math.ceil(w/9)),ux=cos(a)*w,uy=sin(a)*w
+    return Array.from({length:n+1},(_,i)=>[x+ux*(i/n-.5),y+uy*(i/n-.5),r])
+  }
+  const setFont=(size,bold=true)=>{
+    c.font=(bold?'bold ':'')+(size*scale)+'px Arial, sans-serif'
+  }
+  const names=new Set()
+  for(const {route,first,last,lines} of routes){
+    if(names.has(route.name)||names.size>=5)continue
+    const primary=routes[0].route.name===route.name
+    const title=routeName(route.name)
+    setFont(primary?12.5:11.4)
+    const w=c.measureText(title).width
+    const half=w*.5*metres
+    const len=route.lengths.at(-1)
+    const start=max(0,route.lengths[first]-half)
+    const end=min(len,route.lengths[last]+half)
+    const spacing=12*metres
+    const firstMark=end-start<spacing?(start+end)*.5:Math.ceil(start/spacing)*spacing
+    const stayed=previous.get(route)
+    let best=null
+    for(let d=firstMark;d<=end;d+=spacing){
+      const [px,pz]=at(route,d)
+      const pxMap=mx+(px-x)/metres,pzMap=my+(pz-z)/metres
+      if(pxMap<0||pzMap<0||pxMap>width||pzMap>height)continue
+      const [a,b]=at(route,d-half),[u,v]=at(route,d+half)
+      const angle=u>=a?atan2(v-b,u-a):atan2(b-v,a-u)
+      const bend=1-min(1,hypot(u-a,v-b)/(2*half))
+      for(const dir of primary?[-11,11,-25,25]:[-11,11]){
+        const tx=pxMap-dir*scale*sin(angle),ty=pzMap+dir*scale*cos(angle)
+        const score=hypot(tx-mx,ty-my)+bend*210+
+          (dir>0?2:0)+(abs(dir)>11?31:0)-(stayed?.d===d&&stayed.dir===dir?19:0)
+        if(best&&score>=best.score)continue
+        const bubbles=points(tx,ty,angle,w-6)
+        if(bubbles.some(occupied))continue
+        let clearance=11
+        for(const [cx,cy] of bubbles)for(const line of lines)
+          clearance=min(clearance,segmentDistance(cx,cy,line))
+        const cost=score+max(0,8-clearance)*8
+        if(!best||cost<best.score)best={d,dir,tx,ty,angle,bubbles,score:cost}
+      }
+    }
+    if(!best)continue
+    c.save()
+    c.translate(best.tx,best.ty)
+    c.rotate(best.angle)
+    ink(c,title,0,0,primary?'#ffdc94':ivory)
+    c.restore()
+    previous.set(route,best)
+    names.add(route.name)
+    blocked.push(...best.bubbles)
+  }
+
+  setFont(11.4)
+  for(const [px,pz,lines] of places){
+    const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
+    if(sx<5||sy<5||sx>width-5||sy>height-5)continue
+    const w=max(...lines.map(str=>c.measureText(str).width))
+    const offset=w*.5+21, spacing=6.2*scale
+    let place
+    for(const [ox,oy] of [[offset,-6],[-offset,-6],[offset+20,-6],[-offset-20,-6],[offset,16],[-offset,16],[0,-31],[0,31]]){
+      const lx=clamp(sx+ox,w*.5+12,width-w*.5-12),ly=clamp(sy+oy,22,height-22)
+      const bubbles=[-spacing,spacing].flatMap(d=>points(lx,ly+d,0,w-6))
+      if(bubbles.some(occupied)||hypot(lx-sx,ly-sy)<19)continue
+      const onTrail=routes.some(({lines})=>bubbles.some(([a,b])=>lines.some(line=>segmentDistance(a,b,line)<7)))
+      if(!place||!onTrail)place={lx,ly,bubbles}
+      if(!onTrail)break
+    }
+    if(!place)continue
+    const {lx,ly,bubbles}=place
+    const ax=clamp(sx,lx-w*.5,lx+w*.5), ay=clamp(sy,ly-10,ly+10)
+    const near=hypot(mx-sx,my-sy)
+    c.beginPath()
+    c.moveTo(sx,sy)
+    c.lineTo(ax,ay)
+    c.strokeStyle='#e6d8b8ad'
+    c.lineWidth=1
+    c.stroke()
+    if(near>14){
+      c.beginPath()
+      c.arc(sx,sy,3.2,0,Math.PI*2)
+      c.fillStyle=ivory
+      c.fill()
+      c.strokeStyle='#27201d'
+      c.lineWidth=1.6
+      c.stroke()
+    }
+    ink(c,lines[0],lx,ly-spacing)
+    ink(c,lines[1],lx,ly+spacing,'#e6d9c0')
+    blocked.push(...bubbles,[sx,sy,5])
+  }
+
+  // A smaller, quieter label distinguishes the surrounding terrain from
+  // travel routes. A triangle marks surveyed summits at their true location.
+  setFont(11.3,false)
+  for(const [px,pz,name,summit] of terrainNames){
+    const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
+    if(sx<8||sy<8||sx>width-8||sy>height-8||names.has(name))continue
+    if(occupied([sx,sy,4]))continue
+    const w=c.measureText(name).width
+    const offset=.5*w+9
+    for(const [ox,oy] of (summit?[[-offset,0],[offset,0],[0,-14],[0,14]]:[[0,0],[0,-12],[0,12]])){
+      const bubbles=points(sx+ox,sy+oy,0,w-6)
+      if(bubbles.some(occupied))continue
+      if(summit){
+        c.beginPath()
+        c.moveTo(sx,sy-4)
+        c.lineTo(sx+4,sy+3)
+        c.lineTo(sx-4,sy+3)
+        c.closePath()
+        c.strokeStyle='#28241f'
+        c.lineWidth=2
+        c.stroke()
+        c.fillStyle='#ded2bb'
+        c.fill()
+      }
+      ink(c,name,sx+ox,sy+oy,'#e0d4c1')
+      blocked.push(...bubbles,[sx,sy,5])
+      break
+    }
+  }
+}
+
+function bearing(c,heading){
+  c.save()
+  c.translate(width-17,21)
+  c.font='bold 10px Arial, sans-serif'
+  ink(c,'N',0,-9)
+  c.beginPath()
+  c.moveTo(0,-2)
+  c.lineTo(4.3,10)
+  c.lineTo(0,7)
+  c.lineTo(-4.3,10)
+  c.closePath()
+  c.strokeStyle='#28241f'
+  c.lineWidth=2
+  c.stroke()
+  c.fillStyle=ivory
+  c.fill()
+  c.restore()
+
+  c.save()
+  c.translate(mx,my)
+  c.rotate(heading)
+  c.beginPath()
+  c.moveTo(0,-12)
+  c.lineTo(8.4,8.7)
+  c.lineTo(0,5.4)
+  c.lineTo(-8.4,8.7)
+  c.closePath()
+  c.lineWidth=5.2
+  c.strokeStyle='#231d19cc'
+  c.stroke()
+  c.fillStyle='#413a32'
+  c.fill()
+  c.lineWidth=2.5
+  c.strokeStyle='#fff'
+  c.stroke()
+  c.restore()
+}
+
+export function createTrailMap(canvas,heightAt){
+  const c=canvas.getContext('2d')
+  const chunks=indexRoads(), shade=relief(heightAt), previous=new Map()
+  let lastX=Infinity,lastZ=Infinity,lastA=Infinity
+  return function draw({x,z,heading}){
+    const cssWidth=canvas.clientWidth||width
+    const ratio=globalThis.devicePixelRatio||1
+    const w=round(cssWidth*ratio),h=round((canvas.clientHeight||cssWidth*height/width)*ratio)
+    const resize=canvas.width!==w||canvas.height!==h
+    const {current,changed}=shade(x,z)
+    if(!resize&&!changed&&abs(x-lastX)+abs(z-lastZ)<.85&&abs(heading-lastA)<.007)return
+    lastX=x;lastZ=z;lastA=heading
+    if(resize){canvas.width=w;canvas.height=h}
+    c.setTransform(w/width,0,0,h/height,0,0)
+    // Keep fine labels readable over sunlit sand while letting the road show through.
+    c.clearRect(0,0,width,height)
+    c.globalAlpha=.54
+    c.drawImage(current.surface,(current.x-x)/metres-padding,(current.z-z)/metres-padding,bufferWidth,bufferHeight)
+    c.globalAlpha=.91
+    const routes=visible(chunks,x,z)
+    c.textAlign='center'
+    c.textBaseline='middle'
+    c.lineJoin=c.lineCap='round'
+    for(let i=routes.length-1;i>=0;i--){
+      const {lines,route}=routes[i]
+      const selected=routes[0].route.name===route.name
+      c.beginPath()
+      let prevX,prevY
+      for(const [a,b,u,v] of lines){
+        if(a!==prevX||b!==prevY)c.moveTo(a,b)
+        c.lineTo(u,v)
+        prevX=u;prevY=v
+      }
+      const lineWidth=(route.highway?3.4:2.2)+(selected ? .75 : 0)
+      c.strokeStyle='#231e1ad9'
+      c.lineWidth=lineWidth+2.4
+      c.stroke()
+      c.strokeStyle=selected?gold:ivory
+      c.lineWidth=lineWidth
+      c.stroke()
+    }
+    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14))
+    bearing(c,heading)
+  }
+}

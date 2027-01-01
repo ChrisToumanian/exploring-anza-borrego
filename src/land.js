@@ -1,6 +1,8 @@
 import * as THREE from 'three'
+import {createSoil} from './soil.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
 import {trails} from './trails.js'
+import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
 
 const base=import.meta.env.BASE_URL
@@ -53,13 +55,35 @@ function decoder() {
 
 async function materials(){
   const detail={}
-  await Promise.all(['gravelly_sand','dry_ground_rocks','quarry_wall_02','fish_creek'].map(async(name,index)=>{
+  // Both sets of photographed rock share one WebGL texture unit.
+  const width=3072,height=960
+  const buffer=new Uint8Array(width*height*8)
+  await Promise.all(['gravelly_sand','dry_ground_rocks','quarry_wall_02','fish_creek','shelves'].map(async(name,index)=>{
     const t=await loadImage('materials/'+name+'.jpg')
+    if(index>=3){
+      const canvas=document.createElement('canvas')
+      canvas.width=width
+      canvas.height=height
+      const ctx=canvas.getContext('2d')
+      ctx.setTransform(1,0,0,-1,0,height)
+      ctx.drawImage(t.image,0,0,width,height)
+      buffer.set(ctx.getImageData(0,0,width,height).data,(index-3)*width*height*4)
+      t.dispose()
+      return
+    }
     t.wrapS=t.wrapT=THREE.RepeatWrapping
     t.flipY=true
     t.anisotropy=4
     detail['scan'+index]={value:t}
   }))
+  const fields=new THREE.DataArrayTexture(buffer,width,height,2)
+  fields.wrapS=fields.wrapT=THREE.RepeatWrapping
+  fields.minFilter=THREE.LinearMipmapLinearFilter
+  fields.magFilter=THREE.LinearFilter
+  fields.anisotropy=4
+  fields.generateMipmaps=true
+  fields.needsUpdate=true
+  detail.rockFields={value:fields}
   return detail
 }
 
@@ -84,7 +108,6 @@ export async function createLand(scene,start,renderer) {
   const coarse=decode('ranges',rangeWidth)
   const satellite=loadImage('land/satellite.webp')
   const maps=materials()
-  const anticline=loadImage('materials/anticline.webp')
   const gorge=new Float32Array(3*gorgeSide*gorgeSide)
   const corridor=Promise.all([0,1,2].map(async i=>{
     gorge.set(await decode('gorge'+i,gorgeSide),i*gorgeSide*gorgeSide)
@@ -149,10 +172,11 @@ export async function createLand(scene,start,renderer) {
   const [rangeData,sat,detail]=await Promise.all([coarse,satellite,maps,setTiles(tileX,tileZ)])
   await corridor
   uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
-  uniforms.anticline={value:await anticline}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
   uniforms.satellite={value:sat}
   Object.assign(uniforms,detail)
+  const cliffs=cliffVolume(uniforms)
+  cliffs(start.x,start.z,0)
   const rings=clipmap(scene,uniforms)
   const locate=(x,z)=>tiles.get(floor(x/size)+'_'+floor(z/size))
   function heightAt(x,z) {
@@ -188,10 +212,11 @@ export async function createLand(scene,start,renderer) {
       tileX=i;tileZ=j
       setTiles(i,j).catch(error=>{console.warn(error);tileX=tileZ=NaN})
     }
+    cliffs(x,z,dt)
     rings(x,z)
     const changed=seen!==revision
     seen=revision
     return changed
   }
-  return {heightAt,surfaceAt,pavement:roads.pavement,sand:detail.scan0.value,update,light:v=>uniforms.sunlight.value=v}
+  return {heightAt,surfaceAt,soilAt:createSoil(heightAt,roads),pavement:roads.pavement,sand:detail.scan0.value,update,light:v=>uniforms.sunlight.value=v}
 }
