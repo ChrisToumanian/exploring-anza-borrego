@@ -34,16 +34,17 @@ These groups flag conflicts in a single-height surface. They cannot determine th
 
 ## Repeat the check
 
-Run `python -B scripts/rim-audit.py` at the repository root with laspy, lazrs, NumPy, SciPy and rasterio. The [read-only script](../scripts/rim-audit.py) uses the cached D24 tile `11SNS582651` in both LPC LAZ and OPR TIFF formats and `public/land/gorge2.bin`. It performs no downloads. These baseline figures describe the original grid with SHA-256 `dcb1e449e6c071d1157717b50a6e396f86caa63f9a55499797e520965a88194a`. The same script checks the newer upper mesh and patched floor separately.
+Run `python -B scripts/rim-audit.py
+python -B scripts/side-audit.py` at the repository root with laspy, lazrs, NumPy, SciPy and rasterio. The [read-only script](../scripts/rim-audit.py) uses the cached D24 tile `11SNS582651` in both LPC LAZ and OPR TIFF formats and `public/land/gorge2.bin`. It performs no downloads. These baseline figures describe the original grid with SHA-256 `dcb1e449e6c071d1157717b50a6e396f86caa63f9a55499797e520965a88194a`. The same script checks the newer upper mesh and patched floor separately.
 
 ## Separating the shelf from the wash
 
 [Before reconstruction](screenshots/fish-creek-south.jpg) · [Same camera with the two layers](screenshots/southern-shelf.jpg) · [Approach in motion](screenshots/shelf-drive.jpg)
 
-The [generator](../scripts/shelves.py) examines eight USGS D24 LAZ tiles. For the production grouping it links pairs by plan distance and both elevations, so two levels stacked over each other stay separate. Four groups contain at least 60 pairs. They yield four additional rock surfaces and three corrections to the wash. The uppermost group has a sloping tier under it that was left alone. The browser requests one 2,355,076 byte file within 850 m of the area.
+The [generator](../scripts/shelves.py) examines eight USGS D24 LAZ tiles. For the production grouping it links pairs by plan distance and both elevations, so two levels stacked over each other stay separate. Four groups contain at least 60 pairs. They yield four additional rock surfaces and three corrections to the wash. The uppermost group has a sloping tier under it that was left alone. The browser requests one 4,182,166 byte file within 850 m of the area.
 
 - The 1,026 floor corrections are conservative cuts on the half-metre grid. Estimate a lower level from nearby ground points, allow 10 cm above the fitted floor, close small gaps and fade with distance from evidence. Transfer these values to the GPU and the wheel and camera queries only after validating the entire supplemental file.
-- Estimate the top separately, rejecting outliers in the vertical direction. A 12.5 cm volumetric grid fills the unobserved recess. Joining the plan of the lip to the cliff before closing small gaps prevents a thin hanging slab. A depth-dependent setback and worn bed edges shape the underside. Isolated pieces are discarded. The triangles are simplified and packed to the nearest millimetre. The final file holds 98,348 triangles. The survey does not resolve the shape of the underside or the individual fractures.
+- Estimate the top separately, rejecting outliers in the vertical direction. A volumetric grid with twelve cells per metre fills the unobserved recess. Joining the plan of the lip to the cliff before closing small gaps prevents a thin hanging slab. [Side returns and local rock profiles](side-fit.md) guide the shape below the rim. Isolated pieces are discarded. The triangles are simplified and packed to the nearest millimetre. The final file holds 305,440 triangles. The survey does not resolve the shape of the underside or the individual fractures.
 - Trace 48 directions per sample in four 96³ volumes. Save both coverage and the horizontal direction of the blocked sky, so a face looking out into the wash stays lit. The [terrain shader](../src/clipmap.js) samples this field in world space. The headlamps still illuminate the shaded recess. The [camera](../src/shelves.js) checks nearby triangles in 3D and can pass beneath the lip.
 
 ### Fit to the source points
@@ -52,12 +53,13 @@ The 9.5 m strip defined above was checked by intersecting the packed mesh with v
 
 | Layer | Points | Median absolute error before | Median after | 90th percentile after | Largest after |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Rim above 148 m | 131 | 2.944 m | 0.037 m | 0.749 m | 1.809 m |
-| Floor below 136 m | 33 | 11.053 m | 0.100 m | 0.117 m | 0.144 m |
+| Rim above 148 m | 131 | 2.944 m | 0.035 m | 0.744 m | 1.809 m |
+| Floor below 136 m | 33 | 11.053 m | 0.100 m | 0.117 m | 0.145 m |
 
 With the [point cloud inputs](point-cloud.md), scikit-image and fast-simplification 0.2.0 installed, run these commands from the project root. The audit also needs the matching 582651 OPR tile under `.cache`. Generated point caches must be refreshed when the route or filter changes.
 
 ```powershell
+python scripts/wash-volume.py --extract-only
 python scripts/shelves.py --output public/land/cliffs/shelves.bin
 python -B scripts/rim-audit.py
 node --test tests/shelves.test.js

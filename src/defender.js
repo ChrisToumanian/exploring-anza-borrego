@@ -13,6 +13,74 @@ const wheelNodes=[[6,8,10],[13,15,17],[20,22,24],[27,29,31]]
 
 import {finishPaint} from './paint.js'
 
+// The converted body has no baked occlusion texture. Use the measured gaps in
+// the supplied sheet metal and the same local HDR capture as the varnish.
+function bodyEnamel(m,scan){
+  finishPaint(m,scan)
+  const prepare=m.onBeforeCompile,key=m.customProgramCacheKey()
+  m.customProgramCacheKey=()=>key+'-panels'
+  m.clearcoatRoughness=.12
+  m.onBeforeCompile=(shader,renderer)=>{
+    prepare.call(m,shader,renderer)
+    shader.fragmentShader=shader.fragmentShader
+      .replace('#include <lights_fragment_end>',`
+        // A broad cubemap footprint gives each panel some of the light
+        // reflected off the opposing cliff. Retain the prefiltered sky.
+        vec3 panelN=inverseTransformDirection(geometryNormal,viewMatrix);
+        vec3 bounce=textureLod(surroundings,panelN,5.75).rgb;
+        irradiance=mix(irradiance,PI*min(bounce,vec3(.94)),.18);
+        vec3 panelRay=inverseTransformDirection(reflect(-geometryViewDir,geometryNormal),viewMatrix);
+        float panelMip=clamp(log2(96.*material.roughness*material.roughness),0.,6.);
+        radiance=mix(radiance,textureLod(surroundings,panelRay,panelMip).rgb,.36);
+        #include <lights_fragment_end>
+      `)
+      .replace('#include <aomap_fragment>',`
+        #include <aomap_fragment>
+        // The front gap follows the inclined A-pillar above the beltline.
+        // Attenuate the indirect light just inside the rolled edges. As the
+        // footprint widens in the distance the narrow recess loses contrast.
+        float py=bodyPoint.y,pz=bodyPoint.z;
+        float frontGap=-.479-.013*clamp(py-.624,0.,.69)+.476*max(0.,py-1.321);
+        float backGap=.403-.020*clamp(py-.624,0.,.55)-.009*max(0.,py-1.174);
+        float door=max(max(frontGap-pz,pz-backGap),max(.624-py,py-1.788));
+        float footprint=fwidth(door);
+        float joint=(1.-smoothstep(.003,.016+.4*footprint,abs(door)))*.016/(.016+footprint);
+        float sidePanel=smoothstep(.68,.72,abs(bodyPoint.x));
+        float gutter=1.-smoothstep(.005,.067,abs(py-1.79));
+        float spare=length(bodyPoint.xy-vec2(.083,1.174));
+        float carrier=smoothstep(1.71,1.80,pz)*(1.-smoothstep(.35,.49,spare));
+        float lowPanel=(1.-smoothstep(.50,1.55,py))*(1.-smoothstep(.04,.68,panelN.y));
+        float exposure=clamp(1.-sidePanel*(.24*joint+.14*gutter)-.29*carrier-.145*lowPanel,.54,1.);
+        reflectedLight.indirectDiffuse*=exposure;
+        float panelNV=saturate(dot(geometryNormal,geometryViewDir));
+        reflectedLight.indirectSpecular*=computeSpecularOcclusion(panelNV,exposure,material.roughness);
+        #ifdef USE_CLEARCOAT
+          clearcoatSpecularIndirect*=sqrt(exposure);
+        #endif
+      `)
+  }
+}
+
+// Only the exposed plastic lips beside the painted arches collect this dust.
+// Mirrors, window trim and grille share the material.
+function archDust(m){
+  m.customProgramCacheKey=()=> 'defender-arch-dust'
+  m.onBeforeCompile=shader=>{
+    const varying='varying float archDeposit;\n'
+    shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      float edge=smoothstep(.811,.884,abs(position.x));
+      float archRadius=length(vec2(abs(position.z)-1.189,position.y-.392));
+      archDeposit=edge*(1.-smoothstep(.69,.79,archRadius))
+        *(.028+.068*(1.-smoothstep(.56,1.17,position.y)));
+    `)
+    shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.224,.149,.097),archDeposit);
+    `)
+  }
+}
+
 // The lamp meshes include the indicators. Restrict the illuminated region
 // to the original round headlights, rear running lamps and reversing light.
 function lens(material,kind,brake,reverse) {
@@ -245,7 +313,8 @@ export function rigDefender(scene,heightAt,scan) {
     triangles+=g.index.count/3
     let m=src.material
     if(!prepared.has(m)){
-      if(m.name==='BodyColour_Mat1')finishPaint(m,scan)
+      if(m.name==='BodyColour_Mat1')bodyEnamel(m,scan)
+      if(m.name==='PlasticRoughBlack_Y_Mat1')archDust(m)
       if(m.name.startsWith('RAM_1500TRX'))dustTyre(m)
       if(m.name==='wheelWheel_Customisable_A_Mat1')reflectedMetal(m,true)
       if(m.name==='DefenderMirror_Mat1')reflectedMetal(m,false)

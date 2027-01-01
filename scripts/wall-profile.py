@@ -26,8 +26,8 @@ def grid():
         layers.append(h if j == 2 else h[:-1])
     data = zlib.decompress((land / 'cliffs/shelves.bin').read_bytes())
     version, _, count = struct.unpack_from('<III', data)
-    if version != 4:
-        raise ValueError('Expected version 4 shelves')
+    if version not in (4, 5):
+        raise ValueError('Expected version 4 or 5 shelves')
     x, z, h = np.frombuffer(data, '<u2', count*3, 12).reshape(-1, 3).T
     np.minimum.at(layers[2], (z, x), h/64)
     return np.vstack(layers)

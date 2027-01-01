@@ -51,3 +51,11 @@
 - Checked rock color, shading and geometry separately in local Chrome. Repaired overly sharp joints in direct sun and reduced the stretched dark grooves on the lower walls. [Earlier view](screenshots/recess-before.jpg), [same position after](screenshots/recess-after.jpg) and [driving alongside the shelf](screenshots/recess-drive.jpg). Some vertical streaks remain. Compare the lower contour and the shape of the overhang against DSC_1916 before extending inferred geometry.
 - Updated [gravel placement, chipped blocks and tire contact](desert.md). Verified acceleration, camera orbit and wheel contact beside the shelf and the local production preview at the anticline, including Escape pause and resume. Engine audio and shift timing are unchanged.
 - All 102 tests passed. The local ZIPFX build succeeded with the existing JavaScript chunk-size warning. No publication.
+
+## January 1, 2027 · Rock between the surveyed lip and wash
+
+- [Rebuilt four Fish Creek shelves](side-fit.md) with 881 candidate side returns, variable beds and short fractures. The [two-view study](shelf-photos.md) supplied proportions for missing rock. Those frames have no GPS tags. The original anticline and the 1,026 floor corrections remain in place.
+- Compared the packed geometry with the same 881 points. The median distance fell from 0.926 to 0.132 m. Withholding 1.5 m strips from the side fit in four separate reconstructions gave a median of 0.291 m. The largest remaining uncertainty is on the high tier.
+- Cast short rays for shading inside the joints, welded edges after packing, and checked that every open edge stays inside the terrain. The [Chrome capture](screenshots/survey-beds.jpg) shows the reconstructed lip above the [updated Defender paint](defender-design.md). There are still some vertical streaks on the lower bank.
+- Checked camera orbit, tyre contact and acceleration in local Chrome at the ledge. Verified the anticline spawn, Escape controls and acceleration in the local production preview. All 107 tests passed. The local build succeeded with the existing JavaScript chunk-size warning. ZIPFX remains unpublished.
+- The [next survey target](outcrop-sites.md) is the east wall by Elephant Trees. It has 1,745 repeated upper hits and a clear gap between outcrops. Keep that gap and preserve the floor height where it already agrees with the lower points.

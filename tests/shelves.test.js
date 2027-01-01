@@ -91,8 +91,21 @@ test('the shelf reduces skylight below the overhang and leaves the open air unsh
   // Five metres above the floor, the fitted overhang occludes sky.
   assert.ok(sample(32686,141,-1217)>30)
   assert.equal(sample(32686,162,-1217),0)
-  // The most oblique rays can still hit the edge 7 m to the west.
-  assert.ok(sample(32699,139,-1217)<=2)
+  // Side returns extend the edge close enough to occlude a few
+  // oblique rays here. Compare against the packed faces independently,
+  // allowing for quantisation, spatial filtering and the 16–20 m fade.
+  const eye=new Vector3(32699,139,-1217)
+  let hits=0
+  for(let i=0;i<96;i++){
+    const dy=(i+.5)/96,r=Math.sqrt(1-dy*dy),a=i*2.39996323
+    const dir=new Vector3(r*Math.cos(a),dy,r*Math.sin(a))
+    if(new Raycaster(eye,dir,.15,12).intersectObject(mesh,false).length)hits++
+  }
+  const t=Math.min(1,Math.max(0,(Math.abs(eye.x-block.x)-16)/4))
+  const predicted=hits/96*(1-t*t*(3-2*t))
+  const baked=sample(eye.x,eye.y,eye.z)/127
+  assert.ok(hits>0&&hits<10&&baked>0&&Math.abs(predicted-baked)<.025)
+  assert.ok(sample(32700,139,-1217)<=2)
   assert.equal(sample(32702,139,-1217),0)
 })
 
@@ -113,6 +126,58 @@ test('the Defender can follow the wash under the lip while the camera orbits',()
     assert.ok(!state.airborne&&Math.abs(state.roll)<.17&&Math.abs(state.pitch)<.17)
   }
   assert.ok(travelled>=8,'wash is blocked')
+})
+
+test('short-range rock visibility is continuous with exposed stone and reaches into cracks',()=>{
+  assert.equal(new DataView(buf).getUint32(0,true),5)
+  for(const {geo} of blocks){
+    const {position,cavity}=geo.attributes
+    assert.ok(cavity.normalized)
+    assert.equal(cavity.count,position.count)
+    let open=0,recessed=0
+    for(let i=0;i<position.count;i++){
+      const v=cavity.getX(i)
+      assert.ok(v>=0&&v<=1)
+      open+=v<.02
+      recessed+=v>.20
+    }
+    assert.ok(open>position.count*.2&&recessed>position.count*.03)
+  }
+})
+
+test('irregular bed faces preserve a full roof clearance above the low survey strip',()=>{
+  // Follow the observed 9.5 m strip where the LiDAR resolves both heights.
+  for(let t=0;t<=9.5;t+=.25){
+    const x=32682.93+t*.6,z=-1211.65-t*.8
+    for(const outward of [0,.15,.3]){
+      const px=x+outward*.8,pz=z+outward*.6
+      for(const hit of ray(px,pz)){
+        assert.ok(hit.point.y-terrain(px,pz)>2.45,'low shelf at '+t)
+      }
+    }
+  }
+})
+
+test('the entire exposed shelf boundary stays buried across oblique terrain cells',()=>{
+  for(const {geo,x,z} of blocks){
+    const p=geo.attributes.position,idx=geo.index.array
+    const keys=new Map()
+    for(let j=0;j<idx.length;j+=3)for(let i=0;i<3;i++){
+      const a=idx[j+i],b=idx[j+(i+1)%3]
+      const key=Math.min(a,b)*p.count+Math.max(a,b)
+      keys.set(key,(keys.get(key)??0)+1)
+    }
+    const q=new Vector3(),r=new Vector3(),mid=new Vector3()
+    for(const [key,count] of keys)if(count===1){
+      q.fromBufferAttribute(p,Math.floor(key/p.count))
+      r.fromBufferAttribute(p,key%p.count)
+      for(let k=0;k<=8;k++){
+        mid.lerpVectors(q,r,k/8)
+        const depth=terrain(x+mid.x,z+mid.z)-mid.y
+        assert.ok(depth>.14,'open edge at '+[x+mid.x,mid.y,z+mid.z]+' overlap '+depth)
+      }
+    }
+  }
 })
 
 test('invalid data cannot partially cut open the gorge',()=>{

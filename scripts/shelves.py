@@ -8,6 +8,7 @@ import struct
 import numpy as np
 import laspy
 import fast_simplification
+from strata import side_field, side_samples, vertex_cover, restore_planes
 from scipy.ndimage import map_coordinates, gaussian_filter, distance_transform_edt, grey_closing
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
@@ -122,7 +123,7 @@ def carve(dem,group,points):
     dem[row[use],col[use]]=packed/64
     return list(zip(col[use],row[use]-6144,packed))
 
-def shelter(solid,x,y,z,origin):
+def shelter(solid,x,y,z,origin,step):
     # A small volume per shelf measures how much of the upper hemisphere
     # is blocked by the part that projects out beyond the height grid.
     # Cast from each cell through the volume. Use equal solid-angle bands
@@ -130,7 +131,7 @@ def shelter(solid,x,y,z,origin):
     side=96
     spacing=.4375
     local=(np.arange(side)+.5-side/2)*spacing
-    pos=[(local+offset-base)/.125 for offset,base in zip(origin,(x,y,z))]
+    pos=[(local+offset-base)/step for offset,base in zip(origin,(x,y,z))]
     ix=np.meshgrid(*pos,indexing='ij',sparse=False)
     rock=map_coordinates(solid,ix,order=1,mode='constant',cval=-2.)>0.
     cover=np.zeros(rock.shape,'f4')
@@ -160,11 +161,12 @@ def shelter(solid,x,y,z,origin):
         result[:,:,:,i]=np.rint(v*127 if not i else 128+v*384).clip(0,255)
     return result.transpose(2,1,0,3).tobytes()
 
-def ledge(paths,group,dem):
+def ledge(paths,group,dem,*,side=None,lighting=True):
     # Each group has two independently observed heights at approximately
     # the same horizontal location. Extend upper observations sideways only
     # where neighboring returns actually support this second sheet.
-    step=.125
+    step=1/12
+    scale=.125/step
     lo=group.min(axis=0)
     hi=group.max(axis=0)
     samples=[]
@@ -195,43 +197,34 @@ def ledge(paths,group,dem):
     median=np.median(y,axis=2)
     w=np.exp(-5*(delta**2-delta[:,:,:1]**2))*smooth(-1.,-.14,y-median[:,:,None])
     top=(w*y).sum(2)/w.sum(2)
-    top=gaussian_filter(top,1.05)
+    top=gaussian_filter(top,1.05*scale)
     # Signed distance across the rim. The shell closes beneath the
     # observed surface. Its hidden underside is inferred, never promoted
     # to a vehicle elevation sample.
-    inside=gaussian_filter((delta[:,:,0]<.285).astype('f4'),2.15)>.49
+    inside=gaussian_filter((delta[:,:,0]<.285).astype('f4'),2.15*scale)>.49
     groundY=surface(x,z)
     # Connect the lip to the rock behind it. Occlusion often leaves a
     # strip up to 2 metres wide with neither upper nor lower side hits.
     # Closing the plan together with the cliff mass prevents a thin,
     # unattached curtain of rock where the underside rolls back.
     inside|=groundY>floor+4.
-    pad=18
+    pad=int(18*scale)
     padded=np.pad(inside,pad,mode='edge')
     closed=distance_transform_edt(distance_transform_edt(~padded)*step<=1.65)*step>1.65
     inside=closed[pad:-pad,pad:-pad]
     margin=(distance_transform_edt(inside)-distance_transform_edt(~inside))*step
-    margin=gaussian_filter(margin,1.25)
-    reach=gaussian_filter(d[:,:,0],1.65)
+    margin=gaussian_filter(margin,1.25*scale)
+    reach=gaussian_filter(d[:,:,0],1.65*scale)
+    # Do not taper the roof below shelf-side observations outside the
+    # narrow band of paired ground returns. Relax only the downward taper.
+    if side is None:side=side_samples(paths,group)
+    if len(side):
+        near=cKDTree(side[:,[0,2]]).query(plan)[0]
+        reach-=np.maximum(0.,reach-1.12-1.24*near)*(1.-smooth(3.14,4.48,reach))
     sink=smooth(1.3,4.3,reach)
     top-=sink*np.maximum(0.,top-groundY+.63)
-    bottom=floor+np.maximum(4.35,(top-floor)*(.34-.166*smooth(0.,2.,margin)))
-    yy=axis(np.min(floor)+3,np.max(top)+.6)
-    h=yy[None,:,None]
-    def field(q):return q[:,None,:]
-    # Recess the unobserved underside. The measured upper rim has the
-    # largest lateral extent and meets the supported surface from below.
-    depth=np.maximum(0,field(top)-h)
-    ratio=depth/np.maximum(1.,field(top-bottom))
-    # Shape the inferred recess around the observed rim. The worn beds
-    # recede unevenly. Avoid moving either the top or the wash samples.
-    position=x*.61-z*.79
-    bed=h+field(.155*x-.05*z+.16*np.sin(position*1.34))
-    scallop=.089*np.sin(3.33*bed)+.048*np.sin(7.72*bed+field(.56*position))
-    scallop+=.14*np.sin(field(position*1.77)+.47*bed)
-    edge=field(margin)+.02-(.68*ratio+1.65*ratio*ratio)+scallop*smooth(.08,1.2,depth)
-    solid=np.minimum(np.minimum(field(top)-h,h-field(bottom)),np.minimum(edge,field(4.52-reach)))
-    solid=gaussian_filter(solid.astype('f4'),.95)
+    yy=axis(np.min(floor)+1.5,np.max(top)+.6)
+    solid=side_field(side,group,x,z,yy,floor,top,groundY,margin,reach,step)
     if np.max(solid)<=0:return
     vertices,faces,_,_=marching_cubes(solid,0.,spacing=(step,step,step),allow_degenerate=False)
     v=vertices.astype('f8')+np.array([xx[0],yy[0],zz[0]])
@@ -242,6 +235,10 @@ def ledge(paths,group,dem):
     # Cull triangles buried more than 1.35 m under the base terrain. Retain
     # a generous overlap so the geometry remains sealed at clipmap changes.
     buried=v[:,1]+1.35<surface(v[:,0],v[:,2])
+    # A long simplified edge can cross an oblique recess even if its
+    # endpoints are fully buried. Leave a horizontal safety margin too.
+    for dx,dz in ((.22,0.),(-.22,0.),(0.,.22),(0.,-.22)):
+        buried &= v[:,1]+.45<surface(v[:,0]+dx,v[:,2]+dz)
     faces=faces[~np.all(buried[faces],axis=1)]
     if len(faces)==0:return
     # Remove islands without a substantial attachment to the terrain.
@@ -256,22 +253,37 @@ def ledge(paths,group,dem):
     # Reduce the uniform lattice on gently curved or planar regions.
     # The camera tests actual triangles, including the larger planar ones.
     offset=v[selected].mean(0)
-    reduced,f=fast_simplification.simplify(v[selected]-offset,indices.reshape(-1,3).astype('i4'),target_reduction=.73)
+    reduced,f=fast_simplification.simplify(v[selected]-offset,indices.reshape(-1,3).astype('i4'),target_reduction=.743)
+    ix=((reduced+offset)[:,[0,2]]-[xx[0],zz[0]])/step
+    depth=map_coordinates(top,ix.T,order=1,mode='nearest')-(reduced+offset)[:,1]
+    reduced=restore_planes(reduced,f,depth)
+    if not lighting:
+        return reduced+offset,f,changes,b'',np.zeros(len(reduced),'u1')
     center=np.round((reduced+offset).mean(0))
-    extra=np.minimum(solid,h-field(groundY))
-    shade=shelter(extra,xx[0],yy[0],zz[0],center)
-    return reduced+offset,f,changes,shade
+    extra=np.minimum(solid,yy[None,:,None]-groundY[:,None,:])
+    shade=shelter(extra,xx[0],yy[0],zz[0],center,step)
+    contact=vertex_cover(solid,[xx[0],yy[0],zz[0]],step,reduced+offset,f)
+    print('near occlusion',np.percentile(contact,[1,50,90,99]),flush=True)
+    return reduced+offset,f,changes,shade,contact
 
-def encode(v,f):
+def encode(v,f,contact):
     # Millimetres relative to a per-mesh origin. The whole file is deflated.
     center=np.round(v.mean(axis=0)).astype('<i4')
     q=np.rint((v-center)*1000)
     if np.max(abs(q))>32767 or len(q)>=65536:raise ValueError('split shelf')
-    # Millimetre rounding can collapse a sliver into a line. These faces
-    # are invisible but break closest-point calculations in the camera.
+    # Weld vertices that coincide at millimetre precision. Distinct
+    # normals at one position can pull a tiny crack open in the vertex
+    # shader even when the undisplaced geometry looks closed.
+    q,weld=np.unique(q,axis=0,return_inverse=True)
+    weld=weld.ravel()
+    contact=np.rint(np.bincount(weld,weights=contact)/np.bincount(weld)).astype('u1')
+    f=weld[f]
+    # Remove degenerate faces and both sides of a vanishing sliver.
     a,b,c=q[f].transpose(1,0,2)
     f=f[np.any(np.cross(b-a,c-a)!=0,axis=1)]
-    return struct.pack('<3iII',*center,len(q),len(f))+q.astype('<i2').tobytes()+f.astype('<u2').tobytes()
+    _,ids,counts=np.unique(np.sort(f,axis=1),axis=0,return_inverse=True,return_counts=True)
+    f=f[counts[ids.ravel()]==1]
+    return struct.pack('<3iII',*center,len(q),len(f))+q.astype('<i2').tobytes()+f.astype('<u2').tobytes(),contact
 
 if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
@@ -285,11 +297,12 @@ if __name__=='__main__':
         if len(g)<60:continue
         mesh=ledge(paths,g,dem)
         if mesh is None:continue
-        vertices,faces,changes,shade=mesh
+        vertices,faces,changes,shade,contact=mesh
         print('floor',len(changes),'median,range',np.median(g[:,3]),np.ptp(g[:,3]))
         edits.extend(changes)
         print('mesh',j,len(g),len(vertices),len(faces),vertices.min(0).round(1),vertices.max(0).round(1))
-        blocks.append(encode(vertices,faces)+shade)
-    body=struct.pack('<III',4,len(blocks),len(edits))+np.asarray(edits,dtype='<u2').tobytes()+b''.join(blocks)
+        body,contact=encode(vertices,faces,contact)
+        blocks.append(body+shade+contact.tobytes())
+    body=struct.pack('<III',5,len(blocks),len(edits))+np.asarray(edits,dtype='<u2').tobytes()+b''.join(blocks)
     args.output.write_bytes(zlib.compress(body,9))
     print(args.output,args.output.stat().st_size)

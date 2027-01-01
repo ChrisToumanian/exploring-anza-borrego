@@ -36,6 +36,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
     shader.uniforms.skySun={value:sunset}
     Object.assign(shader.uniforms,uniforms)
     shader.vertexShader=`
+      attribute float cavity;
       uniform highp sampler3D shelfShade;
       uniform vec3 shelfOrigin[4];
       varying float skylight;
@@ -84,7 +85,9 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         vec3 objectNormal = relief(q,altitude,gridStep,edge);
         if(upper){
           objectNormal=normalize(normal);
-          vLight.y=clamp(.90+.20*objectNormal.y,.66,1.06);
+          // Baked visibility reaches inside narrow joints below the
+          // resolution of the broader sky visibility volume.
+          vLight.y=clamp(.92+.20*objectNormal.y,.68,1.06)*max(.44,1.-1.34*cavity);
         }
         vStone=vGround-wallOrigin;
         vRise=3.;
@@ -150,7 +153,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
           float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=objectNormal*(laser+fine+gap)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
-          if(upper)offset=objectNormal*(fine*.81);
+          if(upper)offset=objectNormal*(fine*.37);
           vGround+=offset;
           vStone+=offset;
         }

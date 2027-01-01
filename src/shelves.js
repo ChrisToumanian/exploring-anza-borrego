@@ -10,7 +10,7 @@ export function readShelves(buffer){
   const word=()=>{offset+=4;return data.getInt32(offset-4,true)}
   const version=word(),count=word()
   const changes=word()
-  if(version!==4||count!==4||changes<0||changes>8192)throw Error('Invalid shelf header')
+  if((version!==4&&version!==5)||count!==4||changes<0||changes>8192)throw Error('Invalid shelf header')
   const floor=[]
   for(let i=0;i<changes;i++){
     const col=data.getUint16(offset,true),row=data.getUint16(offset+2,true)
@@ -46,6 +46,9 @@ export function readShelves(buffer){
     blocks.push({geo,x,y,z})
     shelter.set(new Uint8Array(buffer,offset,stride),i*stride)
     offset+=stride
+    const shade=version===5?new Uint8Array(buffer,offset,n).slice():new Uint8Array(n)
+    geo.setAttribute('cavity',new T.BufferAttribute(shade,1,true))
+    if(version===5)offset+=n
   }
   if(offset!==buffer.byteLength)throw Error('Trailing shelf data')
   return {blocks,floor,shelter}
@@ -114,6 +117,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
   let pending=false,cooldown=0
   const surfaces=[]
   const boxes=[]
+  const bounds=new T.Box3(),sample=new T.Vector3()
   async function load(){
     const response=await fetch(import.meta.env.BASE_URL+'land/cliffs/shelves.bin',{cache:cooldown?'reload':'default'})
     if(!response.ok)throw Error('Missing upper shelf data')
@@ -128,6 +132,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
     for(const block of blocks){
       const mesh=new T.Mesh(block.geo,material)
       mesh.position.set(block.x,0,block.z)
+      bounds.union(block.geo.boundingBox.clone().translate(mesh.position).expandByScalar(.6))
       mesh.receiveShadow=true
       mesh.name='Fish Creek upper surface '+surfaces.length
       scene.add(mesh)
@@ -146,7 +151,7 @@ export function shelves(scene,material,restoreFloor,uniforms){
     for(const mesh of surfaces)mesh.visible=(x-mesh.position.x)**2+(z-mesh.position.z)**2<640**2
   }
   function distance(x,y,z){
-    if(y<139||x<32568||x>32694||z<-1234||z>-1108)return Infinity
+    if(!bounds.containsPoint(sample.set(x,y,z)))return Infinity
     let d=Infinity
     for(const f of boxes)d=Math.min(d,f(x,y,z))
     return d

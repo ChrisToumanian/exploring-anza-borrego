@@ -75,12 +75,12 @@ def skyline(rim, game):
               np.unique(rim[keep, 3]).astype(int))
 
 
-def compare(rim, lower, game, packed):
+def compare(rim, lower, game, packed, shelves):
     # Compare the original measurements to the actual compact triangles
     # with vertical rays. Keep geometry and floor errors separate.
-    data = zlib.decompress((ROOT / 'public/land/cliffs/shelves.bin').read_bytes())
+    data = zlib.decompress(shelves.read_bytes())
     version, count, n = struct.unpack_from('<III', data)
-    assert version == 4 and count == 4
+    assert version in (4, 5) and count == 4
     edits = np.frombuffer(data, '<u2', count=3*n, offset=12).reshape(-1, 3)
     b = 12 + 6*n
     for block in range(count):
@@ -89,7 +89,7 @@ def compare(rim, lower, game, packed):
         v = np.frombuffer(data, '<i2', count=3*nv, offset=b).reshape(-1, 3)*.001 + [x,y,z]
         b += 6*nv
         faces = np.frombuffer(data, '<u2', count=3*nf, offset=b).reshape(-1, 3)
-        b += 6*nf + 4*96**3
+        b += 6*nf + 4*96**3 + (nv if version == 5 else 0)
         if block == 1:
             a, d, e = v[faces].transpose(1, 0, 2)
     assert b == len(data)
@@ -116,7 +116,7 @@ def compare(rim, lower, game, packed):
                         error.max()], 4), sum(error < .5))
 
 
-def audit():
+def audit(shelves):
     cloud = observations()
     opr, game, packed = heights()
     plan = cloud[:, [0, 2]]
@@ -135,7 +135,7 @@ def audit():
         print(sample.__name__, 'median deficit, count over 3 m', round(np.median(drop), 2), sum(drop > 3))
     skyline(rim, game)
     lower = cloud[(along >= 0) & (along < 9.5) & (out >= -.5) & (out < .65) & (cloud[:,1] < 136)]
-    compare(rim, lower, game, packed)
+    compare(rim, lower, game, packed, shelves)
 
     a, b = cKDTree(plan).query_pairs(.2, output_type='ndarray').T
     dy = cloud[a, 1] - cloud[b, 1]
@@ -153,4 +153,7 @@ def audit():
 
 
 if __name__ == '__main__':
-    audit()
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--shelves', type=Path, default=ROOT / 'public/land/cliffs/shelves.bin')
+    audit(parser.parse_args().shelves)
