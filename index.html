@@ -3,9 +3,10 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#8ca4b5">
+  <meta name="theme-color" content="#211921">
   <link rel="icon" href="data:,">
-  <title>Anza Borrego · Fish Creek Wash</title>
+  <title>Exploring Anza Borrego</title>
+  <link rel="stylesheet" href="/src/loading.css">
   <style>
     html,body,#world {margin:0; display:block; width:100%; height:100%; overflow:hidden}
     body {background:linear-gradient(#526687,#f7c595 54%,#b99276 55%,#755241);font:13px/1.5 system-ui; color:white}
@@ -14,10 +15,35 @@
     #sources {position:absolute;left:50%;transform:translateX(-50%);width:max-content;max-width:70vw;top:16px;text-align:center;text-shadow:0 1px 4px #000,0 0 2px #000;opacity:1;transition:opacity 1s}
     a {color:inherit}
     .ready #sources {transition-delay:6s;opacity:0;pointer-events:none}
-    #error {position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);background:#28211dce;padding:1.2rem;max-width:36rem}
   </style>
 </head>
 <body>
+<section id="loading" aria-labelledby="loading-title">
+  <!-- Five ridgelines traced from the game's elevation grid, looking west
+       from Carrizo Badlands Overlook. Each depth band has its own relief. -->
+  <svg aria-hidden="true" viewBox="0 0 1200 800" preserveAspectRatio="none">
+    <defs>
+      <linearGradient id="foothills" x1="0" y1="0" x2="0" y2="1">
+        <stop stop-color="#30202a"/>
+        <stop offset="1" stop-color="#141319"/>
+      </linearGradient>
+    </defs>
+    <path fill="#be6860" d="M0 273l15-5 11 1 32-4 27 1 7-2 38 2 19-8 13 2 8-4 11-1 14-14 4 2 6-3 11 2 6-5 6 5 3-4 8-2 9-7 7 1 8-10 5-1 28 6 14-2 27 4 4-2 15 1 8-5 10 2 16-5 10 2 19-2 9 1 8 5 15 1 4 7 12-9 36-2 6 5 2-2 11 4 11 15 8-1 15 8 16-1 9-4 9 15 6 5 3-4 6 2 5-4 4 3 5 0 10 10 17 5 11-7 5 6 3 0 2 5 5 0 4 6 6-3 4 7 4-1 12 16 9 2 5-5 15 9 5-6 7-1 8 8 5-4 11 9 12-1 14 6 18-6 5-7 8-5 16-3 19 18 10-1 6 8 10-3 16 8 6-6 4 1 4-4 11 0 6-3 5 2 8-5 8 2 7-3 6 3 21-19 4 1 24-17 12-3 4-6 12 5 7-2 5 2 7-4 10 6 5-4 6 2 3-5 12 5 3-2 4 3 25 34 7 0 8 8 10-3 8 5 7 2 3-2 7 3 8-4 8 7 4 0V800H0Z"/>
+    <path fill="#97515a" d="M0 276l23 2 83-6 37 4 27-6 3 3 7-1 3 2 28-3 8 5 15 2 36-4 6 4 6-5 5 1 7-4 8 7 15 1 5-3 29 1 13-6 18 5 10-5 13 1 17-8 9 7 14 2 11 7 8-2 8 6 10 0 16 5 12-1 6 4 14 3 15-1 10 3 19 0 8-4 4 5 13 1 10 5 11-12 6 1 3-2 5 1 5 6 9 5 10 1 12 11 15-3 11-8 24 7 17 0 30 17 14-3 9 5 16 0 18-4 3 2 19-8 5 2 11-1 11 8 6-2 8 6 41 5 12 11 11 4 11 9 19 0 41-6 28-1 7 2 4-3 16 2 14-4 7 3 19-2 83 2V800H0Z"/>
+    <path fill="#673849" d="M0 283l15 4 2-2 17 8 11-1 12-9 10 5 17-9 26 1 18 13 17 1 8-7 12-1 14 3 16 8 18 19 11 7 9-4 5 3 7-6 17-6 13 3 7 6 5-4 6 4 24 3 21-10 40 18 18-9 14 3 11-10 29-11 16 5 7 6 18 1 9 4 9-2 16 9 6-3 39 6 20-5 38 10 19-12 12 3 18-2 17 10 14 4 32-10 16 9 10-3 19 13 10-8 18-7 14 4 12-2 5 3 17 0 24 5 29 23 35 5 80 2 53-6 36 4 22-1 26 6 34-2V800H0Z"/>
+    <path fill="#432b39" d="M0 326l11-7 17-3 9-5 22-3 24 4 79-3 58 5 43 9 21 15 13 5 12-2 26 7 29-5 30 12 17 1 16 7 29 6 13-4 29 15 14-3 10 4 31-2 27 9 33 1 34 7 33 0 12-4 52-5 14-5 24-3 25 6 68 4 46 14 113 3 26-17 9 0 5 4 44 14 66 1 16-10V800H0Z"/>
+    <path fill="url(#foothills)" d="M0 372l60-8 16 6 13-1 18 5 13-1 22 18 26 10 10-3 29 8 18 0 37 9 9 10 12 5 5 5 23 7 7-6 25 2 6 3 54 1 19-11 4 1 14-10 14-1 30 5 29-1 74-9 14-4 24-1 42-12 29 0 81-12 155-12 61-14 54 4 15 6 7 8 10-14 26-19 10-1 11 15 13 4 15-9 8-1 15-13 9-1 14-19V800H0Z"/>
+  </svg>
+  <div class="loading-content">
+    <h1 id="loading-title"><span>Exploring</span> Anza Borrego</h1>
+    <div class="loading-status">
+      <label for="loading-progress">Loading</label>
+      <progress id="loading-progress" max="1" value="0"></progress>
+      <span id="loading-percent" aria-hidden="true">0%</span>
+    </div>
+    <div id="error" hidden role="alert"></div>
+  </div>
+</section>
 <canvas id="world" aria-label="Drive in Anza Borrego. WASD or arrows, drag to look, scroll to zoom. Controller triggers and sticks."></canvas>
 <div id="instruments">
   <canvas id="trails" aria-label="Trail map, north up"></canvas>
@@ -46,7 +72,6 @@
 </section>
 <div id="sources">USGS 3DEP · USDA NAIP · Contains modified Copernicus Sentinel data 2025 · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">Trails © OpenStreetMap contributors · ODbL</a><br>
 <a href="https://sketchfab.com/3d-models/1997-land-rover-defender-90-8896fdfcb98542d290c04f198766e61c" target="_blank" rel="noopener">1997 Defender 90 by Ddiaz Design</a> · Modified · <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a></div>
-<div id="error" hidden role="alert"></div>
-<script type="module" src="/src/main.js"></script>
+<script type="module" src="/src/start.js"></script>
 </body>
 </html>

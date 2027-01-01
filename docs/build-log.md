@@ -115,3 +115,9 @@
 - Extended the shared rock material and moving deposit field to [regional trails](regional-stops.md). Changed the [fold edge](screenshots/fold-return.jpg) into a solid return traced into the bank. The right edge still shows a material transition from some views. Preserved the contact profile after smoothing changed the reverse test.
 - Adjusted paint, rough and smooth plastic and depth ordering of the overlapping rear carrier. In packaged Chrome checked the rear, side, Escape twice and driving to 27 mph. No browser errors. All 171 tests passed and the package built with the existing size warning.
 - Subsequently increased geometric displacement by up to 15 cm for poorly sampled shelves above the channel, with related normal and crevice shading. This remains inferred relief. The screenshots predate this last adjustment. No deployment.
+
+## January 1, 2027 · Exploring Anza Borrego opening
+
+- [Opening view in Chrome](screenshots/carrizo-start.jpg). Five bands of mountains follow the local elevation grid looking west from the Carrizo Badlands Overlook. The title, CSS and SVG arrive with the small initial page, before Three.js.
+- The native progress bar counts completed tasks within weighted phases. It covers the initial terrain and photo layers, decoded panoramas, fold, Defender, scrub and first visible frame. A delayed background tile cannot reopen it. Reduced motion skips the fade and a startup error replaces the bar with a message.
+- Verified the local production build at the intended subpath. Observed the progress value change in Chrome and the overlay clear, then paused, resumed and drove with the keyboard. All eight loading and pause checks passed. ZIPFX remains unpublished.

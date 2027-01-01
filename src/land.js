@@ -9,6 +9,7 @@ import {cliffVolume} from './cliff-volume.js'
 import {clipmap} from './clipmap.js'
 import {eye,projector,bendEye,bendProjection} from './tower.js'
 import {applyFloor} from './shelves.js'
+import {loadGroup} from './load-group.js'
 
 const base=import.meta.env.BASE_URL
 const size=2048
@@ -92,7 +93,7 @@ async function materials(){
   return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
 
-export async function createLand(scene,start,renderer) {
+export async function createLand(scene,start,renderer,progress) {
   const decode=decoder()
   const roads=trails()
   roads.update(start.x,start.z)
@@ -119,9 +120,9 @@ export async function createLand(scene,start,renderer) {
   const maps=materials()
   const screeMap=screeData(base).catch(e=>{console.warn('Scree layer unavailable',e);return null})
   const gorge=new Float32Array(3*gorgeSide*gorgeSide)
-  const corridor=Promise.all([0,1,2].map(async i=>{
+  const corridor=[0,1,2].map(async i=>{
     gorge.set(await decode('gorge'+i,gorgeSide),i*gorgeSide*gorgeSide)
-  }))
+  })
   const side=size+1
   const pages=new Float32Array(4*side*side)
   const atlas=heightLayers(pages,side,4)
@@ -179,9 +180,9 @@ export async function createLand(scene,start,renderer) {
   }
   tileX=round(start.x/size)-1
   tileZ=round(start.z/size)-1
-  const [rangeData,sat,detail]=await Promise.all([coarse,satellite,maps,setTiles(tileX,tileZ)])
-  await corridor
-  const loose=await screeMap
+  const [rangeData,sat,detail,loose]=await loadGroup([
+    coarse,satellite,maps,screeMap,setTiles(tileX,tileZ),...corridor
+  ],progress)
   const datum=washDatum(gorge)
   if(loose)addScree(datum,loose)
   const deposits=regionalRock(heightAt,datum,!!loose)

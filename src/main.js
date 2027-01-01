@@ -19,6 +19,7 @@ import {foldMaterial} from './fold-material.js'
 import {inspectionStart} from './inspection.js'
 import {tiltedSlab} from './slab.js'
 import {landmarks} from './landmarks.js'
+import {loadGroup} from './load-group.js'
 
 const start={...startAtFold}
 if(import.meta.env.DEV) {
@@ -34,7 +35,7 @@ if(import.meta.env.DEV) {
   if(view==='rock')Object.assign(start,{x:32901,z:-618,heading:1.5})
   if(view==='road')Object.assign(start,{x:28342.67,z:17793.12,heading:3})
 }
-async function run(){
+export async function run(progress){
   const canvas=document.getElementById('world')
   const renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})
   renderer.shadowMap.enabled=true
@@ -58,13 +59,26 @@ async function run(){
   const film=createFilm(renderer,camera)
   const input=controls(canvas)
   const engine=driveSound()
-  const [land,illuminate]=await Promise.all([createLand(scene,start,renderer),light(scene,renderer)])
+  // The terrain and both panoramas load concurrently. Weight the phases
+  // independently of completion order and reserve the end for rendering.
+  let terrain=0,sky=0
+  const landscape=()=>progress(.08+.40*terrain+.14*sky)
+  landscape()
+  const [land,illuminate]=await Promise.all([
+    createLand(scene,start,renderer,f=>{terrain=f;landscape()}),
+    light(scene,renderer,f=>{sky=f;landscape()})
+  ])
+  progress(.65)
   const {surfaceAt}=land
   const slab=tiltedSlab(scene,land.sand)
   let rockAt=()=>-Infinity
   const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z))
   const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields))
-  const [rover,desert]=await Promise.all([createDefender(ground,land.sand),createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt)])
+  progress(.70)
+  const [rover,desert]=await loadGroup([
+    createDefender(ground,land.sand),
+    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt)
+  ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
@@ -136,11 +150,9 @@ async function run(){
       console.info('Fish Creek Wash ready',stats.calls,'draw calls',stats.triangles,'triangles')
     }
   }
+  progress(.90)
+  // Keep startup errors on the loading screen through the first visible
+  // frame, including the initial reflection capture and terrain upload.
+  while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)))
   renderer.setAnimationLoop(draw)
 }
-run().catch(error=>{
-  console.error(error)
-  const banner=document.getElementById('error')
-  banner.hidden=false
-  banner.textContent='Unable to load the landscape. '+error.message
-})

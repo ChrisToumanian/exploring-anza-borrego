@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
+import {loadGroup} from './load-group.js'
 
 // The centre of the solar disc is at (2457,954) in the 4096 x 2048 capture.
 // Positive Z points south. Nothing in this lighting model advances with time.
@@ -8,9 +9,9 @@ const elevation=Math.PI*(.5-954/2048)
 export const sunset=new THREE.Vector3(Math.cos(bearing),Math.tan(elevation),Math.sin(bearing))
 const sunVector=sunset.clone().normalize()
 
-export async function light(scene,renderer) {
-  const [sky,clouds]=await Promise.all(['sunset','sky'].map(file=>
-    new HDRLoader().loadAsync(import.meta.env.BASE_URL+'materials/'+file+'.hdr')))
+export async function light(scene,renderer,progress) {
+  const [sky,clouds]=await loadGroup(['sunset','sky'].map(file=>
+    new HDRLoader().loadAsync(import.meta.env.BASE_URL+'materials/'+file+'.hdr')),progress)
   clouds.wrapS=THREE.RepeatWrapping
   sky.mapping=THREE.EquirectangularReflectionMapping
   sky.wrapS=THREE.RepeatWrapping
