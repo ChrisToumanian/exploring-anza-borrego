@@ -1,6 +1,6 @@
 # Reconstructing the Split Mountain fold
 
-![View in Chrome](screenshots/split-mountain.jpg)
+![View in Chrome](screenshots/fold-light.jpg)
 
 The supplied close-up identified the exposure. A wider 2024 photograph shows the arch continuing into the wall and includes a parked vehicle for scale. Four overlapping, unobstructed 2016 photographs of the same face provide stereo depth. No vehicles, visitors or photo metadata are included in the material. The larger arch has a rise of about seven metres in the model. The full textured area including adjacent rock is about 30 m wide.
 
@@ -31,6 +31,10 @@ node scripts/pack-fold.mjs "photos/DSC_0986.JPG"
 node --test tests/terrain.test.js tests/chase.test.js
 ```
 
+## Lighting and contact
+
+The [fold material](../src/fold-material.js) separates grain and local bedding from broader changes in lighting with two texture mip levels. It reduces the white midday light on the outer rock and brings the same world-space bedding, buff color and reflected light into both sides of the transition. The central rock contributes depth for contact shadows. The translucent fringe only contributes color to prevent nearly invisible triangles from casting dark marks. [Edge tests](../tests/fold-edge.test.js) also cover the projecting rib near the spare tyre when reversing at an angle.
+
 ## Comparison
 
-[First projected texture](screenshots/first-hud.jpg) · [Stereo geometry at the initial estimate](screenshots/stereo-rock.jpg) · [Refined pose](screenshots/split-mountain.jpg)
+[First projected texture](screenshots/first-hud.jpg) · [Stereo geometry at the initial estimate](screenshots/stereo-rock.jpg) · [Refined pose](screenshots/split-mountain.jpg) · [Revised light and photo edge](screenshots/fold-light.jpg)

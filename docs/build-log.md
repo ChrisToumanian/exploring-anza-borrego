@@ -36,3 +36,11 @@
 - Added [adaptive terrain triangles and procedural rock](cliff-detail.md). A measured comparison found shorter edges on every steep cell tested. Refined the wash contact, corrected screen-space shadow streaks and changed the scattered rocks to match the local sediment.
 - Restored missing survey sections on transient network failures. Smoothed the outer cutoffs of the 3D survey. Added regression checks for stale responses, failed requests and corrupt payloads.
 - Ran 86 tests and built the local ZIPFX preview. Drove away from the fold and checked Escape pause and resume in Chrome. The browser showed occasional one-second gaps between animation callbacks during unattended checks. A [live view of the redder reach](screenshots/elephant-trees.jpg) is available.
+
+
+## January 1, 2027 · Southern ledges and the wash below them
+
+- Compared the spires in the [earlier south-facing screenshot](screenshots/fish-creek-south.jpg) against three laser flight lines. Built [four 3D ledges and corrected the wash below three of them](rim-audit.md). Across one 9.5 m strip the packed rim's median vertical difference from the source points fell from 2.94 m to 3.7 cm. The inferred undersides still need comparison with ground photos.
+- Baked directional skylight in the rock volumes. Repacked the aggregate and quarry textures into an array to keep the total within 16 texture units. Rechecked Chrome after the earlier graphics warnings. [Driving by the shelf](screenshots/shelf-drive.jpg) shows a remaining issue with the unnaturally straight, regularly spaced grooves at the base of the neighboring wall. Measure those against the raw cloud before adding more surface detail.
+- Updated [the anticline](anticline.md) with softer exposure, shared stone colors and color-only outer triangles. The Defender's suspended wheels, chassis and nearby cobbles now share a contact shadow that follows the hubs. The projecting rib near the rear spare also has better collision coverage.
+- Verified the local production build and development server in Chrome, including the default view, the southern approach, moving camera, MPH readout and Escape pause and resume. All 99 tests passed. No ZIPFX publication.

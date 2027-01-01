@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import {createFilm} from './film.js'
 import {mountReflections} from './reflection.js'
+import {vehicleContact} from './contact.js'
 import {createDefender} from './defender.js'
 import {createDesert} from './desert.js'
 import {createLand} from './land.js'
@@ -14,6 +15,7 @@ import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
 import {startAtFold} from './fold-data.js'
 import {fold} from './fold.js'
+import {foldMaterial} from './fold-material.js'
 import {inspectionStart} from './inspection.js'
 import {landmarks} from './landmarks.js'
 
@@ -57,13 +59,14 @@ async function run(){
   const engine=driveSound()
   const [land,illuminate]=await Promise.all([createLand(scene,start,renderer),light(scene,renderer)])
   const {surfaceAt}=land
-  const {heightAt,wallDistance,update:updateFold}=await fold(scene,land.heightAt)
+  const {heightAt,wallDistance,update:updateFold}=await fold(scene,land.heightAt,foldMaterial(land.rockFields))
   const [rover,desert]=await Promise.all([createDefender(land.heightAt,land.sand),createDesert(scene,land.heightAt,surfaceAt)])
   scene.add(rover.root)
+  const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
   const sim=driver(start,heightAt,surfaceAt,land.soilAt)
   const s=sim.state
-  const follow=chase(camera,s,land.heightAt,wallDistance)
+  const follow=chase(camera,s,land.heightAt,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
   const dust=wake(scene,land.heightAt,land.pavement)
   const points=landmarks(scene,land.heightAt)
   const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
@@ -100,6 +103,7 @@ async function run(){
     rover.root.position.set(s.x,s.y,s.z)
     rover.root.rotation.set(s.pitch,-s.heading,s.roll,'YXZ')
     rover.update({...s,dt})
+    contact()
     follow(dt,c)
     land.light(illuminate(s,land.heightAt))
     dust(dt,s)

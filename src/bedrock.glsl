@@ -58,6 +58,22 @@ vec3 facies(vec3 p){
     float light=smoothstep(143.,374.,along)*(1.-smoothstep(976.,1440.,along));
     return corridor*vec3(red*(1.-breccia),breccia,light);
 }
+// A single camera-independent envelope carries the buff stone beyond the
+// photographic boundary. Coordinates follow the surveyed strike of the wall.
+float nearFold(vec3 p){
+    vec3 rel=p-vec3(-195.3,6.8,625.2);
+    float station=dot(rel.xz,vec2(.6068,.7949));
+    float depth=dot(rel.xz,vec2(.7949,-.6068));
+    vec3 variation=warpRock(vec2(station*.093,rel.y*.123));
+    float r=length(vec3(station,depth*2.,rel.y*1.16));
+    return 1.-smoothstep(9.,32.,r+variation.x*4.8+variation.z*1.62);
+}
+vec3 rockBounce(vec3 n,float wall,vec3 light,vec3 pigment){
+    float facing=dot(n,normalize(vec3(-.63,.54,.54)));
+    vec3 bounce=mix(vec3(.17,.165,.19),vec3(.184,.208,.217),wall)
+               +vec3(.192,.149,.106)*max(0.,facing);
+    return (light+pigment*bounce)*(1.+wall*.28*facing);
+}
 // Sample one coherent strip of real rock at a time. The two horizontal
 // projections meet continuously around corners. Vary scale, tilt and the
 // relative strength of the three photographic sources over much larger areas.

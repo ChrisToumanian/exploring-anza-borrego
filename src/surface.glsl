@@ -1,7 +1,8 @@
 uniform sampler2D satellite,a0,a1,a2,a3;
 uniform float sunlight;
 uniform vec3 skySun;
-uniform sampler2D scan0,scan1,scan2,roadMap;
+uniform sampler2D scan0,roadMap;
+uniform highp sampler2DArray aggregateFields;
 uniform highp sampler2DArray rockFields;
 uniform highp sampler2DArray localDEM;
 uniform vec4 layers,intervals;
@@ -138,9 +139,9 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     grit=mix(grit,.08,wash);
     const mat2 rot=mat2(.8,-.6,.6,.8);
     vec3 sand=texture2D(scan0,rot*p*.185).rgb;
-    vec3 gravel=texture2D(scan1,p*.132).rgb;
+    vec3 gravel=texture(aggregateFields,vec3(p*.132,0.)).rgb;
     vec3 grain=mix(sand,gravel,grit);
-    vec3 broad=texture2D(scan1,rot*p*.014).rgb;
+    vec3 broad=texture(aggregateFields,vec3(rot*p*.014,0.)).rgb;
     vec3 vein=texture2D(scan0,p*.0039).rgb;
     // Strata bend over tens of metres. A separate, faster field varies the
     // fractures independently of bedding and across elevation contours.
@@ -151,9 +152,9 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     float axis=smoothstep(.22,.78,abs(topo.z));
     vec2 uvZ=vec2(vStone.z+2.25*wear.z,strata+.057*vStone.z);
     vec2 uvX=vec2(vStone.x+2.1*wear.x,strata-.033*vStone.x);
-    vec3 rock=mix(texture2D(scan2,uvZ*vec2(.06,.098)).rgb,
-                  texture2D(scan2,uvX*vec2(.06,.098)).rgb,axis);
-    vec3 outcrop=texture2D(scan2,vec2(along+7.*fold.z,strata)*vec2(.008,.013)).rgb;
+    vec3 rock=mix(texture(aggregateFields,vec3(uvZ*vec2(.06,.098),1.)).rgb,
+                  texture(aggregateFields,vec3(uvX*vec2(.06,.098),1.)).rgb,axis);
+    vec3 outcrop=texture(aggregateFields,vec3(vec2(along+7.*fold.z,strata)*vec2(.008,.013),1.)).rgb;
     vec2 dxZ=dFdx(uvZ),dyZ=dFdy(uvZ),dxX=dFdx(uvX),dyX=dFdy(uvX);
     vec2 localZ=vec2(vStone.z,vStone.y+.127*vStone.x+.044*vStone.z);
     vec2 localX=vec2(vStone.x,vStone.y+.204*vStone.x-.04*vStone.z);
@@ -207,8 +208,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
                 float cobbles=smoothstep(-.36,.28,matrix.x+.31*matrix.z+.18*abrasion.g);
                 float amount=visible*toe*deposition.x*(.23+.69*cobbles);
                 vec2 k=vec2(.061,.094);
-                vec3 aggregate=mix(textureGrad(scan1,localZ*k+.021*matrix.yz,zx*k,zy*k).rgb,
-                                  textureGrad(scan1,localX*k+.021*matrix.zx,xx*k,xy*k).rgb,axis);
+                vec3 aggregate=mix(textureGrad(aggregateFields,vec3(localZ*k+.021*matrix.yz,0.),zx*k,zy*k).rgb,
+                                  textureGrad(aggregateFields,vec3(localX*k+.021*matrix.zx,0.),xx*k,xy*k).rgb,axis);
                 inclusions=(aggregate.xy-vec2(.518,.508))*1.32*amount;
                 band=mix(band,1.+(aggregate.b-.49)*1.73+(band-1.)*.62,amount);
             }
@@ -240,9 +241,9 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     vec2 cobbleUV=rot*vec2(-p.x,p.y)*.064;
     vec2 cobbleDx=dFdx(cobbleUV),cobbleDy=dFdy(cobbleUV);
     if(ground>.001){
-        vec3 cobble=textureGrad(scan1,cobbleUV,cobbleDx,cobbleDy).rgb;
+        vec3 cobble=textureGrad(aggregateFields,vec3(cobbleUV,0.),cobbleDx,cobbleDy).rgb;
         // Fixed mip for stable metre-scale patches as the camera moves.
-        float bar=textureLod(scan1,p*.0057,3.).b-.49;
+        float bar=textureLod(aggregateFields,vec3(p*.0057,0.),3.).b-.49;
         float chips=smoothstep(-.035,.081,bar+.26*(broad.b-.49)+.04*(.75-lum));
         float loose=road.y<3.95?0.:vSand*(1.-.38*clamp(max(3.45-road.x,5.45-road.y),0.,1.));
         chips*=1.-loose;
@@ -303,8 +304,8 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
     rough*=1.-.57*wall;
     N=normalize(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro);
     // Buff sandstone continues beyond the reconstructed outcrop.
-    float buff=1.-smoothstep(8.,39.,length((vGround-vec3(32572.7,136.,-1422.8))*vec3(1.6,1.2,.94)));
-    land*=mix(vec3(1.),vec3(1.12,1.22,1.28),buff*wall);
+    float buff=nearFold(vStone);
+    land*=mix(vec3(1.),vec3(1.06,1.002,.948),buff*wall);
     float lime=clamp(.24+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
     float value=dot(land,vec3(.27,.59,.14));
     land=mix(land,value*vec3(1.12,1.04,.94),wall*lime);

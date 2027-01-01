@@ -11,6 +11,7 @@ export function buildFold(data) {
   const uv=new Float32Array(columns*rows*2)
   const colors=new Float32Array(columns*rows*4)
   const contact=new Float32Array(columns).fill(-30)
+  const shoulder=new Float32Array(columns).fill(-30)
   for(let j=0;j<rows;j++)for(let i=0;i<columns;i++){
     const k=j*columns+i
     const x=grid.getInt16(3*k,true)*.001
@@ -19,27 +20,55 @@ export function buildFold(data) {
     positions[3*k+1]=y
     positions[3*k+2]=along(i)
     const mask=grid.getUint8(3*k+2)/255
-    if(y>0&&y<2.25&&mask>.68)contact[i]=Math.max(contact[i],x)
+    if(y>0&&y<2.25&&mask>.5){
+      shoulder[i]=Math.max(shoulder[i],x)
+      if(mask>.68)contact[i]=Math.max(contact[i],x)
+    }
     uv[k*2]=i/(columns-1)
     uv[k*2+1]=1-j/(rows-1)
     const light=.84+.16*T.MathUtils.smoothstep(y,0,1.8)
     colors[4*k]=colors[4*k+1]=colors[4*k+2]=light
     colors[4*k+3]=mask
   }
+  // A projecting rib at the feathered edge can slip between the spare
+  // and the rear bumper probes. Keep only projections anchored in solid
+  // rock and extending by a grid spacing. Sweep them across the spare's
+  // radius (seven 54 mm columns), tapering 1 cm per column. Read the
+  // original profile so new contacts cannot extend the sweep again.
+  const core=contact.slice()
+  for(let i=0;i<columns;i++){
+    if(core[i]===-30||shoulder[i]-core[i]<.05)continue
+    for(let j=Math.max(0,i-7);j<=Math.min(columns-1,i+7);j++)
+      contact[j]=Math.max(contact[j],shoulder[i]-.01*Math.abs(i-j))
+  }
   geometry.setAttribute('position',new T.BufferAttribute(positions,3))
   geometry.setAttribute('uv',new T.BufferAttribute(uv,2))
   geometry.setAttribute('color',new T.BufferAttribute(colors,4))
   function indices(step){
-    const idx=[]
+    const core=[],edge=[]
+    // Only the well-supported interior should contribute depth. A nearly
+    // transparent triangle writing depth creates opaque black flakes in
+    // the screen-space contact pass. Both parts share the same vertices.
+    const opaque=k=>colors[4*k+3]>.74&&uv[2*k]<.806
     for(let j=0;j<rows-1;j+=step)for(let i=0;i<columns-1;i+=step){
       const k=j*columns+i,b=k+step*columns
       if(!colors[4*k+3]&&!colors[4*(k+step)+3]&&!colors[4*b+3]&&!colors[4*(b+step)+3])continue
-      idx.push(k,b,k+step,k+step,b,b+step)
+      const target=opaque(k)&&opaque(b)&&opaque(k+step)&&opaque(b+step)?core:edge
+      target.push(k,b,k+step,k+step,b,b+step)
     }
-    return new T.Uint32BufferAttribute(idx,1)
+    const indices=new T.Uint32BufferAttribute(core.concat(edge),1)
+    indices.solidCount=core.length
+    return indices
   }
   const near=indices(1),far=indices(4)
-  geometry.setIndex(near)
+  function select(index){
+    if(geometry.index===index)return
+    geometry.setIndex(index)
+    geometry.clearGroups()
+    geometry.addGroup(0,index.solidCount,0)
+    geometry.addGroup(index.solidCount,index.count-index.solidCount,1)
+  }
+  select(near)
   geometry.computeVertexNormals()
   geometry.computeBoundingSphere()
   // Invert the camera projection in altitude to find the rock at the
@@ -62,7 +91,7 @@ export function buildFold(data) {
     const sample=index=>T.MathUtils.lerp(positions[3*index],positions[3*(index+1)],u-i)
     return dx*east-dz*north-T.MathUtils.lerp(sample(k),sample(k+columns),t)
   }
-  return {geometry,near,far,contact,wallDistance}
+  return {geometry,near,far,select,contact,wallDistance}
 }
 
 export function collisionHeight(terrain,contact){
@@ -80,31 +109,22 @@ export function collisionHeight(terrain,contact){
   }
 }
 
-export async function fold(scene,terrain){
+export async function fold(scene,terrain,configure){
   const path=import.meta.env.BASE_URL+'materials/anticline'
   const [map,field]=await Promise.all([new T.TextureLoader().loadAsync(path+'.webp'),
     fetch(path+'.bin').then(r=>r.arrayBuffer())])
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=8
-  const {geometry,near,far,contact,wallDistance}=buildFold(field)
+  const {geometry,near,far,select,contact,wallDistance}=buildFold(field)
   const material=new T.MeshLambertMaterial({
-    map,bumpMap:map,bumpScale:.016,color:0xfff8f1,vertexColors:true,
+    map,bumpMap:map,bumpScale:.013,vertexColors:true,
     transparent:true,alphaTest:.018,depthWrite:true,dithering:true
   })
-  // Match the indirect light on the DEM. The overhang is in permanent
-  // shadow at this sun angle, though headlights must still light the beds.
-  material.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader
-      .replace('#include <lights_fragment_maps>','')
-      .replace('#include <opaque_fragment>',`
-        vec3 N=inverseTransformDirection(normal,viewMatrix);
-        float openSky=dot(N,normalize(vec3(.31,.83,.43)));
-        vec3 scatter=vec3(.19,.181,.176)+max(0.,openSky)*vec3(.13,.125,.135);
-        outgoingLight=(outgoingLight+diffuseColor.rgb*scatter)*(.96+.19*openSky);
-        #include <opaque_fragment>
-      `)
-  }
-  const face=new T.Mesh(geometry,material)
+  material.onBeforeCompile=configure
+  const edge=material.clone()
+  edge.depthWrite=false
+  edge.onBeforeCompile=configure
+  const face=new T.Mesh(geometry,[material,edge])
   face.position.copy(site)
   face.rotation.y=turn
   face.name='Fish Creek • folded sandstone'
@@ -117,8 +137,8 @@ export async function fold(scene,terrain){
   function update(x,z){
     const d=Math.hypot(x-site.x,z-site.z)
     face.visible=d<210
-    geometry.setIndex(d<48?near:far)
-    material.opacity=1-T.MathUtils.smoothstep(d,137,210)
+    select(d<48?near:far)
+    edge.opacity=material.opacity=1-T.MathUtils.smoothstep(d,137,210)
   }
   return {heightAt,update,wallDistance}
 }

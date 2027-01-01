@@ -1,7 +1,6 @@
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {axle,width,radius} from './drive.js'
-import {addContactShadow} from './jeep.js'
 import {tintedGlass} from './reflection.js'
 
 // The supplied Sketchfab file uses centimetre scale twice. Bake its node
@@ -216,7 +215,6 @@ export function rigDefender(scene,heightAt,scan) {
   if(triangles!==125008||hubs.some(w=>w.spin.children.length!==2)||springs.length!==4)
     throw Error('The supplied 1997 Defender did not match its suspension rig.')
   beams(root)
-  const shadow=addContactShadow(root,heightAt)
   function update({dt,speed,wheelSpeed=speed,steer,offsets,brake:pressure}){
     brake.value=pressure
     reverse.value=speed<-.15&&wheelSpeed<0?1:0
@@ -229,7 +227,6 @@ export function rigDefender(scene,heightAt,scan) {
       spin.rotation.x=(spin.rotation.x-dt*wheelSpeed/radius*Math.hypot(forward,lateral))%(2*Math.PI)
     })
     for(const spring of springs)spring(offsets)
-    shadow(offsets)
   }
   return {root,update}
 }

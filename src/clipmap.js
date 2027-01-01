@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import {shelves} from './shelves.js'
 import {escarpment} from './escarpment.js'
 import stone from './bedrock.glsl?raw'
 import {sunset} from './light.js'
@@ -26,7 +27,7 @@ function grid(hole) {
   geo.setIndex(indices)
   return geo
 }
-export function clipmap(scene,uniforms,heightAt) {
+export function clipmap(scene,uniforms,heightAt,restoreFloor) {
   const inner=escarpment(heightAt,R)
   const geometry=[0,1,2,3].map(grid)
   const material=new THREE.MeshLambertMaterial({dithering:true})
@@ -34,7 +35,26 @@ export function clipmap(scene,uniforms,heightAt) {
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     Object.assign(shader.uniforms,uniforms)
-    shader.vertexShader=cloud+stone+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    shader.vertexShader=`
+      uniform highp sampler3D shelfShade;
+      uniform vec3 shelfOrigin[4];
+      varying float skylight;
+      float shelter(vec3 point,vec3 face){
+        if(abs(point.x-32630.)>80. || abs(point.z+1170.)>82.)return 1.;
+        float openSky=1.;
+        for(int i=0;i<4;i++){
+          vec3 q=(point-shelfOrigin[i])/42.+.5;
+          if(any(lessThanEqual(q,vec3(0.)))||any(greaterThanEqual(q,vec3(1.))))continue;
+          q.z=(q.z+float(i))*.25;
+          vec3 signal=textureLod(shelfShade,q,0.).rgb*255.;
+          vec2 blocked=(signal.gb-128.)/384.;
+          // Exclude the sky hidden behind the face from its lighting.
+          float fraction=signal.r/127.+1.68*dot(blocked,face.xz);
+          openSky*=1.-clamp(fraction*.92,0.,.70);
+        }
+        return max(.28,openSky);
+      }
+    `+cloud+stone+'\nuniform highp sampler2DArray rockFields;\n'+heights+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
@@ -53,20 +73,29 @@ export function clipmap(scene,uniforms,heightAt) {
           f-=mod(f,1.)*smoothstep(13.,18.,radius);
           q+=(f-position.xz)*gridStep;
         }
-        float altitude = elevation(q);
+        // Local shelf meshes and the DEM share one shader. The former
+        // supply absolute surveyed heights instead of a zero-height grid.
+        bool upper=position.y>0.;
+        if(upper)q=p;
+        float dist=distance(q,center);
+        float altitude=elevation(q);
+        if(upper)altitude=mix(position.y,min(position.y,altitude-4.),smoothstep(380.,600.,dist));
         vGround = vec3(q.x,altitude,q.y);
         vec3 objectNormal = relief(q,altitude,gridStep,edge);
+        if(upper){
+          objectNormal=normalize(normal);
+          vLight.y=clamp(.90+.20*objectNormal.y,.66,1.06);
+        }
         vStone=vGround-wallOrigin;
         vRise=3.;
         vSlope=objectNormal;
-        vSand=deposit(q,altitude,objectNormal);
-        float dist=distance(q,center);
+        vSand=upper?0.:deposit(q,altitude,objectNormal);
         if(objectNormal.y<.942&&dist<112.){
           // A planar raster interpolant has kinks on the half-metre sample
           // lines. Round the ridge in the direction normal to the steep
           // face, avoiding vertical motion of the driveable wash.
           float rounding=0.;
-          if(objectNormal.y<.67&&dist<47.){
+          if(!upper&&objectNormal.y<.67&&dist<47.){
             vec2 h=vec2(.22,0.);
             float average=.25*(elevation(q+h)+elevation(q-h)+elevation(q+h.yx)+elevation(q-h.yx));
             rounding=clamp((average-altitude)*objectNormal.y*1.33,-.085,.085)
@@ -88,18 +117,20 @@ export function clipmap(scene,uniforms,heightAt) {
           vec3 weights=shelfWeights(r);
           float stoneFace=bench(rockFields,shelfUV(r),axis,weights,5.8);
           float signal=clamp(cut.x*(.41+.56*resolved)+stoneFace*4.32+resolved*dot(grit,vec3(.36,.61,.47)),-2.1,2.1);
-          float rise=altitude-elevation(q+normalize(objectNormal.xz)*3.5);
-          vRise=mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
+          float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
+          vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
           float sigma=min(.045,.055*length(objectNormal.xz));
           float fine=signal*sigma*(1.-.30*confidence)*(1.-smoothstep(24.,56.,dist));
           float laser=clamp(.82*survey.w,-.24,.24)*(1.-smoothstep(65.,112.,dist));
           vec3 offset=objectNormal*(laser+fine+rounding*(1.-.66*confidence))*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
+          if(upper)offset=objectNormal*(fine*.81);
           vGround+=offset;
           vStone+=offset;
         }
+        skylight=mix(shelter(vGround+objectNormal*.43,objectNormal),1.,smoothstep(195.,345.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=cloud+stone+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader='varying float skylight;\n'+cloud+stone+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal; diffuseColor.rgb=sediment(roughNormal,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without
@@ -113,11 +144,8 @@ export function clipmap(scene,uniforms,heightAt) {
       ))
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,normalize(vSlope).y);
-        float facing=dot(roughNormal,normalize(vec3(-.63,.54,.54)));
-        vec3 bounce=mix(vec3(.17,.165,.19),vec3(.184,.208,.217),wall)
-                   +vec3(.192,.149,.106)*max(0.,facing);
-        float sculpt=1.+wall*.28*facing;
-        outgoingLight=(outgoingLight+diffuseColor.rgb*bounce)*sculpt*vLight.y;
+        vec3 ambient=rockBounce(roughNormal,wall,reflectedLight.indirectDiffuse,diffuseColor.rgb);
+        outgoingLight=ambient*vLight.y*skylight+reflectedLight.directDiffuse+totalEmissiveRadiance;
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')
@@ -143,7 +171,9 @@ export function clipmap(scene,uniforms,heightAt) {
     scene.add(mesh)
     rings.push(mesh)
   }
-  return (x,z,revision)=>{
+  const ledges=shelves(scene,material,restoreFloor,uniforms)
+  function update(x,z,revision){
+    ledges.update(x,z)
     for(let i=0;i<rings.length;i++){
       const mesh=rings[i],s=mesh.scale.x
       const ix=Math.floor(x/s),iz=Math.floor(z/s)
@@ -151,4 +181,5 @@ export function clipmap(scene,uniforms,heightAt) {
       mesh.geometry=i?geometry[(ix&1)+2*(iz&1)]:inner(mesh.position.x,mesh.position.z,revision)
     }
   }
+  return {update,wallDistance:ledges.distance}
 }
