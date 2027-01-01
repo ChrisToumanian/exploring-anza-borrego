@@ -1,12 +1,57 @@
 import * as THREE from 'three'
 import { randomFor, shrub, ocotillo, stoneGrain } from './flora.js'
 import { clast } from './clasts.js'
+import routes from './roads.json' with {type:'json'}
 
 const TILE = 16
 const UP = new THREE.Vector3(0, 1, 0)
 const TAU = Math.PI * 2
 const { sin, cos, floor, max, min } = Math
 const clamp01 = x => max(0, min(1, x))
+const ramp = (lo,hi,x) => THREE.MathUtils.smoothstep(x,lo,hi)
+
+// The raised bar to the right of the driving line in DSC_3918, traced
+// by intersecting the foreground camera rays with the half-metre grid.
+export function towerApron(x,z) {
+  const dx=x-32606.4, dz=z+1404.8
+  const a=-.59*dx-.81*dz, r=.81*dx-.59*dz
+  if (a < -14 || a > 26 || r < 1.8 || r > 14) return 0
+  const bend=.46*sin(.42*a)+.28*cos(.85*a-.63*r)
+  const bar=ramp(-12,-5,a)*(1-ramp(16,26,a))*ramp(2.55,3.65,r+bend)
+    *(1-ramp(6.4,9.8,r-.85*sin(.41*a)))
+  const wing=.54*ramp(-14,-8,a)*(1-ramp(4,11,a))*ramp(5,7.6,r)
+    *(1-ramp(10,13,r+.8*sin(.6*a)))
+  return max(bar,wing)*ramp(3.3,5.2,Math.hypot(x-32601,z+1427.5))
+}
+
+// Alluvium includes light fragments carried in from upstream, interspersed
+// with darker minerals and the warmer broken rock from the adjacent wall.
+const alluvium=[0xbab4ae,0xbfbab2,0xc3b9ae,0x968a82,0xb6a28e,0xcac5be,0x796c65,0xaaa7a6]
+  .map(hex=>new THREE.Color(hex))
+
+// Sample by metres along Fish Creek, independent of the OSM point spacing.
+// Index just the heads of short, alternating bars in the high-res gorge.
+function washBars(){
+  const bars=new Map()
+  const points=routes.find(route=>route.name==='Fish Creek Wash').points
+  let station=0
+  for(let i=1;i<points.length;i++){
+    const [ax,az]=points[i-1],[bx,bz]=points[i]
+    const length=Math.hypot(bx-ax,bz-az)
+    for(;station<length;station+=8){
+      const u=(bx-ax)/length,v=(bz-az)/length
+      const x=ax+station*u,z=az+station*v
+      if(x<31872||x>33408||z< -4608||z>0)continue
+      if(Math.hypot(x-32606.4,z+1404.8)<36)continue
+      const key=floor(x/TILE)+65536*floor(z/TILE)
+      if(!bars.has(key))bars.set(key,[])
+      bars.get(key).push({x,z,u,v})
+    }
+    station-=length
+  }
+  return bars
+}
+const bars=washBars()
 // Pale broken faces, weathered grey bedding and a few darker inclusions.
 const palette = [0x9e9189, 0xada199, 0xab907e, 0x877d7e, 0xc3b4a6, 0xb09b8b, 0x847671, 0x736967]
   .map(hex => new THREE.Color(hex))
@@ -259,7 +304,7 @@ function pressPlants(nearby, x, z, heading, rebuilding, clearance) {
   }
 }
 
-export async function createDesert(scene, heightAt, surfaceAt) {
+export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0) {
   const group = new THREE.Group()
   group.name = 'Anza • desert scrub and stone'
   scene.add(group)
@@ -404,10 +449,10 @@ export async function createDesert(scene, heightAt, surfaceAt) {
   }
 
   const spin = new THREE.Quaternion()
-  function deposit(out, x, z, w, axis, origin, random, wall = 0, settled) {
+  function deposit(out, x, z, w, axis, origin, random, wall = 0, settled, river = false) {
     const talus = wall > 0
     if (surfaceAt(x,z).track) return
-    const bed = footing(x,z,max(.21,.61*w),talus ? .76 : .38)
+    const bed = footing(x,z,max(.21,.61*w),talus ? .76 : river ? .51 : .38)
     if (!bed || !clearOfTrail(x,z,w)) return
     const { y, dx, dz, slope, bend } = bed
     // Smaller fragments can collect on a steeper apron than large slabs.
@@ -431,12 +476,13 @@ export async function createDesert(scene, heightAt, surfaceAt) {
       }
       if (w > .25) settled.push({ x,z,w })
     }
-    const blocky = random() < (talus ? .56 : .26)
-    const h = w * (blocky ? .61 + .37 * random() : .34 + .28 * random())
-    const length = w * (.43 + .49 * random())
-    const angle = axis + (random() - .5) * (talus ? 3.7 : 2.3)
-    const geo = w < .092 ? chips : w < .32 ? shingle : cobble[blocky ? 1 : 0]
-    const tint = palette[floor(random() * palette.length)].clone()
+    const blocky = random() < (talus ? .56 : river ? .43 : .26)
+    const h = w * (river ? .27 + .48 * random() : blocky ? .61 + .37 * random() : .34 + .28 * random())
+    const length = w * (river ? .39 + .61 * random() : .43 + .49 * random())
+    const angle = axis + (random() - .5) * (river ? TAU : talus ? 3.7 : 2.3)
+    const geo = w < .092 ? chips : w < (river ? .36 : .32) ? shingle : cobble[blocky ? 1 : 0]
+    const colors = river ? alluvium : palette
+    const tint = colors[floor(random() * colors.length)].clone()
       .lerp(origin, talus ? .52 : .2).multiplyScalar(.79 + .36 * random())
     // Fade toward a point inside the ground. A raised pivot left the last
     // few centimetres of a shrinking stone suspended above its shadow.
@@ -444,8 +490,57 @@ export async function createDesert(scene, heightAt, surfaceAt) {
     up.set(-dx + (random()-.5)*.34, 1, -dz + (random()-.5)*.34).normalize()
     rotation.setFromUnitVectors(UP, up).multiply(spin.setFromAxisAngle(UP, angle))
     const matrix = new THREE.Matrix4().compose(pos.set(x,seat,z), rotation, scale.set(w,h,length))
-    out.push({ mesh: geo, matrix, color: rockTone(x,z,tint,talus) })
-    if (w > .115) contact(out,midShade,x,y,z,1.49*w,dx,dz)
+    out.push({ mesh: geo, matrix, color: river ? tint.multiplyScalar(.84) : rockTone(x,z,tint,talus) })
+    if (river ? geo!==chips : w>.115) contact(out,midShade,x,y,z,(river ? 1.86 : 1.49)*w,dx,dz)
+  }
+
+  // A short crescent of gravel, with the largest pieces toward its head.
+  // Reject shelves above the route, loose sand and the entire trail margin.
+  function washBar(out,{x,z,u,v}){
+    const random=randomFor(floor(x*4),floor(z*4),8163)
+    if(random()>.62||!surfaceAt(x,z).track)return
+    const y=heightAt(x,z),sign=random()<.5?-1:1
+    const offset=4.9+random()*1.33, length=4.1+random()*4.2
+    const axis=Math.atan2(-v,u)
+    const parent=alluvium[floor(random()*alluvium.length)]
+    const count=17+floor(42*random())
+    for(let k=0;k<count;k++){
+      const t=random(), along=length*(t-.5)
+      const across=sign*(offset+sin(t*Math.PI)*.44+(random()+random()-1)*1.42)
+      const px=x+u*along-v*across, pz=z+v*along+u*across
+      const w=.054+(.3-.13*t)*random()**1.8
+      if(Math.abs(heightAt(px,pz)-y)>1.05 || random()<soilAt(px,pz))continue
+      deposit(out,px,pz,w,axis,parent,random,0,null,true)
+    }
+  }
+
+  // A jittered footprint bounds the density in the photographed apron.
+  // Strong, narrow pulses leave seams of bare silt between coarse lobes.
+  function towerBar(i,j,out){
+    if(Math.abs((i+.5)*TILE-32606.4)>34 || Math.abs((j+.5)*TILE+1404.8)>39)return
+    const random=randomFor(i,j,72639), n=54
+    for(let k=0;k<n*n;k++){
+      const x=(i+(k%n+.05+.9*random())/n)*TILE
+      const z=(j+(floor(k/n)+.05+.9*random())/n)*TILE
+      let mass=towerApron(x,z)
+      // Fine fragments collect at the visible foot of the two tilted
+      // slabs. The west companion extends farther south across the wash.
+      const sx=x-32601,sz=z+1427.5
+      let fringe=0
+      if(sx> -7.25 && sx<3 && sz> -4 && sz<7){
+        const edge=sx< -1.25?min(5.48,3.03-.57*sx):3.25-.31*sx
+        if(sz<edge)continue
+        fringe=(1-ramp(.19,.91,sz-edge))*ramp(-6,-4.9,sx)*(1-ramp(1.1,2.65,sx))
+        mass=max(mass,fringe*.95)
+      }
+      if(!mass)continue
+      const dx=x-32606.4, dz=z+1404.8
+      const streak=.70+.23*sin(1.69*dx-1.88*dz+.68*sin(dx))+.20*sin(2.6*dx+.32*dz)
+      if(random()>mass*streak || random()<soilAt(x,z))continue
+      const w=(.075+.245*random()**1.14+(random()<.035 ? .24*random() : 0))*(1-.31*fringe)
+      const parent=alluvium[streak>.74?0:3]
+      deposit(out,x,z,w,-.62,parent,random,0,null,true)
+    }
   }
 
   // Cross a wall on irregular transects in both horizontal directions.
@@ -545,6 +640,9 @@ export async function createDesert(scene, heightAt, surfaceAt) {
         deposit(out,x+u*along-v*cross,z+v*along+u*cross,w,-axis,origin,random)
       }
     }
+    const reaches=bars.get(i+65536*j)
+    if(reaches)for(const reach of reaches)washBar(out,reach)
+    towerBar(i,j,out)
   }, 9)
 
   const debris = ring(heightAt, MID, (i, j, out) => {

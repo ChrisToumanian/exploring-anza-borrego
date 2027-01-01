@@ -49,12 +49,18 @@ export function clast(sides, rings, seed, slab = false) {
           if (i === 1) { h = .18+.18*rnd(); r = .94 + .09*rnd() }
           if (i === 2) { h = .56+.22*chip; r = .81 + .16*chip }
           if (i === 3) { h = .93+.07*rnd(); r = .47 + .31*chip }
-        } else if (i === 1) { h = .44+.46*rnd(); r = .50+.31*chip }
+        } else if (i === 1) {
+          // A high, uneven shoulder leaves a broken table instead of
+          // a cone. Vary the cap width between the two source shapes.
+          h = .69+.27*rnd()
+          r = (variant ? .55 : .70)+.23*chip
+        }
         const y = crown*h + rake*x - .08*z
         points.push(new THREE.Vector3(x*r + .075*h, y, z*r))
       }
     }
-    points.push(new THREE.Vector3(.02,crown*1.04,-.04))
+    points.push(detailed ? new THREE.Vector3(.02,crown*1.04,-.04)
+      : new THREE.Vector3(variant ? -.062 : .106,crown*(variant ? .96 : .86),variant ? .05 : -.07))
     const normals = faces.map(([a,b,c]) =>
       THREE.Triangle.getNormal(points[a],points[b],points[c],new THREE.Vector3()))
     const neighbors = points.map(() => [])
@@ -70,7 +76,7 @@ export function clast(sides, rings, seed, slab = false) {
         const smooth = n.clone()
         for (const other of neighbors[id]) {
           const align = n.dot(other)
-          if (align > (detailed ? .51 : -.05)) smooth.addScaledVector(other,align*.8+.3)
+          if (align > (detailed ? .51 : .24)) smooth.addScaledVector(other,align*.8+.3)
         }
         shading.push(...smooth.normalize())
         if (variant) continue

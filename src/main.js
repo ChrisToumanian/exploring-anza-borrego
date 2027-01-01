@@ -17,6 +17,7 @@ import {startAtFold} from './fold-data.js'
 import {fold} from './fold.js'
 import {foldMaterial} from './fold-material.js'
 import {inspectionStart} from './inspection.js'
+import {tiltedSlab} from './slab.js'
 import {landmarks} from './landmarks.js'
 
 const start={...startAtFold}
@@ -59,15 +60,17 @@ async function run(){
   const engine=driveSound()
   const [land,illuminate]=await Promise.all([createLand(scene,start,renderer),light(scene,renderer)])
   const {surfaceAt}=land
-  const {heightAt,wallDistance,update:updateFold}=await fold(scene,land.heightAt,foldMaterial(land.rockFields))
-  const [rover,desert]=await Promise.all([createDefender(land.heightAt,land.sand),createDesert(scene,land.heightAt,surfaceAt)])
+  const slab=tiltedSlab(scene,land.sand)
+  const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z))
+  const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields))
+  const [rover,desert]=await Promise.all([createDefender(ground,land.sand),createDesert(scene,land.heightAt,surfaceAt,land.soilAt)])
   scene.add(rover.root)
   const contact=vehicleContact(scene,rover.root)
   const reflect=mountReflections(renderer,scene,rover.root)
   const sim=driver(start,heightAt,surfaceAt,land.soilAt)
   const s=sim.state
-  const follow=chase(camera,s,land.heightAt,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
-  const dust=wake(scene,land.heightAt,land.pavement)
+  const follow=chase(camera,s,ground,(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z)))
+  const dust=wake(scene,ground,land.pavement)
   const points=landmarks(scene,land.heightAt)
   const profile=import.meta.env.DEV && new URLSearchParams(location.search).has('check')
   let last=performance.now(),accumulator=0,ready=false,frames=0,since=last

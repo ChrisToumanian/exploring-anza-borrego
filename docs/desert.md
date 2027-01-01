@@ -24,7 +24,7 @@ The script writes `public/desert/scrub.png`. The game loads the finished atlas d
 
 ## Runtime
 
-`createDesert(scene, heightAt, surfaceAt)` in [desert.js](../src/desert.js) returns a scenery system. Call `update(x, z, heading, clearance)` with the vehicle center in meters, heading clockwise from north in radians and height above the ground in meters. Call `invalidate()` when new terrain or ground cover data arrives. The next update samples the replacement data. Call `dispose()` to release the meshes and textures.
+`createDesert(scene, heightAt, surfaceAt, soilAt)` in [desert.js](../src/desert.js) returns a scenery system. The optional `soilAt(x,z)` reports loose sand from 0 to 1. Call `update(x, z, heading, clearance)` with the vehicle center in meters, heading clockwise from north in radians and height above the ground in meters. Call `invalidate()` when new terrain or ground cover data arrives. The next update samples the replacement data. Call `dispose()` to release the meshes and textures.
 
 Seeds come from 16-meter world tiles. The terrain sampler supplies elevation and local slope. The aerial imagery sampler supplies sRGB color and a trail mask. Bright open sand, the traveled path and steep rock faces get less brush. The system keeps three overlapping bands around the vehicle.
 
@@ -51,6 +51,18 @@ The largest blocks, up to about 1.2 m across, collect at a break in slope. Two n
 | Gravel | 20 |
 
 The batches use up to 15 instanced draw calls in the main pass. The directional shadow pass adds its own draws.
+
+## Alluvial gravel
+
+The raised bar beside the tower follows the light-colored gravel in DSC_3918. Intersecting sightlines from the estimated camera position with the half-meter elevation grid placed the near edge about 2 to 3 m to the right of the approach. The outline is approximate. The individual fragments come from a seeded distribution.
+
+`towerApron(x,z)` returns the relative density of a main bar and a thinner outer lobe. The origin is (32606.4, −1404.8) in scene meters. The local direction along the wash is (−0.59, −0.81) and the direction toward the tower bank is (0.81, −0.59). The bar leaves the approach open and tapers off around the tilted slab. A separate fringe of smaller fragments follows the estimated front edges of the block and its lower western companion. Irregular clusters of pale stones and darker inclusions occupy the raised shoulder. The placement checks use the surveyed surface, local grade, trail mask and sand fraction.
+
+The shared gravel and cobble meshes have broad, uneven caps. Their two source shapes differ in shoulder width and center position, so a blend can produce a thin flake or a thicker broken fragment. The larger alluvial stones use a wider contact shadow that reaches the edge of the stone and fades with the same draw range. No new rock batches or textures are needed.
+
+Elsewhere in the gorge, candidate bars start at 8 m intervals along the mapped Fish Creek Wash. Only a subset develop into short curved gravel deposits, mostly 4 to 8 m from the route center. Larger fragments concentrate toward the head of each bar. The generator rejects steep banks, ground more than 1.05 m above or below the mapped channel, and stones within the trail clearance margin. The chance of placing a stone decreases as sand gets softer. The same instanced rock batches, distance fades and tire checks serve the new gravel.
+
+In development, compare the approach at `?check=tower` with `?check=closeTower` and the southern reach at `?check=recess`. Run `node --test tests/alluvium.test.js` for the apron footprint, lane and slab clearance, contact shadows, cap slopes, sand response, triangle count and tile regeneration.
 
 ## Shade along the wash
 

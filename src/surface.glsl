@@ -499,6 +499,29 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         float bar=textureLod(aggregateFields,vec3(p*.0057,0.),3.).b-.49;
         float chips=smoothstep(-.035,.081,bar+.26*(broad.b-.49)+.04*(.75-lum));
         float loose=road.y<3.95?0.:vSand*(1.-.38*clamp(max(3.45-road.x,5.45-road.y),0.,1.));
+        // The pale apron in DSC_3918 is a raised bar of coarser
+        // shingle. Match its scatter footprint, breaking the edge with
+        // measured aggregate and softening through the fine end.
+        vec2 offset=p-vec2(32606.4,-1404.8);
+        if(dot(offset,offset)<980.){
+            float a=dot(offset,vec2(-.59,-.81));
+            float r=dot(offset,vec2(.81,-.59));
+            float bend=.46*sin(.42*a)+.28*cos(.85*a-.63*r);
+            float crest=smoothstep(-12.,-5.,a)*(1.-smoothstep(16.,26.,a))
+                *smoothstep(2.55,3.65,r+bend)*(1.-smoothstep(6.4,9.8,r-.85*sin(.41*a)));
+            float wing=.54*smoothstep(-14.,-8.,a)*(1.-smoothstep(4.,11.,a))*smoothstep(5.,7.6,r)
+                *(1.-smoothstep(10.,13.,r+.8*sin(.6*a)));
+            vec2 local=p-vec2(32601.,-1427.5);
+            float apron=max(crest,wing)*smoothstep(3.3,5.2,length(local));
+            float pebbles=smoothstep(.08,.87,apron*(1.+bar*1.6+.44*(cobble.b-.49)));
+            chips=mix(chips,1.,pebbles);
+            land=mix(land,vec3(1.09,1.04,.98)*max(.219,dot(land,vec3(.23,.64,.13))),ground*pebbles*(1.-loose)*.66);
+            // Diffuse contact shade where the two slabs enter the wash.
+            vec2 q=vec2(dot(local,vec2(.96,-.28)),dot(local,vec2(.28,.96)));
+            float east=length((q+vec2(.18,.10))*vec2(.379,.324));
+            float west=length((q+vec2(4.32,-.96))*vec2(.402,.59));
+            land*=.63+.37*smoothstep(.81,1.25,min(east,west)+.069*(cobble.b-.49));
+        }
         chips*=1.-loose;
         float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
         float tone=1.+gritTone+.53*bar+.16*(broad.b-.49);
