@@ -176,37 +176,46 @@ function lowerTrim(m,spare){
   m.customProgramCacheKey=()=>spare?'defender-cover':'defender-frame'
   m.onBeforeCompile=shader=>{
     reflect(shader)
-    const varying='varying vec2 trimLight;\n'
+    const varying='varying vec3 trimLight;\n'
     const field=spare?`
       float lower=1.-smoothstep(.79,1.18,position.y);
       float behind=1.-smoothstep(1.85,2.035,position.z);
-      trimLight=vec2(.012+.063*lower,(1.-.32*behind)*(1.-.33*lower));
+      trimLight=vec3(.012+.063*lower,(1.-.32*behind)*(1.-.33*lower),position.z);
     `:`
       float road=1.-smoothstep(.49,.79,position.y);
       float edge=max(smoothstep(.37,.80,abs(position.x)),smoothstep(1.35,1.8,abs(position.z)));
-      trimLight=vec2(road*(.083+.056*edge+.025*max(normal.y,0.)),1.-road*(.32-.17*edge));
+      // Only the flat rear crossmember sits here. The front bumper,
+      // suspension, hitch and door hardware share this satin material.
+      float frameFace=smoothstep(1.815,1.835,position.z)*(1.-smoothstep(.75,.80,position.y))
+                     *smoothstep(.40,.91,normal.z);
+      trimLight=vec3(road*(.083+.056*edge+.025*max(normal.y,0.)),
+                     1.-road*(.32-.17*edge),frameFace*(.044-.014*road));
     `
     shader.vertexShader=varying+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n'+field)
     shader.fragmentShader=varying+shader.fragmentShader.replace('#include <color_fragment>',`
       #include <color_fragment>
-      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.198,.143,.101),trimLight.x);
+      // Fine dust in the canvas weave and on the rearward face scatters
+      // light. Keep the supplied badge ink and retaining band legible.
+      ${spare?`float canvas=(1.-smoothstep(.022,.036,diffuseColor.g))*smoothstep(2.075,2.117,trimLight.z);
+      float residue=.040*canvas*(1.-smoothstep(.012,.075,trimLight.x));`:
+      'float residue=trimLight.z;'}
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.198,.143,.101),trimLight.x+residue);
     `).replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
       roughnessFactor+=1.35*trimLight.x;
     `).replace('#include <aomap_fragment>',`
       #include <aomap_fragment>
       reflectedLight.indirectDiffuse*=trimLight.y;
-      reflectedLight.indirectSpecular*=trimLight.y;
+      reflectedLight.indirectSpecular*=computeSpecularOcclusion(
+        saturate(dot(geometryNormal,geometryViewDir)),trimLight.y,material.roughness);
     `)
     if(spare){
       // The atlas has a light metal retaining band alongside the black
       // cover. Keep the badge printed in the face, away from the band.
-      shader.vertexShader='varying float bandDepth;\n'+shader.vertexShader.replace(
-        '#include <begin_vertex>','#include <begin_vertex>\nbandDepth=position.z;')
-      shader.fragmentShader='varying float bandDepth;\n'+shader.fragmentShader.replace(
+      shader.fragmentShader=shader.fragmentShader.replace(
         '#include <metalnessmap_fragment>',`
           #include <metalnessmap_fragment>
-          float band=(1.-smoothstep(2.045,2.072,bandDepth))*smoothstep(.084,.163,diffuseColor.g);
+          float band=(1.-smoothstep(2.045,2.072,trimLight.z))*smoothstep(.084,.163,diffuseColor.g);
           metalnessFactor=.54*band;
           roughnessFactor-=.23*band;
         `)

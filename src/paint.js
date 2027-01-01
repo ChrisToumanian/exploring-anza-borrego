@@ -86,14 +86,14 @@ export function finishRoof(material,gravellySand){
 }
 
 // BodyColour_Mat1 is the supplied physical material with KHR_materials_specular.
-// The source's .346 strength accompanied a partially metallic base. Restore
-// some of that broad highlight underneath the clear dielectric top layer.
+// Keep a weaker, broader lobe in the pigment under the varnish. Stacking
+// two full dielectric reflections leaves a milky band on the door roll.
 export function finishPaint(material, gravellySand) {
   material.color.set(0x456554)
   // Solid enamel over metal. The pigment is opaque and the clear film
   // supplies the narrow, neutral reflection above its broader highlight.
   material.metalness=0
-  material.specularIntensity=.65
+  material.specularIntensity=.39
   material.roughness=.295
   material.clearcoat=.86
   material.clearcoatRoughness=.128
@@ -151,7 +151,7 @@ export function finishPaint(material, gravellySand) {
           // Broader variation in the film bends reflected lines slightly.
           // Project through the same two axes used by uvFilm above.
           vec2 wave=(film.rg-vec2(.505,.498))*.029;
-          vec3 ripple=vec3(-.72*wave.x-.21*wave.y,1.34*wave.y,wave.x+.28*wave.y);
+          vec3 ripple=vec3(-.72*wave.x+.28*wave.y,1.34*wave.y,wave.x-.21*wave.y);
           vec3 slope=normalMatrix*(axisU*peel.x+axisV*peel.y+ripple);
           slope-=clearcoatNormal*dot(slope,clearcoatNormal);
           clearcoatNormal=normalize(clearcoatNormal+slope*(1.-dust));
@@ -170,13 +170,13 @@ export function finishPaint(material, gravellySand) {
       .replace('#include <lights_fragment_maps>',`
         #include <lights_fragment_maps>
         #if defined(USE_CLEARCOAT) && defined(RE_IndirectSpecular)
-          // Four taps on the mip-filtered local cubemap
-          // soften the clean reflection. Dust and curved edges progressively
-          // defer to the scene's prefiltered HDR environment. Three applies
-          // its BRDF and Fresnel to the result once, with direct sun separate.
+          // The steep shoulder already selects a broad cubemap footprint
+          // via textureGrad. Keep Three's curvature term in its BRDF but
+          // do not count it again when choosing the local sky vs PMREM.
+          // Dust and very thin edges still defer to the filtered panorama.
           vec3 ray=inverseTransformDirection(
             reflect(-geometryViewDir,geometryClearcoatNormal),viewMatrix);
-          float blur=material.clearcoatRoughness;
+          float blur=max(.10,material.clearcoatRoughness-min(.18,geometryRoughness)*(1.-dust));
           float spread=min(.022,.42*blur*blur);
           vec3 dx=dFdx(ray),dy=dFdy(ray);
           vec3 direction=nearReflection(ray,vViewPosition);

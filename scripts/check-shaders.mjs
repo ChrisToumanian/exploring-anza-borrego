@@ -30,6 +30,8 @@ registerHooks({load(url,context,next){
 const load=file=>import(pathToFileURL(join(src,file)))
 const {clipmap}=await load('clipmap.js')
 const {rigDefender}=await load('defender.js')
+const {slabMaterial,slabSurface}=await load('slab.js')
+const slab=new T.Mesh(slabSurface().geo,slabMaterial(new T.Texture(),new T.DataArrayTexture()))
 const scene=new T.Scene()
 scene.fog=new T.FogExp2(0xc9afac,.00047)
 scene.environment=new T.Texture({height:4096})
@@ -117,7 +119,9 @@ async function check(name,mesh){
   if(!result.ok)throw Error(result.diagnostics.map(formatDiagnostic).join('\n'))
   const textures=result.program.uniforms.filter(u=>u.type.includes('sampler'))
   const units=stage=>textures.reduce((n,u)=>n+(u.stages.includes(stage)?u.size:0),0)
-  if(material!==terrain.material){
+  if(material===slab.material){
+    for(const id of ['map','aggregates'])assert.ok(textures.some(u=>u.name===id),name+' missing '+id)
+  }else if(material!==terrain.material){
     assert.ok(textures.some(u=>u.name==='surroundings'),name+' is missing its reflection sampler')
     if(material.name==='Smoke glass'||material.name==='BodyColour_Mat1')
       assert.ok(textures.some(u=>u.name==='surroundingsDepth'),name+' is missing its depth sampler')
@@ -131,6 +135,7 @@ for(const pass of ['hdr','screen']){
   target=pass==='hdr'?{}:null
   await check(pass+'-terrain',terrain)
   await check(pass+'-shelf',cliff)
+  await check(pass+'-slab',slab)
   let id=0
   for(const [material,mesh] of panels){
     if(!material.userData.probe&&material.name!=='Smoke glass')continue

@@ -329,7 +329,7 @@ export function nearbyStones(meshes,x,z) {
   return ledgeHeight({geo,x,z})
 }
 
-export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt) {
+export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt, slabAt) {
   const group = new THREE.Group()
   group.name = 'Anza • desert scrub and stone'
   scene.add(group)
@@ -548,21 +548,26 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       const x=(i+(k%n+.05+.9*random())/n)*TILE
       const z=(j+(floor(k/n)+.05+.9*random())/n)*TILE
       let mass=towerApron(x,z)
-      // Fine fragments collect at the visible foot of the two tilted
-      // slabs. The west companion extends farther south across the wash.
+        // Follow the actual buried outline around both slabs. Pebbles
+        // lodge in pockets at the base even on the unphotographed side.
       const sx=x-32601,sz=z+1427.5
       let fringe=0
-      if(sx> -7.25 && sx<3 && sz> -4 && sz<7){
-        const edge=sx< -1.25?min(5.48,3.03-.57*sx):3.25-.31*sx
-        if(sz<edge)continue
-        fringe=(1-ramp(.19,.91,sz-edge))*ramp(-6,-4.9,sx)*(1-ramp(1.1,2.65,sx))
-        mass=max(mass,fringe*.95)
+        if(slabAt&&sx> -8.4&&sx<4&&sz> -5&&sz<7){
+          const y=heightAt(x,z)
+          if(slabAt(x,z)>y+.025)continue
+          for(let a=0;a<8;a++){
+            const u=cos(a*TAU/8),v=sin(a*TAU/8)
+            const near=slabAt(x+.47*u,z+.47*v)
+            const far=slabAt(x+1.11*u,z+1.11*v)
+            fringe=max(fringe,ramp(.02,.27,near-y),.63*ramp(.055,.59,far-y))
+          }
+          mass=max(mass,fringe)
       }
       if(!mass)continue
       const dx=x-32606.4, dz=z+1404.8
       const streak=.70+.23*sin(1.69*dx-1.88*dz+.68*sin(dx))+.20*sin(2.6*dx+.32*dz)
       if(random()>mass*streak || random()<soilAt(x,z))continue
-      const w=(.075+.245*random()**1.14+(random()<.035 ? .24*random() : 0))*(1-.31*fringe)
+        const w=(.075+.245*random()**1.14+(random()<.035 ? .24*random() : 0))*(1+.12*fringe)
       const parent=alluvium[streak>.74?0:3]
       deposit(out,x,z,w,-.62,parent,random,0,null,true)
     }

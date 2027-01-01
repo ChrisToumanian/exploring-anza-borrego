@@ -103,9 +103,13 @@ const treadColour=`
            +.82*sidewallRib(r-.306,.0022,footprint));
   // Retain the contrast of the darker, raised lettering in the colour map.
   float embossed=sidewall*(1.-smoothstep(.009,.017,diffuseColor.r));
-  float coating=mix(.012+.051*powder,.065+.16*powder,shoulder);
+  // The baked cavity mask already grades from about .29 on the inward
+  // tread blocks to .70 outboard. Dirt reaches the raised blocks from
+  // below across their full width, even on the sheltered half of a tyre.
+  float access=mix(outside,1.,.80*pad);
+  float coating=mix(.018+.067*powder,.065+.16*powder,shoulder);
   coating=mix(coating,mix(.024+.034*powder,.095+.21*powder,pad),belt);
-  float deposit=coating*(.43+.57*relief)*(.67+.33*outside);
+  float deposit=coating*(.43+.57*relief)*(.67+.33*access);
   deposit*=max(.1,1.-.73*embossed-.29*rib.x+.57*grain);
   diffuseColor.rgb*=.93+.18*grain+.08*rib.x;
   vec3 earth=mix(vec3(.18,.123,.087),vec3(.25,.173,.115),film.g);
@@ -153,7 +157,7 @@ export function wheelLighting(root){
     const grain=tyreGrain()
     m.roughness=.67
     m.metalness=0
-    m.specularIntensity=.69
+    m.specularIntensity=.76
     if(m.map)m.map.anisotropy=4
     if(m.normalMap)m.normalMap.anisotropy=4
     m.customProgramCacheKey=()=> 'defender-rubber-tread'
@@ -171,7 +175,9 @@ export function wheelLighting(root){
                             +.072*grain-.05*rib.x,.52,.96);
       `).replace('#include <aomap_fragment>',`
         #include <aomap_fragment>
-        float rubberAO=mix(.46,1.,relief)*mix(.58,1.,outside)*(1.-.22*recess);
+        // Preserve well, channel and contact shadows. Applying the full
+        // lateral falloff twice turns even the exposed lug faces black.
+        float rubberAO=mix(.46,1.,relief)*mix(.58,1.,access)*(1.-.22*recess);
         rubberAO*=1.-mix(.55,.28,outside)*wheelProfile.z;
         rubberAO*=1.-.64*wheelProfile.w;
         reflectedLight.indirectDiffuse*=rubberAO;

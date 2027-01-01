@@ -190,7 +190,9 @@ vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     if(u<=0.||u>=1.)return tint;
     vec2 edge=min(p,vec2(1536.,1856.)-p);
     float facing=dot(N,-normalize(ray));
-    float influence=rock*smoothstep(.035,.35,facing)*smoothstep(.0,155.,min(edge.x,edge.y)+36.*chip.r);
+    // At grazing incidence the source may cover metres of wall in a
+    // few texels. Let the local bedding carry those faces around corners.
+    float influence=rock*smoothstep(.14,.59,facing)*smoothstep(.0,155.,min(edge.x,edge.y)+36.*chip.r);
     influence*=1.-smoothstep(140.,333.,d);
     if(influence<=0.||min(edge.x,edge.y)<0.)return tint;
     float level=clamp(log2(max(1.,pixelSize*2720./frame.z)),0.,4.);
@@ -200,7 +202,7 @@ vec3 eastDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     if(p.y>=928.)uv+=vec2(1536.,-896.);
     vec3 m=textureLod(rockFields,vec3(uv.x/3072.,1.-uv.y/960.,2.),level).rgb;
     float distanceError=abs(m.b*64.+20.-frame.z);
-    coverage=influence*smoothstep(.03,.54,m.g)*(1.-smoothstep(.77,2.03,distanceError));
+    coverage=influence*smoothstep(.03,.54,m.g)*(1.-smoothstep(.59,1.64,distanceError));
     float detail=clamp(.999+2.17*(m.r-.5),.26,1.68);
     float stain=(m.g-.71)*smoothstep(.25,.65,m.g);
     tint*=mix(vec3(1.),vec3(1.+.31*stain,1.-.18*stain,1.-.32*stain),coverage);
@@ -236,7 +238,7 @@ vec3 bendDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
         vec2 uv=(frame.xy/frame.z-vec2(0.,48.))/vec2(334.,288.);
         vec2 edge=min(uv,1.-uv);
         float fade=smoothstep(.0,.092,min(edge.x,edge.y)+.02*grain.b);
-        fade*=smoothstep(.055,.44,dot(N,-normalize(ray)));
+          fade*=smoothstep(.14,.57,dot(N,-normalize(ray)));
         if(fade>0.){
             float level=clamp(log2(max(1.,pixelSize*1750./frame.z)),0.,3.7);
             vec3 m=textureLod(rockFields,vec3(.375*uv.x,1.-uv.y,3.),level).rgb;
@@ -563,10 +565,10 @@ vec3 sediment(out vec3 N,vec3 eyePosition) {
         *(1.-smoothstep(9.,23.,abs(returnAxis.y)+2.3*wear.r))
         *smoothstep(-15.,-10.,returnQ.y+wear.r)*smoothstep(.17,.59,1.-topo.y)
         *(1.-smoothstep(98.,190.,d))*(1.-smoothstep(0.,.86,registered));
-    land*=mix(vec3(1.),vec3(.89,.79,.69),shoulderRock);
+    land*=mix(vec3(1.),vec3(.865,.743,.627),shoulderRock);
     // Change the strength of the material on the same physical rock,
     // without introducing a second transparent mesh at the margin.
-    float natural=vFaceData.w*(1.-smoothstep(.02,.77,registered))
+    float natural=vFaceData.w*(1.-smoothstep(.11,.88,registered))
                  *(1.-smoothstep(.068,.25,footprint))*(1.-ceiling);
     float carved=0.;
     if(natural>.001){

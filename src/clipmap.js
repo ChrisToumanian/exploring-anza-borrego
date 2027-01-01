@@ -57,14 +57,18 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor) {
         // every remaining sample is an exact vertex of the parent grid.
         vec2 q = p - mod(position.xz,2.) * edge * gridStep;
         if(gridStep<.26){
-          float radius=max(phase.x,phase.y)*gridStep;
-          // Collapse fine intervals before the CPU removes them. All
-          // neighboring patches sample the same positions along an edge.
-          vec2 f=position.xz;
+          // Collapse toward NE. A fan then keeps the same SW–NE diagonal
+          // as an ordinary quad when the CPU removes the finer intervals.
+          // Vertices meeting at one 25 cm post must share its radius or a
+          // later morph can pull them apart again.
+          const vec2 toward=vec2(-1.,1.);
+          vec2 f=position.xz*toward;
+          vec2 delta=abs((modelMatrix[3].xz-center)+floor(f)*toward*gridStep);
+          float radius=max(delta.x,delta.y);
           f-=mod(f,.25)*smoothstep(5.,7.9,radius);
           f-=mod(f,.50)*smoothstep(8.3,12.,radius);
           f-=mod(f,1.)*smoothstep(13.,18.,radius);
-          q+=(f-position.xz)*gridStep;
+          q+=(f*toward-position.xz)*gridStep;
         }
         // Local shelf meshes and the DEM share one shader. The former
         // supply absolute surveyed heights instead of a zero-height grid.

@@ -78,7 +78,7 @@ export async function run(progress){
   progress(.70)
   const [rover,desert]=await loadGroup([
     createDefender(ground,land.sand),
-    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt)
+    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab)
   ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
   scene.add(rover.root)
@@ -169,6 +169,16 @@ export async function run(progress){
   // Keep startup errors on the loading screen through the first visible
   // frame, including the initial reflection capture and terrain upload.
   while(!ready)draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
+  // Reproducible local comparisons. Settle the suspension and let the
+  // streamed shelf and reflection cube finish before freezing the view.
+  if(import.meta.env.DEV&&profile&&new URLSearchParams(location.search).has('still')){
+    for(let i=0;i<32;i++){
+      await new Promise(resolve=>setTimeout(resolve,90))
+      draw(performance.now(),1/12)
+    }
+    document.body.dataset.still='ready'
+    return
+  }
   const loop=driveLoop(draw,()=>document.hidden)
   document.addEventListener('visibilitychange',()=>{
     accumulator=0

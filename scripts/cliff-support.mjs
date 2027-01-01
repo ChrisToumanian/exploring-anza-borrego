@@ -54,8 +54,9 @@ function collapse(x,r){
   return .25*x
 }
 function gridPoint(px,pz,s,x,z){
-  const r=Math.max(Math.abs(x+.25*px-s.x),Math.abs(z+.25*pz-s.z))
-  x+=collapse(px,r)
+  // Mirror clipmap.js. All intervals fold toward a common NE post.
+  const r=Math.max(Math.abs(x-s.x+.25*Math.ceil(px)),Math.abs(z-s.z+.25*Math.floor(pz)))
+  x-=collapse(-px,r)
   z+=collapse(pz,r)
   return {p:new V(x,height(x,z),z),n:normals(x,z,.51),b:normals(x,z,1.43)}
 }
@@ -134,6 +135,33 @@ if(requested[0]==='--edges'){
   process.exit(0)
 }
 const defaults=['wall1','narrows','cap','wall2','wall3','wall4','slab','tower','wall5','lower','sandstone','shoulder','sinNombre','pinyon']
+if(requested[0]==='--motion'){
+  const sites=requested.length>1?requested.slice(1):defaults
+  let samples=0,triangles=0
+  for(const name of sites){
+    const start=inspectionStart(name)
+    if(!start)throw Error('Unknown inspection '+name)
+    const {x,z,heading}=start
+    let peak=0,change=0,last=0
+    // Sample mesh origins along the heading, including positions that
+    // would be inaccessible to the car. Count submitted indices before
+    // the vertex shader collapses any triangles.
+    for(let i=-40;i<=40;i++){
+      const u=.5*Math.floor(2*x+i*Math.sin(heading))
+      const v=.5*Math.floor(2*z-i*Math.cos(heading))
+      const faces=mesh(u,v).drawRange.count/3
+      if(last)change=Math.max(change,Math.abs(faces/last-1))
+      triangles+=faces
+      samples++
+      peak=Math.max(peak,faces)
+      last=faces
+    }
+    rows.push({name,peak,maxChangePercent:+(change*100).toFixed(2)})
+  }
+  console.table(rows)
+  console.log({samples,triangles})
+  process.exit(0)
+}
 for(const name of requested.length?requested:defaults){
   const s=inspectionStart(name)
   if(!s)throw Error('Unknown inspection '+name)

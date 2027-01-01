@@ -45,6 +45,11 @@ export function escarpment(heightAt,radius=112){
   const span=radius,half=span/2,row=span+1
   const heights=new Float32Array(row*row), resolution=new Uint8Array(span*span)
   const previous=new Uint8Array(resolution.length)
+  const limits=new Uint8Array(resolution.length)
+  for(let j=0;j<span;j++)for(let i=0;i<span;i++){
+    const d=Math.max(Math.abs(i+.5-half),Math.abs(j+.5-half))
+    limits[j*span+i]=d<19?16:d<28?8:d<40?4:2
+  }
   const maxTriangles=416000, maxPoints=262144
   const geo=new BufferGeometry()
   const positions=new BufferAttribute(new Float32Array(maxPoints*3),3).setUsage(DynamicDrawUsage)
@@ -90,8 +95,7 @@ export function escarpment(heightAt,radius=112){
       const a=j*row+i
       const h=heights[a],r=heights[a+1],b=heights[a+row],q=heights[a+row+1]
       const rise=Math.max(Math.abs(h-r),Math.abs(h-b),Math.abs(b-q),Math.abs(r-q))
-      const d=Math.max(Math.abs(i+.5-half),Math.abs(j+.5-half))
-      resolution[j*span+i]=rise>3.3&&d<19?16:rise>1.28&&d<28?8:rise>.40?4:2
+      resolution[j*span+i]=rise>3.3?16:rise>1.28?8:rise>.40?4:2
     }
     // Enforce a 2:1 ratio around each refinement level, also around corners.
     for(let n=16;n>=8;n/=2)for(let k=span;k<resolution.length-span;k++)if(resolution[k]===n){
@@ -101,6 +105,10 @@ export function escarpment(heightAt,radius=112){
       if(resolution[k-span]<h)resolution[k-span]=h
       if(resolution[k+span]<h)resolution[k+span]=h
     }
+    // Promote neighbours from the terrain alone, then apply the distance
+    // limits. Otherwise a moving limit can remove a transition fan in a
+    // neighbouring cell while its vertices are still visible.
+    for(let k=0;k<resolution.length;k++)resolution[k]=Math.min(resolution[k],limits[k])
     // Bound work in pathological terrain, retaining the same edge rules.
     for(let cap=16;cap>2;cap/=2){
       let faces=0
