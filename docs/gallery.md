@@ -6,6 +6,10 @@ Driving links open the game on ZIPFX. The fixed camera angles with `?check=` in 
 
 ## Around the desert in v0.3.1
 
+The serpent at [Galleta Meadows](https://www.zipfx.net/anzaborrego?start=dragon) crosses the road in separate coils. Zoom in on the minimap to see nearby sculptures.
+
+![The serpent emerging from the desert](screenshots/serpent.jpg)
+
 [Peace House at Clark Dry Lake](https://www.zipfx.net/anzaborrego?start=shack) has a shaded porch and a metal roof. Look for the boots on the posts.
 
 ![The porch and weathered blue siding of Peace House](screenshots/peace-house.jpg)
@@ -13,6 +17,10 @@ Driving links open the game on ZIPFX. The fixed camera angles with `?check=` in 
 ![The rebuilt nine-pipe obstacle at Truckhaven](screenshots/v3-truckhaven.jpg)
 
 ![Eroded windows and rounded rims at Wind Caves](screenshots/wind-caves.jpg)
+
+![Looking across the badlands toward Elephant Knees](screenshots/elephant-knees.jpg)
+
+![Driving down Heart Attack Hill from above](screenshots/heart.jpg)
 
 ![Shell Reef and its interpretive panels](screenshots/shell-reef.jpg)
 
