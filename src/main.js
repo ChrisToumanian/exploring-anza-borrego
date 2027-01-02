@@ -128,7 +128,15 @@ export async function run(progress,signal){
   const reflect=mountReflections(renderer,scene,rover.root)
   applyQuality(level,scene,land,desert)
   const redraw=sceneRedraw(scene,land,camera,reflect)
-  const sim=driver(start,heightAt,surfaceAt,land.soilAt,rails.pavement)
+  // Keep structures, cliffs and tall boulders on their full collision
+  // surface. Only low detached rock can support the tyre's rolling arc.
+  const stoneAt=(x,z)=>{
+    const top=Math.max(rockAt(x,z),sites.rockAt(x,z))
+    if(top===-Infinity)return top
+    const rise=top-land.heightAt(x,z)
+    return rise>0&&rise<=.52?top:-Infinity
+  }
+  const sim=driver(start,heightAt,surfaceAt,land.soilAt,rails.pavement,stoneAt)
   const s=sim.state
   sim.shift({manual:menu.manual})
   rails.attach(s)

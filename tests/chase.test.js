@@ -115,3 +115,134 @@ test('a near-vertical face grazed on the side leaves room for the lens',()=>{
     assert.ok(y>102&&y<104)
   }
 })
+
+test('the boom rejects repeated axle chatter at both normal and maximum zoom',()=>{
+  for(const fps of [30,60,120])for(const cameraZoom of [9.15,20]){
+    const camera=new PerspectiveCamera(54,16/9)
+    const s={...pose(),speed:9,cameraZoom},follow=chase(camera,s,level)
+    const direction=new Vector3()
+    let low=Infinity,high=-Infinity,down=1,up=-1
+    for(let i=0;i<fps*3;i++){
+      const t=i/fps
+      s.z=-9*t
+      s.y=100+.08*Math.sin(18*Math.PI*t)
+      s.pitch=.085*Math.sin(12*Math.PI*t)
+      s.roll=.12*Math.cos(8*Math.PI*t)
+      follow(1/fps,idle)
+      if(i<fps)continue
+      camera.getWorldDirection(direction)
+      low=Math.min(low,camera.position.y)
+      high=Math.max(high,camera.position.y)
+      down=Math.min(down,direction.y)
+      up=Math.max(up,direction.y)
+    }
+    assert.ok(high-low<.15&&up-down<.012)
+  }
+})
+
+test('a retracted lens clears the moving roof and ignores a one-frame opening',()=>{
+  const camera=new PerspectiveCamera(54,16/9),s={...pose(),speed:3}
+  let wall=true
+  const follow=chase(camera,s,(_,z)=>wall&&z>=2.45?132:100)
+  let low=Infinity,high=-Infinity
+  for(let i=0;i<180;i++){
+    s.y=100+.08*Math.sin(i*.30*Math.PI)
+    s.pitch=.085*Math.sin(i*.20*Math.PI)
+    s.roll=.12*Math.cos(i*8*Math.PI/60)
+    follow(1/60,idle)
+    const {z,y}=camera.position
+    assert.ok(z<2.18&&y>=s.y+2.55+.55*Math.abs(s.roll)+Math.max(0,-s.pitch))
+    if(i<60)continue
+    low=Math.min(low,y)
+    high=Math.max(high,y)
+  }
+  assert.ok(high-low<.06)
+  const back=camera.position.z
+  wall=false
+  follow(1/60,idle)
+  assert.ok(camera.position.z-back<.02)
+  wall=true
+  follow(1/60,idle)
+  assert.ok(camera.position.z<2.18)
+})
+
+test('a low overhang takes priority over the extra moving-roof margin',()=>{
+  const camera=new PerspectiveCamera(54,16/9),s={...pose(),speed:5}
+  const ceiling=(_x,y)=>102.90-y
+  const follow=chase(camera,s,level,ceiling)
+  for(let tick=0;tick<120;tick++){
+    s.z-=s.speed/60
+    follow(1/60,idle)
+    const {x,y,z}=camera.position
+    assert.ok(y>=s.y+2.55&&ceiling(x,y,z)>=.279)
+  }
+})
+
+test('flight remains visible without a landing kick, including at low frame rate',()=>{
+  for(const fps of [30,60,120]){
+    const camera=new PerspectiveCamera(54,16/9),s={...pose(),speed:13}
+    const follow=chase(camera,s,level)
+    const centre=new Vector3()
+    let zero,peak=0,lastY,velocity=0
+    for(let i=0;i<4*fps;i++){
+      const t=i/fps-1
+      s.airborne=t>=0&&t<1.1
+      s.z=-13*t
+      s.y=100+(s.airborne?4.905*t*(1.1-t):0)
+      s.landing=t>=1.1?Math.max(0,1-3.3*(t-1.1)):0
+      s.pitch=s.airborne?.22-.4*t:-.25*s.landing*Math.sin(25*(t-1.1)+.9)
+      follow(1/fps,idle)
+      const y=camera.position.y
+      if(t<0)zero=y
+      peak=Math.max(peak,y-zero)
+      if(t>.88)velocity=Math.max(velocity,Math.abs(y-lastY)*fps)
+      lastY=y
+      camera.updateMatrixWorld()
+      centre.set(s.x,s.y+1.15,s.z).project(camera)
+      assert.ok(Math.abs(centre.y)<.34)
+    }
+    assert.ok(peak>1.25&&peak<1.8&&velocity<8)
+    assert.ok(Math.abs(lastY-zero)<.005)
+  }
+})
+
+test('a real rollover follows the mass centre without snapping to its offset',()=>{
+  const start={x:32575,z:-1434,heading:0}
+  const bank=x=>100+1.25*Math.max(-7,Math.min(7,x-start.x))
+  const {state:s,step}=driver(start,bank,()=>({track:1}))
+  const camera=new PerspectiveCamera(54,16/9),follow=chase(camera,s,bank)
+  const centre=new Vector3(),previous=new Vector3()
+  let peak=0
+  for(let i=0;i<600;i++){
+    step(1/120,idle)
+    step(1/120,idle)
+    follow(1/60,idle)
+    if(s.bodyCenter){
+      camera.updateMatrixWorld()
+      centre.copy(s.bodyCenter).project(camera)
+      assert.ok(Math.abs(centre.y)<.42)
+      peak=Math.max(peak,previous.distanceTo(camera.position))
+    }
+    previous.copy(camera.position)
+  }
+  assert.ok(s.overturned&&peak<.22)
+})
+
+test('heading wrap keeps the short arc, direct look is immediate, and recenter eases in',()=>{
+  const camera=new PerspectiveCamera(),s={...pose(),heading:Math.PI-.01}
+  const follow=chase(camera,s,level)
+  follow(1/60,idle)
+  const q=camera.quaternion.clone()
+  s.heading=-Math.PI+.01
+  follow(1/60,idle)
+  assert.ok(camera.quaternion.angleTo(q)<.01)
+  follow(1/60,{...idle,yaw:1.2,looking:true})
+  assert.ok(camera.quaternion.angleTo(q)>1)
+  for(let i=0;i<180;i++)follow(1/60,idle)
+  q.copy(camera.quaternion)
+  s.speed=4
+  follow(1/60,idle)
+  assert.ok(camera.quaternion.angleTo(q)<.002)
+  for(let i=0;i<240;i++)follow(1/60,idle)
+  assert.ok(camera.getWorldDirection(new Vector3()).z>.95)
+})

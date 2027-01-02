@@ -76,17 +76,32 @@ test('rolling resistance cannot alternate the direction of drive at the climbing
   }
 })
 
-test('the two rocky right shoulders at Blowsand keep momentum at the first tyre strike',t=>{
+test('a 15 cm ground correction at speed cannot launch the truck',()=>{
+  for(const speed of [4.47,12,20,30]){
+    let height=129
+    const {state:s,step}=driver(start,()=>height,dirt)
+    s.speed=speed
+    const command={...pedal(1),throttle:.44}
+    for(let i=0;i<360;i++){
+      if(i===40)height+=.15
+      step(dt,command)
+      assert.ok(!s.airborne&&!s.bodyRotation&&s.verticalSpeed<1.6)
+    }
+    assert.ok(abs(s.y-height)<.005)
+  }
+})
+
+function surveyedRocks(t,columns,row){
   // The route-centre run in paved-drive misses these real shoulder meshes.
   // Include the tile to the west for off-route soil and rock probes.
   const read=name=>inflateSync(readFileSync(new URL('../public/land/'+name+'.bin',import.meta.url)))
-  const tiles=new Map([13,14].map(col=>{
-    const bytes=read(col+'_-10'),n=Math.sqrt(bytes.length/2)
+  const tiles=new Map(columns.map(col=>{
+    const bytes=read(col+'_'+row),n=Math.sqrt(bytes.length/2)
     return [col,{n,data:unpack(bytes,n)}]
   }))
   const terrain=(x,z)=>{
     const col=floor(x/2048),{n,data}=tiles.get(col)
-    const u=(x/2048-col)*(n-1),v=(z/2048+10)*(n-1)
+    const u=(x/2048-col)*(n-1),v=(z/2048-row)*(n-1)
     const a=floor(u),b=floor(v),s=u-a,r=v-b,i=b*n+a
     return (1-r)*(data[i]*(1-s)+data[i+1]*s)+r*(data[i+n]*(1-s)+data[i+n+1]*s)
   }
@@ -100,12 +115,40 @@ test('the two rocky right shoulders at Blowsand keep momentum at the first tyre 
   const support=ocotillo(new Scene(),terrain,roads.pavement)
   const surface=(x,z)=>({track:roads.mask(x,z)})
   const h=(x,z)=>max(terrain(x,z),support.rockAt(x,z))
+  const stoneAt=(x,z)=>{
+    const top=support.rockAt(x,z)
+    if(top===-Infinity)return top
+    const rise=top-terrain(x,z)
+    return rise>0&&rise<=.52?top:-Infinity
+  }
+  return {terrain,roads,soil,support,surface,h,stoneAt}
+}
+
+test('Pumpkin Patch rounded stones support a rolling tyre in both directions',t=>{
+  const {roads,soil,support,surface,h,stoneAt}=surveyedRocks(t,[17,18],-13)
+  roads.update(36809,-26350)
+  support(36809,-26350)
+  for(const heading of [0,Math.PI]){
+    const p={x:36773.1,z:heading?-26389.11:-26306.11,heading}
+    const {step,state:s,shift}=driver(p,h,surface,soil,roads.pavement,stoneAt)
+    shift({toggleRange:true})
+    s.speed=3.2
+    for(let i=0;i<4200&&abs(s.z-p.z)<83;i++){
+      step(dt,{...pedal(1),throttle:Math.min(1,max(0,.34+(3.2-s.speed)*.7))})
+      assert.ok(s.speed>1&&!s.airborne&&!s.bodyRotation)
+    }
+    assert.ok(abs(s.z-p.z)>=83)
+  }
+})
+
+test('the two rocky right shoulders at Blowsand keep momentum at the first tyre strike',t=>{
+  const {terrain,roads,soil,support,surface,h,stoneAt}=surveyedRocks(t,[13,14],-10)
   const command=pedal(1)
   for(const heading of [.479,.489]){
     const p={...arrival('blowsand'),heading}
     roads.update(p.x,p.z)
     support(p.x,p.z)
-    const {step,state:s}=driver(p,h,surface,soil,roads.pavement)
+    const {step,state:s}=driver(p,h,surface,soil,roads.pavement,stoneAt)
     let distance=0,peak=0
     for(let i=0;i<120*32&&distance<136;i++){
       if(i%24===0)roads.update(s.x,s.z)

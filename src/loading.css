@@ -34,6 +34,15 @@
   pointer-events:none;
 }
 .loading-content {position:relative;min-width:0;max-width:100%}
+#loading-version {
+  position:absolute;
+  bottom:max(14px,env(safe-area-inset-bottom));
+  left:max(18px,env(safe-area-inset-left));
+  color:#fff7e8ba;
+  font-size:12px;
+  letter-spacing:.08em;
+  font-variant-numeric:tabular-nums;
+}
 #loading-title {
   margin:0;
   font:italic 700 clamp(30px,min(12vw,11.5vh),132px)/1.04 Arial,sans-serif;

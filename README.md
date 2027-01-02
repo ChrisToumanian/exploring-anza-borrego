@@ -32,6 +32,7 @@ If your system reserves port 5178, run `npx vite --host 127.0.0.1 --port 6178 --
 | Look around | Drag in the direction you want to look | Right stick |
 | Move camera closer or farther | Mouse wheel outside the minimap | Left or right bumper |
 | Zoom the minimap | Mouse wheel over the map | — |
+| Pan the minimap | Click and drag on the map | — |
 | Teleport | Click any point inside the driving boundary | — |
 | Pause, see controls and resume | Escape | Start / Menu |
 | Graphics quality while paused | Slider, ← → or Home and End | D-pad or left stick |
@@ -51,7 +52,7 @@ Drag the slider or click Low, Medium, High or Maximum. The resolution previews i
 
 Drive at the [Wind Caves](http://127.0.0.1:5178/?check=caves), look across at [Elephant Knees](http://127.0.0.1:5178/?check=knees), or try the [high ridge facing the Salton Sea](http://127.0.0.1:5178/?check=salton). The original start at the anticline is unchanged. See the [Wind Caves field notes](docs/wind-caves.md), [Elephant Knees survey](docs/knees.md), [fixed sunlight](docs/sunlight.md) and [Salton Sea data](docs/salton.md).
 
-The north-up map starts at 3.5 × 2.16 km and stays centered on the Defender. Scroll over it to zoom from close terrain to a whole-region view. Hover for a pin and straight-line distance, then click to move to that point at rest, facing the same direction. This works off trail too. Dragging does nothing. Shaded land outside the boundary is unavailable. A steep landing can make the Defender slide. Click another spot or pause and choose **Reset vehicle** to find nearby flat ground.
+The north-up map starts at 3.5 × 2.16 km. Drag to look around or scroll over it to zoom from close terrain to a whole-region view. The map stays where you leave it while parked and recenters while driving once three seconds have passed since your last drag or scroll. Hover for a pin and straight-line distance, then click to move to that point at rest, facing the same direction. This works off trail too. Shaded land outside the boundary is unavailable. A steep landing can make the Defender slide. Click another spot or pause and choose **Reset vehicle** to find nearby flat ground.
 
 The nearest trail appears in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin.
 

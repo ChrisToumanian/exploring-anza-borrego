@@ -6,6 +6,7 @@ const {sin,cos,atan2,abs,max,min,sign,tan,hypot,exp} = Math
 export const clamp = (v,a,b) => min(max(v,a),b)
 const approach=(v,to,d)=>v+clamp(to-v,-d,d)
 export const axle=2.378, width=1.482, radius=.392
+const treadArc=[-.30,-.16,.16,.30].map(u=>[u,radius-Math.sqrt(radius*radius-u*u)])
 export const droop=.165, compression=.13
 const gravity=9.81
 // Local forward, right and permitted rise above the four-wheel support plane.
@@ -35,7 +36,7 @@ function supportHeight(fl,fr,rl,rr){
   return (fl+fr+rl+rr)*.25+clamp(twist-compression,0,.16)
 }
 
-export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
+export function driver(start,heightAt,surfaceAt,soilAt,pavementAt,stoneAt) {
   const s={...start,offsets:[0,0,0,0],sink:[0,0,0,0]}
   const seats=[0,0,0,0],fall=[0,0,0,0]
   let power
@@ -46,7 +47,17 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
   function contacts(out,x,z,dx,dz){
     for(let i=0;i<4;i++){
       const r=(i%2-.5)*width, f=(i<2?.5:-.5)*axle
-      out[i]=heightAt(x+dx*f-dz*r,z+dz*f+dx*r)
+      const a=x+dx*f-dz*r,b=z+dz*f+dx*r
+      let h=heightAt(a,b)
+      // A tyre first bears on the leading tread and rolls off the back.
+      // Sweep only small, detached stones. A vertical bank must never
+      // become a ramp just because the front of the tyre touches it.
+      if(stoneAt){
+        for(const [u,crown] of treadArc){
+          h=max(h,stoneAt(a+u*dx,b+u*dz)-crown)
+        }
+      }
+      out[i]=h
     }
   }
   function reset({x,z,heading}){
@@ -77,6 +88,8 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const travel=hypot(gx-a,gz-b)
     const previous=heightAt(a,b)
     if(next[i]-previous<=.065+1.45*travel)return false
+    if(stoneAt&&next[i]-previous<=.54&&
+       (next[i]>heightAt(gx,gz)||next[i]===stoneAt(gx,gz)))return false
     if(!travel)return true
     const wx=(gx-a)/travel,wz=(gz-b)/travel
     const grade=clamp((wx*u+wz*v)*s.grade+(wz*u-wx*v)*crossGrade,-.6,.6)
@@ -110,6 +123,9 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       const gx=x+dx*f-dz*r,gz=z+dz*f+dx*r
       const h=heightAt(gx,gz)
       if(h<=base+f*pitch+r*roll+limit)continue
+      // The wheel shoulders and the lower sweep ahead of the tyre are
+      // conservative wall probes. Let the round tread lift over cobbles.
+      if(stoneAt&&limit<=.47&&h===stoneAt(gx,gz)&&h<=base+f*pitch+r*roll+.56)continue
       const u=sin(oldHeading),v=-cos(oldHeading)
       const px=s.x+u*f-v*r,pz=s.z+v*f+u*r
       const previous=heightAt(px,pz),climb=h-previous
@@ -229,7 +245,11 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const pitch=atan2(bedGrade,1)+accel*.0025
     const roll=atan2(bedSide,hypot(1,bedGrade))+yawRate*s.speed*.004
     if(!dt) {s.pitch=pitch;s.roll=roll;s.y=y}
-    const groundRate=dt?clamp((y-previousGround)/dt,-speed*.6,speed*.6):0
+    // The change in a point sample can be a rock edge or the end of a
+    // sand pocket. Only a sustained grade can carry the whole chassis
+    // upward at road speed. Bound damper motion around the axle slope.
+    const climb=clamp(s.speed*grade/hypot(1,grade),-speed*.6,speed*.6)
+    const groundRate=dt?clamp((y-previousGround)/dt,max(-speed*.6,climb-1.4),min(speed*.6,climb+1.4)):0
     previousGround=y
     s.landing=max(0,s.landing-dt*3.3)
     const oldVy=s.verticalSpeed,oldPitch=s.pitch,oldRoll=s.roll
@@ -251,11 +271,13 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       s.y+=(oldVy+s.verticalSpeed)*.5*dt
       if(s.y<y-.105) {
         s.y=y-.105
-        s.verticalSpeed=max(s.verticalSpeed,groundRate)
+        // Correct overlap without converting a single height correction
+        // into a takeoff velocity. Only the spring integrates an impulse.
+        s.verticalSpeed=max(s.verticalSpeed,min(0,groundRate))
       }
       if(speed<8 && s.y>y+.13) {
         s.y=y+.13
-        s.verticalSpeed=min(s.verticalSpeed,groundRate)
+        s.verticalSpeed=min(s.verticalSpeed,max(0,groundRate))
       }
       vp+=((pitch-s.pitch)*150-vp*17)*dt
       vr+=((roll-s.roll)*130-vr*15)*dt
@@ -575,10 +597,14 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
       // adds to the load transfer. A steady high-speed bend is tyre-limited.
       const transfer=clamp((load-priorLoad)*(.075+.145*ramp(-load*priorLoad,.04,.36)),-.24,.24)
       priorLoad+=(load-priorLoad)*(1-exp(-dt*4))
-      const lateral=bank+load+transfer
-      const normal=max(.22,1-bank*load)
+      // At trail speeds, loose shoulders give way before fully loading
+      // the outside springs. A short steering correction over a rut
+      // should not tip the truck. Keep static bank and fast turn limits.
+      const corner=(load+transfer)*(.55+.45*ramp(abs(v),4.5,9))
+      const lateral=bank+corner
+      const normal=max(.22,1-bank*corner)
       const excess=abs(lateral)-1.05*normal
-      const impact=wasFlying&&down>3.8&&abs(bank)>.56&&abs(bank-s.roll)>.31
+      const impact=wasFlying&&down>3.8&&s.landing>.56&&abs(bank)>.56&&abs(atan2(bank,1)-s.roll)>.31
       tipTime=excess>0?tipTime+dt*(1+min(2,excess*4)):max(0,tipTime-4*dt)
       // Beyond the end of the wheelbase the mass centre can tip over
       // the downhill axle even if the side-to-side loads are balanced.

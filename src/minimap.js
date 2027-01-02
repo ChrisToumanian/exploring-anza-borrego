@@ -243,8 +243,8 @@ function routeName(name){
     .replace(/^North /,'N ').replace(/^South /,'S ')
 }
 
-function captions(c,routes,x,z,previous,scale,metres) {
-  const blocked=[[mx,my,15],[width-17,20,16]]
+function captions(c,routes,x,z,previous,scale,metres,vehicleX,vehicleY) {
+  const blocked=[[vehicleX,vehicleY,15],[width-17,20,16]]
   const occupied=([a,b,r])=>a-r<4||b-r<4||a+r>width-4||b+r>height-4||
     blocked.some(([u,v,d])=>(u-a)**2+(v-b)**2<(r+d)**2)
   const points=(x,y,a,w,r=7*scale)=>{
@@ -314,9 +314,10 @@ function captions(c,routes,x,z,previous,scale,metres) {
     // The four Fish Creek landmarks are only a few pixels apart at
     // regional scale. Keep one callout for the cluster until zoomed in.
     if(metres>=40&&['Fish Creek','Wind Caves','Elephant Knees'].includes(lines[0]))continue
-    if(!priority&&overview&&hypot(px-x,pz-z)<14*metres)continue
     const sx=mx+(px-x)/metres,sy=my+(pz-z)/metres
     if(sx<5||sy<5||sx>width-5||sy>height-5)continue
+    const near=hypot(vehicleX-sx,vehicleY-sy)
+    if(!priority&&overview&&near<14)continue
       const w=max(...caption.map(str=>c.measureText(str).width))
     const offset=w*.5+21, spacing=6.2*scale
     let place
@@ -328,7 +329,6 @@ function captions(c,routes,x,z,previous,scale,metres) {
       if(!place||!onTrail)place={lx,ly,bubbles}
       if(!onTrail)break
     }
-    const near=hypot(mx-sx,my-sy)
     if(place){
       const {lx,ly,bubbles}=place
       const ax=clamp(sx,lx-w*.5,lx+w*.5), ay=clamp(sy,ly-10,ly+10)
@@ -437,8 +437,8 @@ export function createTrailMap(canvas,heightAt,travel){
   const arrow=canvas.parentElement.querySelector('#trail-heading')
   const chunks=indexRoads(), previous=new Map(),limit=mapBoundary()
   let metres=defaultScale,shade=relief(heightAt,metres)
-  let lastX=Infinity,lastZ=Infinity,lastA=Infinity
-  function invalidate(){
+  let lastX=Infinity,lastZ=Infinity,lastA=Infinity,lastDX,lastDY
+  function refresh(){
     lastX=Infinity
     previous.clear()
     shade=relief(heightAt,metres)
@@ -447,20 +447,32 @@ export function createTrailMap(canvas,heightAt,travel){
     const next=nextScale(metres,direction)
     if(metres===next)return
     metres=next
-    invalidate()
+    refresh()
   },travel)
-  function draw({x,z,heading}){
-    // Rotating the Defender shouldn't retrace every route in the park.
-    if(abs(heading-lastA)>.002){
-      lastA=heading
-      arrow.style.transform='rotate('+heading+'rad)'
-    }
+  function draw(vehicle){
+    const focus=pointer.center(vehicle)
+    const {x,z}=focus
     const cssWidth=canvas.clientWidth||width
+    const cssHeight=canvas.clientHeight||cssWidth*height/width
     const ratio=globalThis.devicePixelRatio||1
-    const w=round(cssWidth*ratio),h=round((canvas.clientHeight||cssWidth*height/width)*ratio)
+    const w=round(cssWidth*ratio),h=round(cssHeight*ratio)
     const resize=canvas.width!==w||canvas.height!==h
     const {current,changed}=shade(x,z)
-    if(!resize&&!changed&&abs(x-lastX)+abs(z-lastZ)<.15*metres)return
+    const redraw=resize||changed||abs(x-lastX)+abs(z-lastZ)>=.15*metres
+    // The marker moves independently while panned, including when the
+    // underlying roads and relief are completely stationary.
+    const dx=focus===vehicle?0:(vehicle.x-(redraw?x:lastX))/metres
+    const dy=focus===vehicle?0:(vehicle.z-(redraw?z:lastZ))/metres
+    const markerMoved=dx!==lastDX||dy!==lastDY
+    if(resize||abs(vehicle.heading-lastA)>.002||markerMoved){
+      lastA=vehicle.heading;lastDX=dx;lastDY=dy
+      arrow.toggleAttribute('hidden',abs(dx)>mx-12||abs(dy)>my-12)
+      arrow.style.transform='translate('+dx*cssWidth/width+'px,'+dy*cssHeight/height+'px) rotate('+lastA+'rad)'
+    }
+    if(!redraw){
+      if(markerMoved)pointer.painted(lastX,lastZ,metres,vehicle)
+      return
+    }
     lastX=x;lastZ=z
     if(resize){canvas.width=w;canvas.height=h}
     c.setTransform(w/width,0,0,h/height,0,0)
@@ -493,9 +505,9 @@ export function createTrailMap(canvas,heightAt,travel){
       c.stroke()
     }
     limit(c,x,z,metres)
-    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14),metres)
+    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14),metres,mx+dx,my+dy)
     north(c)
-    pointer.painted(x,z,metres)
+    pointer.painted(x,z,metres,vehicle)
   }
-  return {draw,invalidate,leave:pointer.leave}
+  return {draw,invalidate(){pointer.reset();refresh()},leave:pointer.leave}
 }

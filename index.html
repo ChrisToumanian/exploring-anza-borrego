@@ -64,13 +64,14 @@
     </div>
     <div id="error" hidden role="alert"></div>
   </div>
+  <small id="loading-version">v%VITE_GAME_VERSION%</small>
 </section>
 <canvas id="world" aria-label="Drive in Anza Borrego. WASD or arrows, drag to look, scroll to zoom. Controller triggers and sticks."></canvas>
 <div id="instruments">
   <div id="overturned" role="status" hidden>Press <strong>Esc</strong> or <strong>Start</strong> and choose <strong>Reset vehicle</strong></div>
   <div id="shift-message" role="status" hidden></div>
   <div id="trail-panel">
-    <canvas id="trails" aria-label="North-up map. Scroll to zoom, click anywhere in the playable area to teleport."></canvas>
+    <canvas id="trails" aria-label="North-up map. Drag to pan, scroll to zoom, click anywhere in the playable area to teleport."></canvas>
     <svg id="trail-heading" viewBox="-16 -16 32 32" aria-hidden="true">
       <path d="M0 -12 8.4 8.7 0 5.4 -8.4 8.7 Z" stroke="#231d19" stroke-width="5.2" stroke-linejoin="round"/>
       <path d="M0 -12 8.4 8.7 0 5.4 -8.4 8.7 Z" fill="#413a32" stroke="white" stroke-width="2.5" stroke-linejoin="round"/>
@@ -101,7 +102,7 @@
         <tr><td>High / low range</td><td><kbd>L</kbd> or click range</td><td><kbd class="round">Y</kbd> At 5 mph or less</td></tr>
         <tr><td>Look around</td><td>Drag mouse</td><td>Right stick</td></tr>
         <tr><td>Camera zoom</td><td>Scroll outside map</td><td><kbd>LB</kbd> <kbd>RB</kbd> Bumpers</td></tr>
-        <tr><td>Minimap</td><td colspan="2">Scroll to zoom · Click to teleport</td></tr>
+        <tr><td>Minimap</td><td colspan="2">Drag to pan · Scroll to zoom · Click to teleport</td></tr>
       </tbody>
     </table>
     <div id="customize">
