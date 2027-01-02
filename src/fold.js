@@ -31,7 +31,12 @@ export function buildFold(data,terrain) {
         // centimetre noise in the alpha mask stretching whole triangles.
         const wear=.047*Math.sin(y*2.6+.78*station)+.038*Math.sin(y*4.7-.21*station)
         // Same 1250 by 675 reference frame as scripts/pack-fold.mjs.
-        const support=Math.min((1250*u-10)/207,(1238-1250*u)/226,(675*v-9)/156)+wear
+        // Recess the upper corners along broad, dipping joints. A straight
+        // return on the outer columns reads as a rectangular slab in profile.
+        const crown=T.MathUtils.smoothstep(y,9.5,15.8)
+        const dip=y*.72+station*.43
+        const retreat=crown*(.19+.091*Math.sin(dip)+.045*Math.sin(.91*y-.6*station))
+        const support=Math.min((1250*u-10)/207-retreat,(1238-1250*u)/226-retreat,(675*v-9)/156)+wear
         const side=Math.max(1-T.MathUtils.smoothstep(u,.14,.192),T.MathUtils.smoothstep(u,.806,.86))
         const margin=side*T.MathUtils.smoothstep(y,2.3,3.83)
         mask=T.MathUtils.lerp(mask,T.MathUtils.smoothstep(support,0,1),margin)

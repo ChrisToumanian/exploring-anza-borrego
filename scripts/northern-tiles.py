@@ -23,6 +23,12 @@ cv2.setNumThreads(1)
 def plan():
     boundary=Polygon(json.loads((root/'src/boundary-data.js').read_text().split(' = ')[-1].strip(' ;\n')))
     if boundary.bounds[2]<58000: raise ValueError('Awaiting expanded boundary')
+    if '--meadows' in sys.argv:
+        # Both stages (this module and northern-seams.py) leave the existing
+        # elevations, imagery, upgraded cells and manifest offsets intact.
+        patch={(2,-18):2,(2,-17):2}
+        base={(i,j):k for i,j,k in json.loads((old/'index.json').read_bytes()) if (i,j) not in patch}
+        return base,patch
     routes=json.loads((root/'src/roads.json').read_bytes())
     roads=MultiLineString([r['points'] for r in routes])
     highways=MultiLineString([r['points'] for r in json.loads((root/'src/highways.json').read_bytes())])
@@ -216,7 +222,7 @@ if __name__=='__main__':
     wide=np.load(cache/'wide/regional.npy',mmap_mode='r')
     satellite=cv2.imread(str(cache/'wide/satellite.webp'))[:,:,::-1].copy()
     assert wide.shape==satellite.shape[:2]==(5120,5120)
-    rim=native_rim()
+    rim=native_rim() if (10,-15) in new else None
     aerial=list(quads())
     sources=source_files()
     tasks=[ij for ij in sorted(new,key=new.get) if ready(ij)]

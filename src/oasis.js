@@ -14,6 +14,53 @@ const color=hex=>new THREE.Color(hex)
 const fan=[2,2,251,251],blade=[258,2,123,251],wood=[386,2,123,123]
 const saltgrass=[386,130,59,123],plain=[466,162,8,8]
 const registerX=7.28,registerZ=25.86
+
+// Cache just the two source images. Upload a fresh texture on each visit
+// and release it on leaving the site, even if a request finishes late.
+const foliageURL=new URL('./palm-foliage.webp',import.meta.url).href
+const stemURL=new URL('./palm-stem.webp',import.meta.url).href
+const sources=new Map()
+function source(url){
+  if(!sources.has(url)){
+    const file={waiting:new Set()}
+    sources.set(url,file)
+    new THREE.ImageLoader().load(url,image=>{
+      file.image=image
+      for(const callback of file.waiting)callback(image)
+      file.waiting.clear()
+    },undefined,()=>{
+      sources.delete(url)
+      for(const callback of file.waiting)callback(null)
+      file.waiting.clear()
+    })
+  }
+  return sources.get(url)
+}
+
+function photograph(url,makeFallback,apply){
+  if(typeof Image==='undefined')return apply(makeFallback())
+  const file=source(url)
+  function install(image){
+    const photo=new THREE.Texture(image)
+    photo.name=url===stemURL?'Seventeen Palms bark':'Seventeen Palms foliage'
+    photo.flipY=false
+    if(url===stemURL)photo.wrapS=photo.wrapT=THREE.RepeatWrapping
+    photo.anisotropy=4
+    photo.needsUpdate=true
+    apply(photo)
+  }
+  if(file.image)return install(file.image)
+  const temporary=makeFallback()
+  apply(temporary)
+  const cancel=()=>file.waiting.delete(resolve)
+  function resolve(image){
+    temporary.removeEventListener('dispose',cancel)
+    if(image){install(image);temporary.dispose()}
+  }
+  temporary.addEventListener('dispose',cancel)
+  file.waiting.add(resolve)
+}
+
 function fibres(){
   const pixels=new Uint8Array(512*256*4)
   const rng=randomFor(333,94,59346)
@@ -260,7 +307,14 @@ export function streamOases(scene,heightAt,sites){
       if(last?.near===near)continue
       if(last)dispose(last.group)
       const bed=oasisBed(site,heightAt,near)
-      map??=fibres()
+      if(!map){
+        photograph(foliageURL,fibres,photo=>{
+          for(const {group} of active.values())group.traverse(mesh=>{
+            if(mesh.material?.map===map)mesh.material.map=photo
+          })
+          map=photo
+        })
+      }
       const group=site.build(bed,site,map)
       scene.add(group)
       active.set(site,{group,near})
@@ -320,7 +374,7 @@ function registerFronds(bed,base){
     for(let j=0;j<8;j++){
       const strand=j>0
       const edge=strand?(j-4)*.28:0
-      const span=strand?.005+.013*rng():w
+      const span=strand?.004+.012*rng():w
       const dx=strand?.022+.058*rng():0
       const drift=(rng()-.5)*.092
       const tip=bottom+(strand?.29*rng()-.043:0)
@@ -330,12 +384,12 @@ function registerFronds(bed,base){
         const f=k/3,dy=(top-tip)*(1-f)
         for(let i=0;i<=n;i++){
           const s=i*2/n-1
-          const q=edge*w+s*span*(1-.36*f*f)
+          const q=edge*w+s*span*(1-.84*f*f)
           const u=x+dx+.066*sin(3.4*f)-.13*(1-f)**3-.033*(q/w)**2
           const v=z+q+bend*f+drift*f*f
           const lume=shade*(.42+.48*f)*(i%2?.87:1.08)
           const id=vertex(registerX+u,base+tip+dy,registerZ+v,tint,lume,
-            strand?plain:blade,i/n,f)
+            blade,strand?.093*j+.031*i:i/n,f)
           if(i&&k)quad(id-n-2,id-n-1,id,id-1)
         }
       }
@@ -361,21 +415,26 @@ function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false,side=0){
   // Two surveyed southern crowns share a much narrower opening below.
   // Keep both lower stems straight through the register, then sweep back
   // to their original crown positions without shifting the aerial heights.
-  const bx=side?registerX:x,bz=side?registerZ+side*.615:z
+  const habit=randomFor(37,seed,15)
+  const baseAngle=habit()*tau
+  const offset=dead?0:.12+1.03*habit()**1.55
+  const bx=side?registerX:x+offset*cos(baseAngle)
+  const bz=side?registerZ+side*.615:z+offset*sin(baseAngle)
   const base=ground(bx,bz)
-  if(side)top+=ground(x,z)-base
+  top+=ground(x,z)-base
   // Reserve the measured average height of the folded crown above the
   // stalk attachments. Aerial heights include the standing central spears.
-  const trunk=top-(dead?.24:2.34*radius)
+  const depth=1.17+.18*habit()
+  const trunk=top-(dead?.24:2.34*depth*radius)
   const lean=.037*trunk*rng(),direction=rng()*tau
   const sweep=h=>clamp(side?(h-1.71)/(trunk-1.71):h/trunk)**1.4
   const cx=h=>bx+(x-bx+cos(direction)*lean)*sweep(h)
   const cz=h=>bz+(z-bz+sin(direction)*lean)*sweep(h)
-  const stem=color(dead?0x9c8c7b:side?0xb9a28a:0x786556),straw=color(0xa89070)
-  const green=color([0x738041,0x7b893d,0x798447,0x8b914c][seed%4])
+  const stem=color(dead?0x9c8c7b:side?0xbca28b:0x91806e),straw=color(0xaf9270)
+  const green=color([0x7d884a,0x8b924c,0x76854c,0x889352][seed%4])
   const petiole=color(0x989057)
   const size=.27+.075*rng()
-  const cover=.68+.17*rng()
+  const cover=(.68+.17*rng())*(side||dead?1:1.01+.25*clamp((top-5)*.2)+.27*habit())
   const sides=near?(side?48:12):8
   const layers=[[-.48,1.52,.47],[.33,1.24,.75],[trunk*.38,1,.88],
     [trunk*.82,.93,1],[trunk,1.08,.77]]
@@ -418,82 +477,168 @@ function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false,side=0){
       [1.87,.366,.81],[2.28,size,.68],[trunk*.82,.93*size,.68],[trunk,size,.72]],stem)
     exposedStem(bed,bx,bz,base,side,seed)
   }else shell(layers.map(([h,r,f])=>[h,r*size,f]),stem,wood)
-  root(bx,bz,skirt<1?1.17:.72)
+  root(bx,bz,skirt<1?max(1.18,cover*1.4):.72)
+  if(near&&(skirt<1||side)){
+    // Fallen stalks and collapsed fans against the flared roots. Keep
+    // most in a single drift, with bare sand around the opposite side.
+    const debris=randomFor(3,seed,209)
+    for(let j=0;j<6;j++){
+      const a=side?PI-side*(debris()-.31)*2.2:seed*2.4+2.5*(debris()-.5)
+      const dx=cos(a),dz=sin(a),r=cover*(1.02+debris()*1.13)
+      const x=bx+dx*r,z=bz+dz*r,y=ground(x,z)+.036
+      const pale=.52+.51*debris()
+      const k=vertex(bx+dz*.048,base+.38,bz-dx*.048,straw,.32)
+      vertex(bx-dz*.048,base+.38,bz+dx*.048,straw,.32)
+      vertex(x-dz*.023,y,z+dx*.023,straw,pale)
+      vertex(x+dz*.023,y,z-dx*.023,straw,pale)
+      quad(k,k+1,k+2,k+3)
+      const next=r+.24+debris()*.42,w=.08+.22*debris()
+      for(let i=0;i<2;i++){
+        const t=i?1:-1,u=bx+dx*next-dz*t*w,v=bz+dz*next+dx*t*w
+        vertex(u,ground(u,v)+.035,v,straw,pale,blade,i,1)
+      }
+      const hinge=vertex(x,y+.01,z,straw,.56,blade,.5,0)
+      tri(hinge,k+4,k+5)
+    }
+  }
   if(skirt<trunk-.24){
     const extent=trunk-skirt
-    shell([[skirt+.04,size*.97,.39],[skirt+extent*.19,cover*.69,.54],
-      [trunk-extent*.18,cover*.86,.75],[trunk+.03,cover*.62,.46]],straw,wood)
+    const tear=side?0:extent*(.06+.44*habit())
+    const direction=habit()*tau
+    const shoulder=.45+.28*habit()
+    shell([[skirt+.04,size*.97,.24],[skirt+extent*.29,cover*.53,.31],
+      [trunk-extent*.28,cover*.76,.42],[trunk+.03,cover*.57,.32]],straw,wood)
     // Successive layers start at different heights and overlap radially.
     const count=near?Math.ceil(extent*9.2)+14:Math.ceil(extent*3.6)+8
     for(let j=0;j<count;j++){
       const a=j*2.4+det()*.65,t=j/count
-      const h=max(skirt+.52,trunk-(extent-.74)*t+.86*(det()-.37))
+      // The retained skirt is denser above its midpoint and opens on
+      // one side. Lift both attachment and end of the weathered sector.
+      const torn=max(0,cos(a-direction))**2
+      const hem=skirt+tear*torn*(.85+.15*sin(6*a))
+      const h=max(hem+.38,trunk-(trunk-hem-.68)*t+.84*(det()-.39))
       // The front is open under short frayed tips. Dead leaves at the
       // back and outer edges hang down beside the bare trunk.
       const drape=side?clamp((.32-cos(a)+side*.43*sin(a))*1.8)*t*t:0
-      const reach=min(1.33+1.61*det(),h-skirt+.05+.41*det())+1.56*drape
-      const width=(near?.34:.46)*(.71+.53*det())
-      const flare=cover*(.90+det()*.43)*(1+.31*(1-t)**3)
-      const hue=(.76+det()*.50)*(1-.19*t*t)
+      const reach=min(1.52+1.71*det(),h-hem+.06+.5*det())+1.56*drape
+      const width=(near?.41:.52)*(.66+.7*det())
+      const fullness=1-.46*(t-shoulder)**2-.22*torn*t
+      const skirtLine=fullness+.13*sin(2*a+seed)*sin(PI*t)+.077*cos(seed+h*1.7+a)
+      const flare=cover*(.94+det()*.29)*skirtLine*(1+.17*(1-t)**3)
+      const hue=(.81+det()*.42)*(1-.24*t*t)*(1-.24*(1-t)**4)
       const countU=near?2:1
-      const drift=(det()-.5)*.41, bend=.81+.32*det()
+      const drift=(det()-.5)*.59,bend=.71+.27*det()-.13*t+.085*sin(3*a)
+      const skew=.18*sin(seed+a*3),flip=j%3===1
       for(let v=0;v<=2;v++){
-        const dy=h-reach*(v===2?1:.32*v)
+        const dy=h-reach*(v===2?1:.4*v)
         const r=v===0?size:v===1?flare:flare*bend
         for(let u=0;u<=countU;u++){
-          const edge=2*u/countU-1,side=(width*edge+drift*v*.5)*(v===0?.45:1)
-          const dist=r*(1-.13*edge*edge)
-          const k=vertex(cx(dy)+cos(a)*dist-sin(a)*side,base+dy+.085*edge*edge,
-            cz(dy)+sin(a)*dist+cos(a)*side,straw,hue*(v===0?.5:v===1?.85:.92),blade,u/countU,v*.5)
+          const edge=2*u/countU-1,lateral=(width*edge+drift*v*.5)*(v===0?.32:v===1?1:.71)
+          const dist=r*(1-.16*edge*edge)
+          const fray=v===2?.14*edge*edge+skew*edge:0
+          const end=side&&cos(a)>.35?max(dy+fray,1.79):dy+fray
+          const k=vertex(cx(dy)+cos(a)*dist-sin(a)*lateral,base+end,
+            cz(dy)+sin(a)*dist+cos(a)*lateral,straw,hue*(v===0?.37:v===1?.87:1.04),
+            blade,flip?1-u/countU:u/countU,v*.5)
           if(u&&v)quad(k-countU-2,k-countU-1,k,k-1)
         }
       }
     }
   }
   if(dead)return
+  // In the supplied Washingtonia reference the 16 ascending and 19
+  // spreading stalks form a rounded green crown over the older leaves.
+  // Preserve the wider California fan and local D24 canopy heights.
   const leaves=38+floor(5*rng())
   const start=rng()*tau
+  const spread=1.13+.28*clamp((top-5)/6)
   for(let j=0;j<leaves;j++){
     const t=j/(leaves-1),a=start+j*2.4+.24*(rng()-.5),dx=cos(a),dz=sin(a)
-    const angle=1.72-2.54*t+(rng()-.5)*.45
+    const angle=1.72-2.32*t-.54*t*t+(rng()-.5)*.49
     const length=radius*(.76+.34*rng())*(.73+.27*sin(t*PI))
     const reach=radius*(1.16+.34*rng())
-    const split=(.99+.39*rng())*(.71+.31*sin(t*PI))
-    const bend=.094+.28*rng()+.32*t
-    const curl=(rng()-.5)*.68
+    const split=(.8+.4*rng())*(.63+.36*sin(t*PI))
+    const bend=.085+.29*rng()+.47*t
+    const curl=(rng()-.5)*.85
     const aged=t>.84
-    const lamp=.91+.23*rng()
-    const leaf=green.clone().lerp(straw,clamp((t-.7)*3.45))
+    const lamp=(.98+.29*rng())*(1-.26*t*t)
+    const leaf=green.clone().lerp(straw,clamp((t-.66)*2.91))
     const rootX=cx(trunk)+dx*.15,rootZ=cz(trunk)+dz*.15
-    const rootY=base+trunk+.17-.37*t
-    const mid=length*cos(angle)
+    const rootY=base+trunk+.17-.66*t
+    const mid=length*cos(angle)*spread
     const attachX=rootX+dx*mid,attachZ=rootZ+dz*mid
-    const attachY=rootY+length*sin(angle)
+    const attachY=rootY+length*sin(angle)*depth
     if(!near&&j%3===1)continue
     const stalk=aged?straw:petiole
     const join=vertex(rootX+dz*.069,rootY,rootZ-dx*.069,stalk,.44)
     vertex(rootX-dz*.069,rootY,rootZ+dx*.069,stalk,.44)
-    vertex(attachX-dz*.032,attachY,attachZ+dx*.032,stalk,.86)
+    let end=join
+    if(near){
+      // A petiole arches above its chord before the heavy fan bends
+      // downwards. Older stalks retain more of this curvature.
+      const camber=length*(.089+.079*t+.026*cos(j*2.31))
+      const r=.51*mid+.05*sin(angle)
+      const y=rootY+.51*(attachY-rootY)+camber*cos(angle)
+      const x=rootX+dx*r,z=rootZ+dz*r
+      end=vertex(x+dz*.045,y,z-dx*.045,stalk,.73)
+      vertex(x-dz*.045,y,z+dx*.045,stalk,.73)
+      quad(join,join+1,end+1,end)
+    }
     vertex(attachX+dz*.032,attachY,attachZ-dx*.032,stalk,.86)
-    quad(join,join+1,join+2,join+3)
-    const n=near?8:4
+    vertex(attachX-dz*.032,attachY,attachZ+dx*.032,stalk,.86)
+    quad(end,end+1,end+3,end+2)
+    const n=near?(j%2?7:6):4
     const hub=vertex(attachX,attachY,attachZ,leaf,lamp*.6,fan,.5,0)
-    const bands=near?2:1
-    for(let v=1;v<=bands;v++)for(let u=0;u<=n;u++){
-      const q=v/bands,frac=2*u/n-1
-      const w=split*frac
-      const radial=cos(w)*reach*q
-      const span=sin(w)*reach*q*(near?1:1.08)
-      const rib=.037*(u%2?1:-1)*q
-      const theta=angle-.1-bend*q*q
+    // Each clump of leaflets shares its folded inner web, then separates
+    // along a radial slit. Vary the length, weight and twist per clump.
+    const web=.43+.12*cos(2.41*j+seed)
+    function leaflet(u,q,tip,weight,twist){
+      const frac=2*u/n-1,w=split*frac
+      const lengthwise=reach*q*tip
+      const radial=cos(w)*lengthwise
+      const span=sin(w)*lengthwise*(near?1:1.08)
+      const rib=-.062*cos(PI*u)*q+.16*abs(span)*(1-t)
+      const theta=angle-.085-bend*q*q+.18*frac*sin(j*3+seed)+twist
       const fold=(rib+curl*span)*q
-      const r=radial*cos(theta)-fold*sin(theta)
-      const y=radial*sin(theta)+fold*cos(theta)-.14*abs(span)**2
-      const k=vertex(attachX+dx*r-dz*span,attachY+y,attachZ+dz*r+dx*span,
-        leaf,lamp*(.87+.27*q+.07*cos(u*PI)),fan,u/n,q)
-      if(u>0){
-        if(v===1)tri(hub,k-1,k)
-        else quad(k-n-2,k-n-1,k,k-1)
+      const r=(radial*cos(theta)-fold*sin(theta))*spread
+      const y=(radial*sin(theta)+fold*cos(theta))*depth-(.16+.33*t)*span**2-weight
+      return vertex(attachX+dx*r-dz*span,attachY+y,attachZ+dz*r+dx*span,
+        leaf,lamp*(.79+.33*q+.11*cos(u*PI)),fan,j%3?u/n:1-u/n,q)
+    }
+    for(let u=0;u<=n;u++){
+      const k=leaflet(u,near?web:1,1,0,0)
+      if(u)tri(hub,k-1,k)
+    }
+    if(near)for(let u=0;u<n;u++){
+      const phase=seed+j*3.71+u*2.39
+      const gap=.036+(.061+.084*t)*(.5+.5*cos(phase))
+      const tilt=.18*sin(phase*2.48)*(.36+t)
+      const tip=.98+.103*sin(phase)
+      const drop=(.042+.29*t)*(.55+.51*cos(phase*3.25))
+      const i=leaflet(u+gap,1,tip,drop,tilt)
+      leaflet(u+1-gap,1,tip+.037*cos(phase),drop+.037*sin(phase),tilt*.66)
+      quad(hub+u+1,hub+u+2,i+1,i)
+    }
+    // Radial bundles break into finer pendant strips toward the tips.
+    if(near&&t>.32){
+      const f=.86*sin(seed+j*5.68)
+      for(const frac of [f,-.74*f]){
+        const w=frac*split,dir=angle-.14-bend*.42-.17*frac
+        const advance=reach*spread*cos(w),across=reach*sin(w)
+        const tip=1.05+.24*cos(.8*j+seed+frac)**2
+        function edge(q,offset,light){
+          const d=advance*q*cos(dir)-.17*max(0,q-.8)
+          const s=across*q+offset
+          const y=reach*q*cos(w)*sin(dir)*depth-(.51+.23*t)*max(0,q-.59)**2
+          return vertex(attachX+dx*d-dz*s,attachY+y,attachZ+dz*d+dx*s,
+            leaf,lamp*light)
+        }
+        const base=hub+1+Math.round((frac+1)*.5*n)
+        const k=edge(.85,.029,1.15)
+        edge(.85,-.029,.85)
+        edge(tip,.014*curl,1.39)
+        tri(base,k,k+1)
+        tri(k+1,k,k+2)
       }
     }
   }
@@ -669,7 +814,13 @@ function grove(bed,site,map){
   if(bed.pair){
     const y=bed.ground(registerX,registerZ)+1.04
     group.add(oasisRegister(registerX,registerZ,y))
-    group.add(bed.pair.mesh(palmBark()))
+    const pair=bed.pair.mesh(null)
+    group.add(pair)
+    photograph(stemURL,palmBark,photo=>{
+      pair.material.map=pair.material.bumpMap=photo
+      pair.material.bumpScale=.0013
+      pair.material.needsUpdate=true
+    })
   }
   return group
 }
@@ -680,5 +831,10 @@ const sites=[
   {name:'Una Palma',x:32704,z:-28998,build:grove}
 ]
 export function oasis(scene,heightAt){
+  // Start both small crops alongside the vehicle and terrain loading.
+  if(typeof Image!=='undefined'){
+    source(foliageURL)
+    source(stemURL)
+  }
   return streamOases(scene,heightAt,sites)
 }

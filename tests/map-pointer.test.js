@@ -4,7 +4,19 @@ import {boundary,contains} from '../src/boundary.js'
 import {startAtFold} from '../src/fold-data.js'
 import {driver} from '../src/drive.js'
 import {mapPointer,mapPoint,defaultScale,nextScale,width,height} from '../src/map-pointer.js'
-import {createTrailMap} from '../src/minimap.js'
+import {createTrailMap,indexRoads,vehicleRoute} from '../src/minimap.js'
+
+test('selection tests real ground width and route identity in world coordinates',()=>{
+  const section=(z,highway)=>({left:0,right:30,top:z,bottom:z,start:0,end:1,
+    route:{path:[[0,z],[30,z]],highway,name:'Same name'}})
+  const chunks=[section(0,false),section(10,true)]
+  assert.equal(vehicleRoute(chunks,15,2.79),chunks[0].route)
+  assert.equal(vehicleRoute(chunks,15,2.81),null)
+  assert.equal(vehicleRoute(chunks,15,6.3),chunks[1].route)
+  assert.equal(vehicleRoute(chunks,32,12),chunks[1].route)
+  assert.equal(vehicleRoute(chunks,33,13),null)
+  assert.equal(vehicleRoute(indexRoads(),32564.82,-1566.08).name,'Fish Creek Wash')
+})
 
 const view={...startAtFold,metres:defaultScale}
 test('north-up clicks retain off-trail coordinates and stay centered through all zoom levels',()=>{
@@ -156,12 +168,13 @@ test('captured drags can start in shade and run off the map, pause cancels, trav
 })
 test('the live map moves the marker independently, hides it off-map and restores it on arrival',async t=>{
   // Exercise projection, the static relief cache and label layout entirely in Node.
-  let draws=0
+  let draws=0,gold=0
   const noop=()=>{}
   const c=new Proxy({
     createImageData:(w,h)=>({data:new Uint8ClampedArray(w*h*4)}),
     measureText:text=>({width:text.length*6}),
-    drawImage:()=>{draws++}
+    drawImage:()=>{draws++;gold=0},
+    stroke(){if(this.strokeStyle==='#ffc561')gold++}
   },{get:(target,k)=>target[k]??noop})
   globalThis.document={createElement:()=>({getContext:()=>c})}
   globalThis.Path2D=class {lineTo(){} closePath(){} addPath(){} rect(){}}
@@ -179,6 +192,12 @@ test('the live map moves the marker independently, hides it off-map and restores
   map.draw({...view,x:view.x+100})
   assert.match(arrow.style.transform,/translate\(-32px,0px\)/)
   assert.equal(draws,before)
+  map.draw({...view,x:32564.82,z:-1566.08})
+  assert.equal(gold,1,'panned away from the vehicle, highlight the occupied trail')
+  map.draw({...view,x:32580,z:-1566.08})
+  assert.equal(gold,0,'walking off the strip invalidates even a stationary map')
+  map.draw({...view,x:32564.82,z:-1566.08})
+  assert.equal(gold,1)
   map.draw({...view,x:view.x-2000})
   assert.ok(arrow.hidden)
   const middle={clientX:160,clientY:726.4}

@@ -1,6 +1,6 @@
 # Driving limits, highways and wash tracks
 
-The expanded boundary encloses **2,748.28 km²**. Its 1,277 vertices describe a perimeter of 217.86 km. It includes the original Fish Creek area, Ocotillo Wells, Fonts Point, Clark Dry Lake and Superstition Mountain. The boundary is a game design choice. It does not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
+The expanded boundary encloses **2,762.85 km²**. Its 1,286 vertices describe a perimeter of 219.98 km. It includes the original Fish Creek area, Ocotillo Wells, Fonts Point, Clark Dry Lake, Galleta Meadows and Superstition Mountain. The boundary is a game design choice. It does not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
 
 ## Geographic limits
 
@@ -13,7 +13,9 @@ The [builder](../scripts/boundary.py) projects WGS 84 coordinates to UTM zone 11
 | World X | −1,085.42 m | 68,044.00 m |
 | World Z | −42,294.00 m | 21,865.43 m |
 
-The later expansion supersedes the original hand-drawn east edge and the original restriction north of SR 78. The entire earlier polygon lies within this one. Beginning at the SR 78 and S2 intersection, the northwest side runs through (5100, −26300) to (11800, −42250), west of Clark Dry Lake. The northern line sits about 2.54 km beyond the lake's mapped northern edge. The eastern edge follows the outside of the northbound carriageway of SR 86, continuing for about 13 km beyond the SR 78 junction toward Westmorland. At X 68000, the area closes back southwest through (59900, 5800), beyond Superstition Mountain, to Imperial Highway. The southwest side follows Sweeney Pass Road and S2.
+The later expansion supersedes the original hand-drawn east edge and the original restriction north of SR 78. The entire earlier polygon lies within this one. Beginning at the SR 78 and S2 intersection, the northwest side runs through (5100, −26300), (5920, −35550), (8740, −35705) and (9153.5, −35950) to (11800, −42250), west of Clark Dry Lake. This gives each figure at all 47 [Sky Art stops](https://underthesunfoundation.org/downloads/skyartmap-map-march-2026.pdf) at least 735 m of clearance. The real sculptures stand on private land. Follow posted vehicle restrictions and keep to established paths.
+
+The northern line sits about 2.54 km beyond the lake's mapped northern edge. The eastern edge follows the outside of the northbound carriageway of SR 86, continuing for about 13 km beyond the SR 78 junction toward Westmorland. At X 68000, the area closes back southwest through (59900, 5800), beyond Superstition Mountain, to Imperial Highway. The southwest side follows Sweeney Pass Road and S2.
 
 The generator expands the area by 44 m, simplifies within 34 cm and rounds boundary coordinates to centimetres. The closest fitted paved centerline is 43.56 m inside the resulting edge. The [vehicle constraint](../src/boundary.js) adds a 3 m inset for the vehicle centre. Tests verify that a vehicle centre can travel 38 m to either side of each centerline, including both sides of the divided highway. A nominal 8 m from the centerline to the outer pavement edge would leave 30 m beyond the pavement at those test points. Actual shoulder widths vary. Stored coordinates have finer precision than the survey.
 
@@ -56,3 +58,16 @@ node --test tests/boundary.test.js tests/highway-curves.test.js
 ```
 
 The generator checks clearance along complete line segments. The tests check both shoulders at up to 50 m intervals, the corner projections and margins, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.
+
+### Galleta Meadows extension
+
+The westward addition covers 14.57 km². Two extra terrain pages, `2_-18` and `2_-17`, complete the 992 m near-field corridor. They sample the USGS San Diego County D24 x55y369 DEM and 2024 NAIP quads 3311645 NE and SE at 2 m spacing. Both had complete source coverage and matched the existing edges without correction. The other 804 pages retain their data and manifest positions.
+
+With the road snapshot and northern terrain cache available, refresh just the limits and these two pages using the following commands. The first command compares the full trail and original highway arrays against the stored inputs before writing. The two terrain commands require the same rasterio, OpenCV and NumPy environment as the northern terrain pass.
+
+```powershell
+python scripts/boundary.py --cache .cache/expand --limits-only
+python scripts/northern-tiles.py --meadows --rebuild
+python scripts/northern-seams.py --meadows --install
+node --test tests/boundary.test.js tests/coverage.test.js
+```

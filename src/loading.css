@@ -46,11 +46,11 @@
 #loading-title {
   margin:0;
   font:italic 700 clamp(30px,min(12vw,11.5vh),132px)/1.04 Arial,sans-serif;
-  letter-spacing:-.055em;
+  letter-spacing:-.033em;
 }
 #loading-title span {
   display:block;
-  margin:0 0 .48em .4em;
+  margin:0 0 .22em .4em;
   font:600 clamp(12px,min(3.7vw,2.05vh),22px)/1.2 "Segoe UI",Arial,sans-serif;
   text-transform:uppercase;
   color:var(--amber);
@@ -112,7 +112,7 @@
 }
 @media (max-height:390px) {
   #loading {padding-top:39vh}
-  #loading-title span {margin-bottom:.25em}
+  #loading-title span {margin-bottom:.1em}
 }
 @media (prefers-reduced-motion:reduce) {
   #world,#instruments {transition:none!important}

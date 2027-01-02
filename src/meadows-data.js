@@ -1,0 +1,66 @@
+// 2026 Sky Art map stop numbers. See docs/meadows.md for survey sources,
+// confidence and grouped figures. © OpenStreetMap contributors, ODbL 1.0.
+// Offsets are world [east, south, absolute clockwise heading in radians].
+const rad = degrees => degrees * Math.PI / 180
+function stop(id, name, x, z, pieces, degrees, poses = [[0, 0, degrees]]) {
+  return {
+    id, name, x, z, heading: rad(degrees),
+    pieces: typeof pieces === 'string' ? poses.map(() => pieces) : pieces,
+    offsets: poses.map(([dx, dz, a]) => [dx, dz, rad(a)]),
+  }
+}
+
+export const meadows = [
+  stop(1, 'Padre and dog', 6933, -34912.8, ['padre', 'dog'], 154, [[0,0,154],[1.9,.9,130]]),
+  stop(2, 'Prospector and pack mule', 6841.4, -34859.8, ['miner','mule'], 104, [[0,0,104],[-3.4,-.8,94]]),
+  stop(3, '1946 Willys Jeep', 7044.2, -34738.8, 'jeep', 82),
+  stop(4, 'Giant tortoise', 7205.3, -34882.9, 'tortoise', 195),
+  stop(5, 'Indian Head', 7187.2, -34871.4, 'head', 155),
+  stop(6, 'Tortoise family', 7200.7, -34876, 'tortoise', 125, [[-3.2,0,93],[1.1,.2,158],[4.4,-1.5,124],[2.1,3.1,130]]),
+  stop(7, 'Peninsular bighorn sheep', 7319, -34752, 'bighorn', 240, [
+    [-11,-12,238], [-6.3,-10.3,242], [-2.4,-11.4,189], [3.2,-12.3,258], [7.5,-10.8,218],
+    [11.3,-10.3,253], [2.6,-6.7,225], [1.5,1.2,259], [-.8,4.4,303], [5.7,11.9,240], [4.2,16.8,191], [5.2,32,287],
+  ]),
+  stop(8, 'African elephants', 7308.2, -34571.5, 'elephant', 244, [[-5.4,-4.4,250],[5.1,4.2,230]]),
+  stop(9, 'Llama family', 7701.8, -33623.7, 'llama', 211, [[-3,0,177],[1.8,-1,215],[4.2,1.2,232]]),
+  stop(10, 'Camelops and calf', 7719.5, -33593.5, 'camel', 264, [[0,0,264],[-.6,1.7,285]]),
+  stop(11, 'Serpent', 8010.2, -33609.7, 'dragon', -102),
+  stop(12, 'Harlan’s ground sloth rearing', 8232.9, -33209.5, 'sloth', 220),
+  stop(13, 'Fallen ground sloth', 8238, -33200.2, 'sloth', 166),
+  stop(14, 'Ground sloth carrying young', 8231.9, -33166.3, 'sloth', 241),
+  stop(15, 'Kneeling Camelops', 8198.9, -33046.9, 'camel', 265),
+  stop(16, 'Peccary family', 8277, -33034.9, 'peccary', 257, [[-2,0,275],[1.3,-.5,256],[2,1.6,221]]),
+  stop(17, 'Gracile sabertooths', 8356, -33027.7, 'sabertooth', 109, [[-2.2,.4,99],[2.2,-.6,259]]),
+  stop(18, 'Merriam’s tapirs', 8416.9, -33020.3, 'tapir', 251, [
+    [-7.1,-2.8,226],[-4.8,1.6,248],[-1.2,.9,219],[2.3,-1,261],[5.5,-.1,206],[7.8,1.6,231],
+  ]),
+  stop(19, 'Shasta ground sloths', 8531, -33021.1, 'sloth', 210, [[-3.9,0,181],[3.9,-2,234]]),
+  stop(20, 'Scorpion and grasshopper', 8662.7, -32893.9, ['scorpion','grasshopper'], 74, [[-4.2,1.2,74],[4.2,-1.2,254]]),
+  stop(21, 'Farmworkers', 8935.2, -32887, 'farmworker', 182, [[3,.1,213],[0,0,170],[-3.1,.2,148]]),
+  stop(22, 'Nursing Camelops', 8303.9, -32795.5, 'camel', 108, [[0,0,108],[.2,1.3,5]]),
+  stop(23, 'Giant tortoise pair', 8292.9, -32806.4, 'tortoise', 111, [[-1.9,.5,94],[1.7,-.9,162]]),
+  stop(24, 'Gomphotheres', 8300.7, -32825, 'gomphothere', 94, [[0,0,102],[6.9,3.8,68],[4,7.4,85]]),
+  stop(25, 'Adult Spinosaurus', 8095.5, -29868.1, 'spinosaurus', 255),
+  stop(26, 'Velociraptors', 8531, -29951.5, 'velociraptor', 211, [[-1.6,0,190],[1.6,-.5,255]]),
+  stop(27, 'Captain Juan Bautista de Anza', 8541.3, -29952.2, 'rider', 224),
+  stop(28, 'Incredible Wind God Bird at its nest', 10040.9, -25032.8, 'windgod', 150),
+  stop(29, 'Extinct horse', 10093.1, -24858.7, 'horse', 92),
+  stop(30, 'Sabertooth on a rock', 10096.7, -24839.5, 'sabertooth', 349),
+  stop(31, 'Sabertooth attacks a horse', 10111.6, -24814.1, 'sabertooth', 54),
+  stop(32, 'Crouching sabertooth', 10131.4, -24779.1, 'sabertooth', 120),
+  stop(33, 'Watched horse', 10152.7, -24767.1, 'horse', 245),
+  stop(34, 'Sabertooth on horseback', 10207.8, -24738, 'sabertooth', 144),
+  stop(35, 'Fighting sabertooths', 10221, -24729, 'sabertooth', 71, [[-1.6,.6,69],[1.6,-.6,249]]),
+  stop(36, 'Rearing horses', 10320.5, -24946.3, 'horse', 65, [[-1.8,.6,71],[1.8,-.6,251]]),
+  stop(37, 'Bucking horse', 10386.5, -24974.5, 'horse', 105),
+  stop(38, 'Mare and foal', 10398.1, -24985.6, 'horse', 115, [[0,0,107],[.8,1.8,121]]),
+  stop(39, 'Grazing horses', 10468.8, -24987.7, 'horse', 164, [[-1.3,.6,126],[5.9,-.6,240]]),
+  stop(40, 'Rearing and kicking horses', 10539, -24986.5, 'horse', 91, [[-1.9,0,90],[1.7,0,93]]),
+  stop(41, 'Columbian mammoths', 10777.1, -25002.1, 'mammoth', 99, [[-13.8,-7.8,110],[0,0,96],[5.4,-1.2,114]]),
+  stop(42, 'Wind God Bird with peccary prey', 10682.4, -24471.9, 'windgod', 215),
+  stop(43, 'Spinosaurus hatchlings', 10715.9, -23601.7, 'spinosaurus', 289, [[-3.8,0,271],[.9,-1.3,317],[3.3,2.7,242]]),
+  stop(44, 'Carnotaurus and Allosaurus', 10472.4, -23528.5, ['carnotaurus','allosaurus'], 85, [[-5.1,1.2,85],[5.3,-1,276]]),
+  stop(45, 'Utahraptors guarding a nest', 10304.3, -23549.8, 'utahraptor', 125, [[-1.8,2.1,66],[1.8,-2.1,206]]),
+  stop(46, 'Adult Tyrannosaurus', 10300.4, -23591.9, 'tyrannosaurus', 73),
+  stop(47, 'Young Tyrannosaurus', 10291, -23582, 'tyrannosaurus', 161, [[-4.1,.7,182],[1.2,-3.1,119],[4,1.9,174]]),
+]

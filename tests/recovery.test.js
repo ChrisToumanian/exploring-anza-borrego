@@ -9,6 +9,16 @@ const s={x:32590,z:-1420,y:132,heading:0}
 const flat=()=>s.y
 const distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z)
 
+test('righting uses the current position on level ground and moves off a ledge',()=>{
+  const rolled={...s,overturned:true}
+  assert.deepEqual(findRecovery(rolled,flat),{x:s.x,z:s.z,heading:s.heading})
+  const edge=x=>132+(x>s.x?2:0)
+  const next=findRecovery(rolled,edge)
+  assert.ok(distance(s,next)>=3.99)
+  assert.ok(Number.isFinite(footingScore(next,edge)))
+  assert.ok(distance(s,findRecovery(rolled,flat,null,[s]))>=3.99)
+})
+
 test('level ground resets nearby and preserves the heading',()=>{
   const pose=findRecovery(s,flat)
   assert.equal(pose.heading,s.heading)

@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import tracks from './dirt-paths.js'
 import {randomFor,stoneGrain} from './flora.js'
 import {ledgeHeight} from './ledge-height.js'
+import {reef,reefDisplay} from './shell-reef.js'
 
 // World metre positions from OpenStreetMap. Positive Z points south.
 // The viewing signs stand off the approach, outside the exposed beds.
 const sites=[
   {name:'Pumpkin Patch',x:36809.1,z:-26350.1,sign:[-25,-44,Math.PI],build:concretions},
-  {name:'Shell Reef',x:36874.2,z:-22681.2,sign:[-10,85,0],build:reef},
+  {name:'Shell Reef',x:36874.2,z:-22681.2,build:reef},
   {name:'Blowsand Hill',x:28670.5,z:-19393.4,sign:[2,105,.04],build:dune}
 ]
 // Simplified OSM way 53763717 in site-local coordinates.
@@ -50,7 +51,6 @@ const globule=[[.54,-.44,.39],[.90,-.06,.63],[1,.26,.81],[.90,.62,.96],[.61,.87,
 const block=[[1,-.52,.47],[.93,.29,.74],[.81,.77,.93],[.62,.88,1.06]]
 const flake=[[1,-.56,.61],[.88,.6,.88],[.66,.85,1.04]]
 const chip=[[1,-.55,.58],[.7,.73,.97]]
-const chalk=[0xc6bbab,0xb7ac9f,0xbdb3a1,0xd0c6af,0xb0a594]
 const stone=[0xa48b75,0xb29880,0xb39b84,0x998171,0xad927e,0xb8a089]
 const crust=[0x77635a,0x938075,0x76675d,0x877365,0x977864]
 
@@ -157,36 +157,6 @@ function concretions({rand,rock,height}){
         const angle=TAU*rand(),a=.09+rand()*.06
         rock(x+cos(angle)*(r+.17),z+sin(angle)*(r+.17),a,.71,a*.46,angle,stone,flake,6)
       }
-    }
-  }
-}
-
-function reef({rand,rock,height}){
-  // The high point is about 7 m east of the pin. A resistant oyster bed
-  // breaks out in short, overlapping courses on the south-facing scarp.
-  const crest=height(7,3)
-  for(let row=0;row<3;row++){
-    for(let x=-37;x<48;x+=.8+rand()*.95){
-      const bed=crest-1.5-row*2.8-.045*x+.47*sin(x*.21+row*.33)
-      let z=52
-      while(z> -21&&height(x,z)<bed)z-=.5
-      if(z<=-21||rand()<.18)continue
-      const r=.72+rand()*.83
-      rock(x,z,r,.35+rand()*.31,.27+rand()*.39,-.52+rand()*.62,chalk,block,9)
-      for(let k=0;k<4;k++){
-        const dx=(rand()-.5)*1.9,fall=1.1+rand()*3
-        rock(x+dx,z+fall,.1+.23*rand(),.52,.06+.14*rand(),rand()*PI,chalk,flake,6)
-      }
-    }
-  }
-  // Fragments get finer as the fan reaches the flat near the expressway.
-  for(let i=0;i<148;i++){
-    const v=rand(),z=7+v*72,u=(rand()-.51)*(49+v*39)-.26*z
-    const amount=3+rand()*6
-    for(let j=0;j<amount;j++){
-      const x=u+(rand()-.5)*4,b=z+(rand()-.5)*3
-      const r=.04+rand()**2*(.21-v*.1)
-      rock(x,b,r,.52+rand()*.41,r*(.23+.4*rand()),rand()*PI,rand()<.82?chalk:stone,flake,6)
     }
   }
 }
@@ -301,10 +271,14 @@ export function ocotillo(scene,heightAt,pavement=()=>0){
     mesh.position.set(site.x,0,site.z)
     mesh.name=site.name
     mesh.castShadow=mesh.receiveShadow=true
-    const sign=marker(site,heightAt,pavement)
+    const sign=site.build===reef?reefDisplay(site,heightAt,pavement):marker(site,heightAt,pavement)
     if(sign)mesh.add(sign)
     scene.add(mesh)
     top=ledgeHeight({geo,x:site.x,z:site.z})
+    if(site.build===reef&&sign){
+      const geology=top,contact=sign.userData.contact
+      top=(x,z)=>max(geology(x,z),contact(x,z))
+    }
   }
   update.rockAt=(x,z)=>top?top(x,z):-Infinity
   return update

@@ -89,7 +89,7 @@ test('the actual driver crosses all eleven Truckhaven challenges from both direc
   const group=install(course),surface=group.getObjectByName('Wheel surfaces')
   const exercises=[
     [41776.6,-30391.7,2.63-Math.PI,14,'PYRAMID'],
-    [41763.4,-30430.4,2.29-Math.PI,25,'CROSS OVER PEAK'],
+    [41763.4,-30430.4,2.29-Math.PI,26,'CROSS OVER PEAK'],
     [41717,-30400,-1.52,16,'BO’S BOWL'],
     [41824,-30376,-.19,37.25,'LIL’ WUPPDIDO'],
     [41820,-30401,.2,37.25,'LIL’ TWISTER'],
@@ -144,20 +144,93 @@ test('both surveyed gates stay open, side fences stop the car and buildings cons
   assert.ok(block.advance>8&&block.advance<17&&Math.abs(block.s.speed)<.1)
 })
 
-test('all six pipe mouths remain open under the separate riding deck',t=>{
+test('nine open barrels fit the reference with four half-buried and the top pair under the flat crest',t=>{
   const {install}=setup(t)
   const group=install(course)
   const a=2.29-Math.PI,c=Math.cos(a),s=Math.sin(a)
-  const x=41763.4,z=-30430.4,h=height(x,z)-.054
-  for(let row=0;row<3;row++)for(let i=0;i<3-row;i++){
-    const u=(2*i+row-2)*1.15,y=h+(1+Math.sqrt(3)*row)*1.15
+  const x=41763.4,z=-30430.4,h=height(x,z)
+  const camera=new THREE.PerspectiveCamera(26.4648,1.5,.14,48000)
+  camera.position.set(41781.2571,17.05,-30411.5386)
+  camera.lookAt(41763.9535,18.93,-30426.6907)
+  camera.updateMatrixWorld()
+  for(let row=0;row<3;row++)for(let i=0;i<4-row;i++){
+    const u=(2*i+row-3)*1.19,y=h+[.164,2.374,4.424][row]
+    const front=new THREE.Vector3(x+c*u-s*2.86,y,z+s*u+c*2.86)
+    if(row===0)assert.ok(Math.abs(front.y-height(front.x,front.z))<.44)
+    const q=front.project(camera)
+    assert.ok(Math.abs(600*(1+q.x)-(516+176*i+88*row))<9)
+    assert.ok(Math.abs(400*(1-q.y)-[653,484,340][row])<7)
     for(const side of [-1,1])for(let k=0;k<=12;k++){
-      const d=k===12?0:.87*Math.cos(k*Math.PI/6)
-      const v=k===12?u:u+.87*Math.sin(k*Math.PI/6)
+      const d=k===12?0:1.01*Math.cos(k*Math.PI/6)
+      const v=k===12?u:u+1.01*Math.sin(k*Math.PI/6)
       const start=new THREE.Vector3(x+c*v-s*side*3.4,y+d,z+s*v+c*side*3.4)
       const ray=new THREE.Raycaster(start,new THREE.Vector3(s*side,0,-c*side),0,6.8)
       const collisions=ray.intersectObject(group,true)
       assert.equal(collisions.length,0,'blocked pipe row '+row+' at offset '+d)
+    }
+    // An empty space must not pass the bore test without a real lining.
+    const p=new THREE.Vector3(x+c*u,y,z+s*u)
+    const [lining]=new THREE.Raycaster(p,new THREE.Vector3(0,1,0)).intersectObject(group,true)
+    assert.ok(lining&&Math.abs(lining.distance-1.066)<.005)
+  }
+})
+
+test('Truckhaven pipe shoulders join the deck, support the wheels and release the shared dust map',t=>{
+  const {install,update}=setup(t)
+  const group=install(course),drive=group.getObjectByName('Wheel surfaces')
+  const map=drive.material.map
+  assert.equal(map,group.getObjectByName('Timber and masonry').material.map)
+  assert.equal(map.image.width,256)
+  assert.ok(map.generateMipmaps)
+  const a=2.29-Math.PI,c=Math.cos(a),s=Math.sin(a)
+  for(const u of [-8.27,8.27])for(const face of [-1,1]){
+    let edge
+    for(const v of [2.37,2.39,3.1,3.9,4.65]){
+      const x=41763.4+c*u-s*v*face,z=-30430.4+s*u+c*v*face
+      const ray=new THREE.Raycaster(new THREE.Vector3(x,80,z),new THREE.Vector3(0,-1,0))
+      const [hit]=ray.intersectObject(drive,false)
+      const y=update.heightAt(x,z)
+      assert.ok(hit&&Math.abs(y-hit.point.y)<.001)
+      assert.ok(y>height(x,z)+.4)
+      if(v===2.37)edge=y
+      if(v===2.39)assert.ok(Math.abs(y-edge)<.03)
+      if(v===4.65)assert.ok(y<edge-.65)
+    }
+  }
+  let releases=0
+  map.addEventListener('dispose',()=>releases++)
+  update(32573,-1431)
+  assert.equal(releases,1)
+})
+
+test('Cross Over Peak has buried approaches, off-centre clearance and gravel at scale on the inside banks',t=>{
+  const {install,update,run}=setup(t)
+  const drive=install(course).getObjectByName('Wheel surfaces')
+  const a=2.29-Math.PI,c=Math.cos(a),s=Math.sin(a)
+  const x=41763.4,z=-30430.4
+  const {position,uv}=drive.geometry.attributes
+  const p=i=>new THREE.Vector3().fromBufferAttribute(position,i)
+  const tex=i=>new THREE.Vector3(uv.getX(i)*3.41,0,uv.getY(i)*3.41)
+  for(const side of [-1,1]){
+    for(let v=-2;v<=2;v+=.25){
+      const X=x+12*side*c-v*s,Z=z+12*side*s+v*c
+      assert.ok(update.heightAt(X,Z)<height(X,Z)-.1)
+    }
+    for(const offset of [-.75,.75]){
+      const {advance,maxHeight}=run(x-17.5*side*c-offset*s,z-17.5*side*s+offset*c,a+side*Math.PI/2,34)
+      assert.ok(advance>=34&&maxHeight>5.8)
+    }
+    // A projection only in XZ stretched the aggregate into vertical
+    // stripes next to the pipe collars. Check the actual visible faces.
+    for(const u of [-4.9,-4.61,4.61,4.9]){
+      const eye=new THREE.Vector3(x+c*u-s*side*7,19.1,z+s*u+c*side*7)
+      const ray=new THREE.Raycaster(eye,new THREE.Vector3(s*side,0,-c*side))
+      const [hit]=ray.intersectObject(drive,false)
+      assert.ok(hit&&hit.distance<5)
+      const {a:i,b:j,c:k}=hit.face
+      const area=p(j).sub(p(i)).cross(p(k).sub(p(i)))
+      const scale=tex(j).sub(tex(i)).cross(tex(k).sub(tex(i))).y/area.length()
+      assert.ok(area.y>0&&scale>.45&&scale<1.8)
     }
   }
 })

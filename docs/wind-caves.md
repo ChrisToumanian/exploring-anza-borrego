@@ -16,7 +16,7 @@ Airborne lidar leaves blind spots under ledges. The rooms, estimated widths and 
 
 ## Runtime and checks
 
-The compressed file holds 46,000 triangles for nearby views and 10,999 for Low or beyond 115 m. The game requests it within 475 m, outside the startup budget at the anticline. Both levels share the same tyre surface and collision geometry. The vehicle rides on the highest surface. The openings are visual features and do not provide a driving route through the rock. Camera clearance samples the triangles separately.
+An offline smoothing pass rounds the aperture lips before export. The compressed file holds 46,000 triangles for nearby views and 11,000 for Low or beyond 115 m. The game requests it within 475 m, outside the startup budget at the anticline. Both levels share the same tyre surface and collision geometry. The vehicle rides on the highest surface. The openings are visual features and do not provide a driving route through the rock. Camera clearance samples the triangles separately.
 
 Place [the source tile](https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/LPC/Projects/CA_SanDiegoCo_D24/CA_SanDiegoCo_2_D24/LAZ/USGS_LPC_CA_SanDiegoCo_D24_11SNS582650.laz) in `.cache` next to the project’s terrain working files. Use the [point-cloud environment](point-cloud.md) plus scikit-image and fast-simplification. If changing the survey, refresh the cached `wind-caves-xyz.npy` extraction too.
 

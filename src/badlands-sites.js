@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {randomFor} from './flora.js'
 import {ledgeHeight} from './ledge-height.js'
+import {calciteMine} from './calcite.js'
 
 // Build only one locality at a time. Positions in the buffers are relative
 // to its centre, so the bevels and mineral fragments retain mm precision.
@@ -9,7 +10,7 @@ const localities=[
   ['The Slot',23264,-21747,trailhead],
   ['Hawk Canyon',24038,-21651,hawk],
   ['Borrego Mountain Drop-Off',22416,-22175,drop],
-  ['Calcite Mine',32814,-34748,mine],
+  ['Calcite Mine',32814,-34748,calciteMine],
   ['Vista del Malpaís',24850,-30484,rim]
 ]
 const {cos,sin,abs,max,min,PI}=Math
@@ -40,11 +41,12 @@ function sign(label,w,h,detail){
   return new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshStandardMaterial({map,roughness:.9}))
 }
 
-function landscape(site,heightAt,grain){
+function landscape(site,heightAt,grain,aggregate){
   const [name,x0,z0,make]=site
   const group=new THREE.Group()
   group.position.set(x0,0,z0)
   group.name=name
+  if(make===calciteMine)return calciteMine(group,heightAt,grain,aggregate)
   const pieces=[],random=randomFor(x0,z0,71)
   const color=new THREE.Color()
   function push(g,x,y,z,tint,angle=0,scale=1){
@@ -75,16 +77,6 @@ function landscape(site,heightAt,grain){
     plate.position.set(x-x0+.042*sin(yaw),y,z-z0+.042*cos(yaw))
     plate.rotation.y=yaw
     group.add(plate)
-  }
-  // Skew the six faces to preserve the rhombohedral appearance of the
-  // calcite fragments. Mixed orientation avoids a vertical crystal garden.
-  function shard(x,z,r){
-    const g=new THREE.BoxGeometry(r*.9,r*.86,r*1.41)
-    g.applyMatrix4(new THREE.Matrix4().makeShear(0,0,.29,.19,.15,0))
-    g.rotateX(.75*random()-.46).rotateZ(.55*random())
-    g.deleteAttribute('normal')
-    g.computeVertexNormals()
-    push(g,x,heightAt(x,z)+.04*r,z,random()<.42?0xdcd2af:0xe1ddd0,random()*1.2+.16,.68+.32*random())
   }
   // Each fallen plate fractures on an inclined plane. Embed its perimeter
   // into the surveyed slope so the low side cannot hang clear of the fan.
@@ -124,7 +116,7 @@ function landscape(site,heightAt,grain){
     g.computeVertexNormals()
     pieces.push(g)
   }
-  make({bed,board,box,shard,random,h:heightAt})
+  make({bed,board,box,random,h:heightAt})
   if(!pieces.length)return {group,top:()=>-Infinity}
   const geo=mergeGeometries(pieces)
   for(const g of pieces)g.dispose()
@@ -191,28 +183,6 @@ function hawk({bed,random,h}){
   }
 }
 
-function mine({bed,shard,random}){
-  // Two short sections of the old workings visible as negative relief in
-  // D24. Follow the sides of the cut, leaving the trench itself open.
-  for(const [x,z,dx,dz,count] of [[32795,-34731,1,.9,16],[32810,-34802,.49,1,11]]){
-    for(let i=0;i<count;i++){
-      const a=x+i*dx,b=z+i*dz
-      for(const sign of [-1,1]){
-        const u=a+sign*dz*1.56,v=b-sign*dx*1.56
-        bed(u,v,.47+random()*.52,.28+random()*.32,.130+random()*.41,-.76,marl)
-        for(let k=0;k<6;k++)shard(u+random()-.67,v+random()-.44,.065+random()**2*.3)
-      }
-    }
-  }
-  // Tailings and loose chips at the turnout. The working is a shallow
-  // excavation, with no invented shaft, headframe or mine machinery.
-  for(let i=0;i<135;i++){
-    const a=32831+random()*22,b=-34775-(a-32831)*.31-5*random()
-    if(i%4===0)bed(a,b,.16+random()*.31,.15+random()*.29,.09+random()*.16,-.96,marl)
-    else shard(a,b,.05+random()**4*.22)
-  }
-}
-
 function drop({bed,board,random}){
   board(22338.2,-22151.4,-.61,'4 x 4 VEHICLES ONLY','ONE WAY',1.87,.81)
   // Rubble follows the two cut banks of the steep section. Leave more
@@ -267,7 +237,7 @@ export function badlandsSites(scene,heightAt){
     }
     site=next
     if(!site)return
-    active=landscape(site,heightAt,update.grain)
+    active=landscape(site,heightAt,update.grain,update.aggregate)
     scene.add(active.group)
   }
   update.heightAt=(x,z)=>active?active.top(x,z):-Infinity

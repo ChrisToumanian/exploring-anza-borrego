@@ -1,6 +1,16 @@
+import {meadows} from './meadows-data.js'
+import {supplemental} from './meadows-additions.js'
+import {shackStart} from './clark-shack.js'
+
 // The marker identifies the feature. The arrival is deliberately back from
 // the rim or approach, with the camera looking in the direction of travel.
 export const destinations=[
+  shackStart,
+  ...[...meadows,...supplemental].map(({id,name,x,z,heading})=>{
+    if(id===11)return ['dragon','Galleta Meadows Serpent',x,z,7996,-33599,1.072,.115,8]
+    const angle=heading+2.29
+    return ['art'+id,name,x,z,x-13*Math.sin(angle),z+13*Math.cos(angle),angle+.174,.175,7.4]
+  }),
   ['fonts','Fonts Point',21428.8,-30007,21426.5,-30024.5,2.711,.39],
   ['malpais','Vista del Malpaís',24849.2,-30482,24848.9,-30484.1,2.88,.39,12.5],
   ['theslot','The Slot Trailhead',23270.1,-21748.3,23266.4,-21729.2,.096,.18,8.8],
@@ -15,6 +25,7 @@ export const destinations=[
   ['hollywood','Hollywood & Vine',24386.3,8682.58,24389.35,8681.2,-.75,.44,6.85],
   ['discovery','Discovery Center',27582,-18726.1,27589.1,-18746,-2.81,.13,8.5],
   ['truckhaven','Truckhaven 4×4 Training Area',41763.4,-30430.4,41779,-30413,-.49,.13,8.4],
+  ['shellreef','Shell Reef',36874.2,-22681.2,36868.2,-22588.2,.07,-.02,8.85],
   ['box','Box Canyon Monument',2036.84,-3102.04,2044.3,-3103,-2.14,.31,6.1],
   ['ghost','Ghost Mountain Trailhead',6993.5,-1828.4,6996.5,-1834.6,-2.69,.31,7],
   ['yaquitepec','Yaquitepec',7336,-1571,7334,-1562,.219,.33,7],

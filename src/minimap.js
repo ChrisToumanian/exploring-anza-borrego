@@ -10,6 +10,8 @@ import paved from './highways.json' with {type:'json'}
 const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
 const lines={
+  dragon:['Galleta Meadows','Serpent'],
+  art49:['I Stand Here','Looking Back'],
   mud:['Arroyo Tapiado','Mud Caves'],truckhaven:['Truckhaven 4×4','Training Area'],
   drop:['Borrego Mountain','Drop-Off'],ghost:['Ghost Mountain','Trailhead'],
   box:['Box Canyon','Monument'],palms:['Seventeen','Palms Oasis']
@@ -17,7 +19,6 @@ const lines={
 const places=[
   ...destinations.map(([id,name,x,z])=>[x,z,lines[id]??[name],true,id]),
   [47253,-21690.8,['West Gas Dome']],
-  [36874.2,-22681.2,['Shell Reef']],
   [36809.1,-26350.1,['Pumpkin Patch']],
   [32945.3,-21561.7,["Devil’s Slide"]],
   [site.x,site.z,['Split Mountain','Anticline']],
@@ -170,7 +171,7 @@ function relief(heightAt,metres) {
   }
 }
 
-function indexRoads() {
+export function indexRoads() {
   const chunks=[]
   for(const source of [roads,paved])for(const {name,points} of source){
     const path=name==='Carrizo Badlands Overlook'?[[28339.33,17815.37],...points]:points
@@ -213,7 +214,23 @@ function segmentDistance(x,y,[a,b,c,d]){
   return Math.sqrt((x-a-t*u)**2+(y-b-t*v)**2)
 }
 
-function visible(chunks,x,z,metres){
+// Test the actual road surface in metres. Map scale, a dragged viewport
+// and separate roads with the same name must not choose a different trail.
+export function vehicleRoute(chunks,x,z){
+  let best=Infinity,active=null
+  for(const {route,start,end,left,right,top,bottom} of chunks){
+    const half=route.highway?3.8:2.8
+    if(x<left-half||x>right+half||z<top-half||z>bottom+half)continue
+    for(let i=start;i<end;i++){
+      const [ax,az]=route.path[i],[bx,bz]=route.path[i+1]
+      const d=segmentDistance(x,z,[ax,az,bx,bz])
+      if(d<=half&&d<best){active=route;best=d}
+    }
+  }
+  return active
+}
+
+function visible(chunks,x,z,metres,active){
   const reachX=(mx+3)*metres,reachZ=(my+3)*metres,found=new Map()
   for(const {route,start,end,left,right,top,bottom} of chunks){
     if(x+reachX<left||x-reachX>right||z+reachZ<top||z-reachZ>bottom)continue
@@ -231,7 +248,7 @@ function visible(chunks,x,z,metres){
       entry.last=i+1
     }
   }
-  return [...found.values()].sort((a,b)=>a.near-b.near)
+  return [...found.values()].sort((a,b)=>Number(b.route===active)-Number(a.route===active)||a.near-b.near)
 }
 
 function ink(c,text,x,y,fill=ivory) {
@@ -249,7 +266,7 @@ function routeName(name){
     .replace(/^North /,'N ').replace(/^South /,'S ')
 }
 
-function captions(c,routes,x,z,previous,scale,metres,vehicleX,vehicleY) {
+function captions(c,routes,x,z,previous,scale,metres,vehicleX,vehicleY,active) {
   const blocked=[[vehicleX,vehicleY,15],[width-17,20,16]]
   const occupied=([a,b,r])=>a-r<4||b-r<4||a+r>width-4||b+r>height-4||
     blocked.some(([u,v,d])=>(u-a)**2+(v-b)**2<(r+d)**2)
@@ -265,7 +282,7 @@ function captions(c,routes,x,z,previous,scale,metres,vehicleX,vehicleY) {
   for(const {route,first,last,lines} of routes){
     if(names.size>=(overview?3:5))break
     if(names.has(route.name))continue
-    const primary=routes[0].route.name===route.name
+    const primary=route===active
     const title=overview&&route.name==='Great Southern Overland Stage Route'?'S2':routeName(route.name)
     setFont(primary?12.5:11.4)
     const w=c.measureText(title).width
@@ -315,6 +332,7 @@ function captions(c,routes,x,z,previous,scale,metres,vehicleX,vehicleY) {
   setFont(priority?11.9:11.4)
     for(const [px,pz,lines,featured=false,id] of places){
     if(priority!==featured)continue
+      if(metres>=8&&id?.startsWith('art'))continue
       if(metres>=16&&(id==='chasm'||id==='careys'))continue
       const caption=id==='mud'&&metres<16?['Plunge Pool Cave']:lines
     // The four Fish Creek landmarks are only a few pixels apart at
@@ -443,7 +461,7 @@ export function createTrailMap(canvas,heightAt,travel){
   const arrow=canvas.parentElement.querySelector('#trail-heading')
   const chunks=indexRoads(), previous=new Map(),limit=mapBoundary()
   let metres=defaultScale,shade=relief(heightAt,metres)
-  let lastX=Infinity,lastZ=Infinity,lastA=Infinity,lastDX,lastDY
+  let lastX=Infinity,lastZ=Infinity,lastA=Infinity,lastDX,lastDY,lastRoute
   function refresh(){
     lastX=Infinity
     previous.clear()
@@ -464,7 +482,8 @@ export function createTrailMap(canvas,heightAt,travel){
     const w=round(cssWidth*ratio),h=round(cssHeight*ratio)
     const resize=canvas.width!==w||canvas.height!==h
     const {current,changed}=shade(x,z)
-    const redraw=resize||changed||abs(x-lastX)+abs(z-lastZ)>=.15*metres
+    const active=vehicleRoute(chunks,vehicle.x,vehicle.z)
+    const redraw=resize||changed||active!==lastRoute||abs(x-lastX)+abs(z-lastZ)>=.15*metres
     // The marker moves independently while panned, including when the
     // underlying roads and relief are completely stationary.
     const dx=focus===vehicle?0:(vehicle.x-(redraw?x:lastX))/metres
@@ -479,7 +498,7 @@ export function createTrailMap(canvas,heightAt,travel){
       if(markerMoved)pointer.painted(lastX,lastZ,metres,vehicle)
       return
     }
-    lastX=x;lastZ=z
+    lastX=x;lastZ=z;lastRoute=active
     if(resize){canvas.width=w;canvas.height=h}
     c.setTransform(w/width,0,0,h/height,0,0)
     // Keep fine labels readable over sunlit sand while letting the road show through.
@@ -487,14 +506,14 @@ export function createTrailMap(canvas,heightAt,travel){
     c.globalAlpha=.54
     c.drawImage(current.surface,(current.x-x)/metres-padding,(current.z-z)/metres-padding,bufferWidth,bufferHeight)
     c.globalAlpha=.91
-    const routes=visible(chunks,x,z,metres)
+    const routes=visible(chunks,x,z,metres,active)
     const weight=clamp((12/metres)**.34,.4,1)
     c.textAlign='center'
     c.textBaseline='middle'
     c.lineJoin=c.lineCap='round'
     for(let i=routes.length-1;i>=0;i--){
       const {lines,route}=routes[i]
-      const selected=routes[0].route.name===route.name
+      const selected=route===active
       c.beginPath()
       let prevX,prevY
       for(const [a,b,u,v] of lines){
@@ -511,7 +530,7 @@ export function createTrailMap(canvas,heightAt,travel){
       c.stroke()
     }
     limit(c,x,z,metres)
-    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14),metres,mx+dx,my+dy)
+    captions(c,routes,x,z,previous,clamp(width/cssWidth,1,1.14),metres,mx+dx,my+dy,active)
     north(c)
     pointer.painted(x,z,metres,vehicle)
   }

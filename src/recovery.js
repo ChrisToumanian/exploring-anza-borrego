@@ -68,6 +68,12 @@ function* nearbyRoads(x,z){
 // Spread a long search over frames in the pause menu. Keep a synchronous
 // entry point for CPU tests and offline route checks.
 export function* recoverySweep(s,heightAt,wallDistance,rejected=[],terrainAt=heightAt){
+  // On level ground stand a rolled vehicle back on its tyres exactly
+  // where it stopped. An upright but stuck vehicle still needs room to move.
+  if((s.overturned||s.tumbling)&&!rejected.length&&!constrain(s.x,s.z,4.7).blocked&&
+    Number.isFinite(footingScore(s,heightAt,wallDistance))){
+    return {x:s.x,z:s.z,heading:s.heading}
+  }
   let best=null,cost=Infinity
   const turns=[0,Math.PI/2,-Math.PI/2,Math.PI/4,-Math.PI/4]
   function probe(x,z,radius,roadAngle){

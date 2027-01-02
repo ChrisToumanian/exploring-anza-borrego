@@ -116,7 +116,7 @@ def carve(field,a,b,c,w,h,l,skew=0,dip=0):
     t = (v+warp*np.minimum(h,.72))/h
     r = np.sqrt((u/w)**2+(z/l)**2+t*t*(1-.2*np.clip(t,-1,1)))
     cut = (r-1)*min(w,h,l)
-    k = min(.132,h*.28)
+    k = min(.228,h*.51)
     area[:] = np.minimum(area,cut)-np.maximum(0,k-np.abs(area-cut))**2/(4*k)
 
 
@@ -218,8 +218,8 @@ def weather(field):
     patches = noise((14,14,8))
     bed = y-.078*x+.057*z+.042*patches
     facies = nd.map_coordinates(rng.normal(size=480),[240+bed*9],order=1)
-    cut = .056*noise((8,7,4))+.024*noise((3,3,2))+.034*patches
-    cut += (.038+.019*np.tanh(patches))*facies
+    cut = .048*noise((8,7,4))+.009*noise((3,3,2))+.031*patches
+    cut += (.017+.011*np.tanh(patches))*facies
     field[i,j,k] += cut*ramp(.33,.16,np.abs(field[i,j,k]))
 
 
@@ -229,7 +229,7 @@ def make_mesh(field,changes):
     for i,v in enumerate(grid(y0,height,step)):
         np.minimum(field[:,:,i],v-under+1.16,out=field[:,:,i])
     # A narrow rounding radius preserves the thin lips and rock bridges.
-    nd.gaussian_filter(field,.78,output=field)
+    nd.gaussian_filter(field,1.06,output=field)
     pts,faces,_,_ = marching_cubes(field,0.,gradient_direction='ascent',allow_degenerate=False)
     pts = pts[:,[1,2,0]]*step
     a,b = faces.ravel(),faces[:,[1,2,0]].ravel()
@@ -242,6 +242,18 @@ def make_mesh(field,changes):
     ids,inv = np.unique(faces,return_inverse=True)
     pts,faces = fast_simplification.simplify(pts[ids].astype('f8'),inv.reshape(-1,3).astype('i4'),
                                              target_count=46000,agg=6.5)
+    # Move the simplified rims along short local edges. The reverse
+    # pass retains the volume of each opening. Freeze the buried seam.
+    i=np.r_[faces[:,0],faces[:,1],faces[:,2]]
+    j=np.r_[faces[:,1],faces[:,2],faces[:,0]]
+    w=1./np.maximum(.07,np.linalg.norm(pts[i]-pts[j],axis=1))
+    graph=coo_matrix((w,(i,j)),shape=(len(pts),len(pts))).tocsr()
+    graph=graph+graph.T
+    norm=np.asarray(graph.sum(axis=1))
+    keep=ramp(.0,.65,pts[:,1]+y0-nd.map_coordinates(under,[pts[:,2]/step,pts[:,0]/step],order=1))
+    for k in [.52,-.39]*4:
+        delta=graph@pts/norm-pts
+        pts+=k*keep[:,None]*np.clip(delta,-.045,.045)
     return pts,faces
 
 

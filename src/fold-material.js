@@ -104,13 +104,18 @@ export function foldMaterial(fields,omitPhoto=false){
         float micro=clamp(lum/middle,.11,2.15);
         float relief=clamp(middle/broad,.24,1.67);
         float daylight=smoothstep(.28,.58,middle);
-        float contact=smoothstep(.50,.90,vColor.a)*(1.-margin)*foldPhoto;
+        // Recede along broken bedding before the return meets the bank.
+        // Fade the photographic illumination first, leaving sharp detail.
+        vec3 boundaryNoise=warpRock(vStone.zy*vec2(.39,.62)+vStone.xx*.21);
+        vec2 border=min(vMapUv,1.-vMapUv)*vec2(30.5,16.5);
+        float shoulder=min(border.x,16.5*(1.-vMapUv.y));
+        float scarf=smoothstep(1.3,5.6,shoulder+boundaryNoise.x*1.3+boundaryNoise.y*.71);
+        float contact=smoothstep(.42,.96,vColor.a)*(1.-margin)*foldPhoto*scarf;
         float grain=pow(micro,.94)*pow(relief,.86-.57*daylight);
         float tone=pow(clamp(broad/.245,.55,1.25),.45)*(1.-.13*daylight);
         vec3 ratio=diffuseColor.rgb/lum;
-        vec3 chroma=mix(vec3(1.25,.972,.718),ratio,.54);
-        chroma=mix(chroma,vec3(1.184,.984,.781),daylight*.69);
-        vec3 albedo=chroma*grain*tone*.281;
+        vec3 chroma=mix(vec3(1.105,.984,.86),ratio,.42);
+        vec3 albedo=chroma*grain*tone*.303;
         // The surrounding procedural field is sampled at the same world
         // coordinates as the terrain. Avoid fading the photographed arch.
         float blend=1.-smoothstep(.21,.82,contact+.31*warpRock(vStone.zy*2.4).y);
@@ -137,7 +142,7 @@ export function foldMaterial(fields,omitPhoto=false){
         float axis=smoothstep(.22,.78,abs(mainFace.z));
         float level=clamp(log2(max(1.,length(vViewPosition)*.24)),0.,6.);
         float ledge=bench(rockFields,uvStone,axis,shelfWeights(vStone),level);
-        vec3 exterior=vec3(.331,.297,.256)*(1.+vec3(.06,.002,-.052)*nearFold(vStone));
+        vec3 exterior=vec3(.331,.297,.256);
         // Continue the surrounding block faces across the return where
         // the photographs no longer supply reliable surface detail.
         vec3 dx=dFdx(vStone),dy=dFdy(vStone);
@@ -184,9 +189,7 @@ export function foldMaterial(fields,omitPhoto=false){
         vec2 breakage=cutJoint(vec2(station,h),footprint,chips);
         float roughness=mix(.36,1.,smoothstep(.04,.36,breakage.y+.18*chips.r+.15*split.y));
         shade*=clamp(1.+grit*.39+grains*1.21*face*roughness,.74,1.28);
-        exterior*=1.+vec3(.23,.14,.08)*wrap+vec3(.28,.18,.12)*face*(1.-wrap);
-        float upperBank=smoothstep(4.6,9.9,h+.37*station);
-        exterior*=1.+face*upperBank*vec3(.32,.28,.23);
+        exterior*=1.+.046*wrap;
         exterior*=1.+vec3(.28,-.15,-.37)*flakes.y*weight;
         exterior*=1.+vec3(.056,-.023,-.083)*beds.z*weight;
         exterior*=mix(1.,clamp(1.-.76*beds.y+.62*beds.x,.26,1.22),weight);
@@ -199,6 +202,7 @@ export function foldMaterial(fields,omitPhoto=false){
         rockN=normalize(rockBase-(slope-rockBase*dot(rockBase,slope)));
         normal=mat3(viewMatrix)*rockN;
         diffuseColor.rgb=mix(albedo,exterior*shade*pow(micro,.16*foldPhoto),blend);
+        diffuseColor.rgb=foldStone(diffuseColor.rgb,vStone,mix(.76,.53,contact));
         // In reliable photo coverage only deepen real recesses already
         // present in the surface. This keeps pale mineral veins intact.
         float seen=.18*(1.-smoothstep(.25,.86,micro*relief));
@@ -215,7 +219,7 @@ export function foldMaterial(fields,omitPhoto=false){
         float sky=dot(rockN,normalize(vec3(.31,.83,.43)));
         vec3 bounced=rockBounce(rockN,1.,outgoingLight,diffuseColor.rgb);
         vec3 fill=rockBounce(rockN,1.,reflectedLight.indirectDiffuse,diffuseColor.rgb);
-        bounced+=fill*(washReturn(rockN,blend*nearFold(vStone))-1.);
+        bounced+=fill*(washReturn(rockN,nearFold(vStone))-1.);
         outgoingLight=bounced*mix(.91,.98+.135*sky,contact)*mix(1.,vColor.g,.79-.58*contact);
         outgoingLight*=mix(1.,vColor.b,blend*mix(.38,.93,wrap)*(1.-smoothstep(.028,.095,footprint)));
         #include <opaque_fragment>

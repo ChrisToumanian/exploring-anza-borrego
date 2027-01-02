@@ -39,7 +39,7 @@ export function controls(canvas,menu) {
     // during a long stall or apply a menu press to the transfer case.
     if(shifts.length<4)shifts.push(action)
   }
-  let escape=false,resetHeld=false
+  let escape=false,resetHeld=false,rightVehicle=false
   let dragging = false, dx=0, dy=0, wheel=0
   window.addEventListener('keydown',e=>{
     if(e.code==='Escape'){
@@ -51,6 +51,11 @@ export function controls(canvas,menu) {
     if(menu?.open){
       if(down.has(e.code)&&e.repeat)e.preventDefault()
       else menu.key(e)
+      return
+    }
+    if(e.code==='KeyR'){
+      e.preventDefault()
+      if(!e.repeat)rightVehicle=true
       return
     }
     if(gearboxKeys.has(e.code)){
@@ -70,6 +75,7 @@ export function controls(canvas,menu) {
     shifts.length=0
     heldButtons=-1
     menu?.takeReset()
+    rightVehicle=false
     escape=false
     dragging=false
     dx=dy=wheel=0
@@ -91,6 +97,7 @@ export function controls(canvas,menu) {
   },{passive:false})
   const key = (a,b) => Number(down.has(a)||down.has(b))
   function release(){
+    rightVehicle=false
     down.clear()
     shifts.length=0
     escape=false
@@ -118,12 +125,14 @@ export function controls(canvas,menu) {
     } catch { /* Ignore missing Gamepad permission, keyboard remains available. */ }
     const c=readPad(p)
     c.pause=menuEdge(start,escape)
+    c.reset=rightVehicle&&!c.pause
+    rightVehicle=false
     const pressed=buttons&~heldButtons
     const editing=menu?.open&&!c.pause&&menu.vehiclePad?.(pressed)
     // X selects shifting mode only while paused. Use the same button
     // edge as a downshift so holding it across Start never does both.
     if(menu?.open&&!c.pause&&((buttons&~heldButtons)&(1<<2)))menu.toggleShifting()
-    if(c.pause||menu?.open)shifts.length=0
+    if(c.pause||c.reset||menu?.open)shifts.length=0
     else{
       for(const [i,action] of gearboxPad)if((buttons&~heldButtons)&(1<<i))enqueue(action)
       if(shifts.length)c[shifts.shift()]=true
@@ -132,7 +141,7 @@ export function controls(canvas,menu) {
     escape=false
     if(menu){
       c.menuAxis=menuAxis
-      c.reset=menu.open&&!c.pause&&(menu.takeReset()||resetPressed&&!resetHeld)
+      if(menu.open)c.reset=!c.pause&&(menu.takeReset()||resetPressed&&!resetHeld)
       resetHeld=resetPressed
       if(c.pause||c.reset){
         if(menu.open){
@@ -142,10 +151,9 @@ export function controls(canvas,menu) {
           if(buttons&48)inhibited.add('zoom')
           if(buttons&(1<<12))inhibited.add('throttle')
           if(buttons&(1<<13))inhibited.add('reverse')
-          // A reset must not reapply a held trigger, brake or camera
-          // gesture. Rearm each channel independently when released.
-          if(c.reset)release()
         }
+        // Rearm each held channel independently after either reset path.
+        if(c.reset)release()
         dragging=false
         dx=dy=wheel=0
       }else if(menu.open)menu.pad(dt,editing?0:menuAxis)

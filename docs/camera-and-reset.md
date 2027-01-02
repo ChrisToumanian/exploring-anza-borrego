@@ -10,7 +10,7 @@ The lens and both sides of its near plane are checked against the ground and ove
 
 ## Recovery
 
-Open pause with **Escape** or **Start** and select **Reset vehicle**, press **R** or use the top face button (**Y** on Xbox). If the truck stops on its roof or side, the HUD reminds you where to find this action. A complete roll back onto the tires can resume without a reset.
+Press **R** while driving to right the Defender. On clear, level ground a rolled truck stands back up in place. On a ledge or when stuck upright it searches for a nearby place to drive away. Release the controls and press them again to move. With **Escape** or **Start** you can also use **Reset vehicle**, **R** or the top face button (**Y** on Xbox) while paused. Typing an R into the plate field still edits the plate.
 
 [The search](../src/recovery.js) starts 4 m from the Defender. It looks for a small elevation change and a short move, ideally retaining the current heading. If necessary it samples nearby tracks and roads in both directions and sweeps staggered rings up to 960 m. Keeping the search inside the active terrain window leaves room for the full vehicle footprint. Long searches yield to the pause screen in small batches.
 
@@ -20,6 +20,6 @@ Each candidate must pass the following checks.
 - Room under overhangs, side clearance, bumper and underbody checks, and ground to roll onto in both directions.
 - Clearance from the driving boundary. When relevant, the current height distinguishes the wash from the road deck above it.
 
-Before moving the vehicle, the game prepares the destination pages and rock contacts and checks the footing again. A rejected pose is excluded from the next attempt. Up to six candidates can be tried. If all fail, the drive stays paused. Resume and click a different location on the map. Map travel maintains the clicked location except where solid structures would intersect the vehicle.
+Before moving the vehicle, the game prepares the destination pages and rock contacts and checks the footing again. A rejected pose is excluded from the next attempt. Up to six candidates can be tried. If all fail, a driving reset or an overturned truck settles on its wheels at the current location. An upright truck in the pause menu stays paused with a message. On a steep incline the truck may tip again, so you can also click a different location on the map. Map travel maintains the clicked location except where solid structures would intersect the vehicle.
 
 See the [vehicle dynamics](drive-recovery.md), [camera tests](../tests/zoom.test.js) and [recovery tests](../tests/recovery.test.js).

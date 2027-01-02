@@ -129,7 +129,7 @@ export function windCaves(scene,aggregateFields,applyFloor){
     mesh.castShadow=quality>0&&range<96
   }
   async function load(){
-    const response=await fetch(import.meta.env.BASE_URL+'land/wind-caves.bin')
+    const response=await fetch(import.meta.env.BASE_URL+'land/wind-caves.bin?rev=rounded')
     if(!response.ok)throw Error('Wind Caves '+response.status)
     const raw=response.body.pipeThrough(new DecompressionStream('deflate'))
     const block=decodeCaves(await new Response(raw).arrayBuffer())

@@ -380,7 +380,13 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
       .replace('#include <opaque_fragment>',`
         float wall=1.-smoothstep(.22,.88,surfaceUnit(vSlope,roughNormal).y);
         vec3 ambient=rockBounce(roughNormal,wall,reflectedLight.indirectDiffuse,diffuseColor.rgb);
-        outgoingLight=ambient*vAmbient*skylight*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
+        // Resident overhangs can shade the same crevice as the DEM. Limit
+        // double darkening by returning diffuse wash light to the lower wall.
+        float accessSky=vAmbient*skylight;
+        vec3 bend=(vStone-vec3(-202.,13.,589.))/vec3(40.,31.,46.);
+        float localWall=wall*(1.-smoothstep(.22,1.,dot(bend,bend)));
+        accessSky+=localWall*.56*max(0.,.83-accessSky);
+        outgoingLight=ambient*accessSky*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')

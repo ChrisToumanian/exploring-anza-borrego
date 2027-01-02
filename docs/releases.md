@@ -2,6 +2,16 @@
 
 [Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md)
 
+## v0.3.1 · January 1, 2027
+
+- **Borrego Springs.** Drive among [the 47 numbered Sky Art stops](meadows.md), including the [serpent](https://www.zipfx.net/anzaborrego?start=dragon). Four Candlewood installations and the roadrunner and rattlesnake at Rams Hill complete the sculpture tour.
+- **Clark Dry Lake and Fish Creek.** Visit [Peace House](clark-shack.md) on the edge of the playa. At the [Wind Caves](wind-caves.md), smoother sandstone rims preserve the original close-up triangle count.
+- **Ocotillo Wells.** The Discovery Center has a new front deck and ramp. The entrance signs clear the roofs, and nine concrete pipes form the rebuilt Cross Over Peak at Truckhaven.
+
+- **Split Mountain.** The folded rock and surrounding wall share a more neutral palette. Shadowed faces keep more detail, and the upper corners of the outcrop tuck back into the bank.
+- **Landmarks.** Look for broken shell beds at [Shell Reef](https://www.zipfx.net/anzaborrego?start=shellreef), exposed mineral seams at [Calcite Mine](https://www.zipfx.net/anzaborrego?start=calcite) and worn crossings at [Truckhaven](https://www.zipfx.net/anzaborrego?start=truckhaven). The [oases](oasis.md) have new palm crowns, dead fronds and bark based on photographs from Seventeen Palms.
+- **Navigation and recovery.** Panning the map leaves the highlight on the trail under the vehicle. Off-trail driving clears the highlight. Press **R** while driving or paused to right the truck.
+
 ## v0.3.0 · January 1, 2027
 
 - **Fifteen new places.** Explore the [new landmarks](badlands-preview.md) from the signed approach at The Slot to the concrete tube climb at Truckhaven. Look for the [Hollywood & Vine sign](https://www.zipfx.net/anzaborrego?start=hollywood) on the rise above Vallecito Wash and the bubbling seeps at Gas Domes.

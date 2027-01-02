@@ -335,12 +335,39 @@ test('gamepad requires neutral on entry, repeats intentionally and releases stee
   assert.equal(graphics.level,1)
 })
 
-test('reset uses a native keyboard button and is available via Tab or R only in pause',t=>{
+test('R works while driving and suppresses held inputs without opening pause',t=>{
+  const {graphics,key,poll,events,pad}=fixture(t)
+  key('KeyW')
+  pad.buttons[7].value=.86
+  key('KeyR')
+  const c=poll()
+  assert.equal(c.reset,true)
+  assert.equal(c.throttle,0)
+  assert.equal(graphics.open,false)
+  key('KeyR',true)
+  key('KeyW',true)
+  assert.equal(poll().reset,false)
+  assert.equal(poll().throttle,0)
+  pad.buttons[7].value=0
+  poll()
+  pad.buttons[7].value=.86
+  assert.equal(poll().throttle,.86)
+  key('KeyR')
+  events.dispatchEvent(new Event('blur'))
+  assert.equal(poll().reset,false)
+  for(const modifier of ['ctrlKey','altKey','metaKey']){
+    const e=Object.assign(new Event('keydown',{cancelable:true}),{code:'KeyR',[modifier]:true})
+    events.dispatchEvent(e)
+    assert.equal(e.defaultPrevented,false)
+    assert.equal(poll().reset,false)
+  }
+})
+
+test('reset uses a native keyboard button and is available via Tab or R in pause',t=>{
   const {graphics,key,poll,reset,slider,events}=fixture(t)
   const html=readFileSync(new URL('../index.html',import.meta.url),'utf8')
   assert.match(html,/<button id="vehicle-reset" type="button" aria-keyshortcuts="R"/)
   assert.match(html,/id="recovery-message" role="status"/)
-  key('KeyR')
   reset.dispatchEvent(new Event('click'))
   assert.equal(poll().reset,false)
   key('Escape')

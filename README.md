@@ -8,6 +8,10 @@ Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sun
 
 Follow the dirt road out of Fish Creek Wash to Split Mountain Road and turn west on SR 78 for the drive to S2. For a shorter trip, try [Fonts Point](https://www.zipfx.net/anzaborrego?start=fonts), [The Squeeze](https://www.zipfx.net/anzaborrego?start=squeeze), [Heart Attack Hill](https://www.zipfx.net/anzaborrego?start=heart) or [Diablo Drop-Off](https://www.zipfx.net/anzaborrego?start=diablo). See the [in-game gallery](docs/gallery.md) for more stops and camera positions.
 
+## Sculpture tour
+
+Start at [the serpent](https://www.zipfx.net/anzaborrego?start=dragon), [the scorpion and grasshopper](https://www.zipfx.net/anzaborrego?start=art20) or [the Columbian mammoths](https://www.zipfx.net/anzaborrego?start=art41). Zoom in on the map for more names. The [field notes](docs/meadows.md) explain the numbering and how the sculptures were placed.
+
 ## Run locally
 
 Use a recent version of Chrome with hardware acceleration and WebGL 2. Install Node.js 22.12 or later and run these commands from the repository root.
@@ -40,7 +44,7 @@ If your system reserves port 5178, run `npx vite --host 127.0.0.1 --port 6178 --
 | Body color while paused | Select a swatch | LB / RB |
 | White or black plate while paused | Select a plate style | B |
 | Personalize the plate while paused | Type in the plate field | A to edit or finish, D-pad left/right for position and up/down for character |
-| Reset vehicle while paused | Reset vehicle button or R | Top face button, Y on Xbox |
+| Right or reset vehicle | R while driving or paused, or Reset vehicle in pause | Top face button while paused, Y on Xbox |
 
 **Vehicle appearance** starts with green bodywork and a white California plate reading `BORREGO`. Choose black, silver, white, tan, green or blue. The roof, wheels and trim stay the same. Enter up to seven letters, numbers or spaces and pick white with blue lettering or black with gold lettering. Resume to see the changes. The browser saves each choice separately. See [both plates on the vehicle](docs/gallery.md#california-plates) and [how the plates are rendered](docs/plate.md).
 

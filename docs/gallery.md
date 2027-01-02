@@ -4,6 +4,20 @@ These frames come from the running game in Chrome at sunset. They span the terra
 
 Driving links open the game on ZIPFX. The fixed camera angles with `?check=` in their addresses require the [local development server](../README.md#run-locally). Keep one drive open at a time and give the surrounding terrain a moment to load.
 
+## Around the desert in v0.3.1
+
+[Peace House at Clark Dry Lake](https://www.zipfx.net/anzaborrego?start=shack) has a shaded porch and a metal roof. Look for the boots on the posts.
+
+![The porch and weathered blue siding of Peace House](screenshots/peace-house.jpg)
+
+![The rebuilt nine-pipe obstacle at Truckhaven](screenshots/v3-truckhaven.jpg)
+
+![Eroded windows and rounded rims at Wind Caves](screenshots/wind-caves.jpg)
+
+![Shell Reef and its interpretive panels](screenshots/shell-reef.jpg)
+
+![Exposed seams near Calcite Mine](screenshots/calcite-mine.jpg)
+
 ## New landmarks in v0.3.0
 
 The [landmark tour](badlands-preview.md) has starting positions for all fifteen sites, with separate approaches to the Ghost Mountain trailhead and the Yaquitepec ruins. The [trailer](https://www.zipfx.net/exploringanzaborrego) uses moving cameras in the same game world.

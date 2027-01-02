@@ -121,7 +121,7 @@ export async function run(progress,signal){
   rockAt=desert.rockAt
   sites.grain=desert.grain
   eventSite.atlas=desert.atlas
-  field.prepare(desert)
+  field.prepare(desert,land.sand)
   field(start.x,start.z)
   eventSite(start.x,start.z)
   sites(start.x,start.z)
@@ -160,9 +160,16 @@ export async function run(progress,signal){
     follow=chase(camera,s,ground,distanceToRock)
   }
   async function recoverVehicle(){
-    if(switching||travelling||!paused)return
+    if(switching||travelling)return
     travelling=true
-    menu.searching(true)
+    engine.mute?.()
+    launch=undefined
+    if(paused)menu.searching(true)
+    else{
+      shiftMessage.textContent='Finding level ground…'
+      shiftMessage.hidden=false
+      shiftHint=0
+    }
     const rejected=[]
     let moved=false
     const placeScenery=({x,z,heading,clearance})=>{
@@ -198,11 +205,25 @@ export async function run(progress,signal){
         placeScenery(s)
       }
     }finally{
-      menu.searching(false)
+      if(paused)menu.searching(false)
       travelling=false
       input.release()
       if(!signal.aborted){
-        resumePending=menu.recover(()=>moved)
+        // Even on an isolated ridge with no safe relocation, cancel
+        // the tumble and put the suspension back on the current ground.
+        const inPlace=!moved&&(!paused||s.overturned||s.tumbling)
+        if(inPlace){
+          placeVehicle({x:s.x,z:s.z,heading:s.heading})
+          instruments.invalidate()
+        }
+        if(paused)resumePending=menu.recover(()=>moved||inPlace)
+        else{
+          if(inPlace){
+            shiftMessage.textContent='Reset in place · Click the map to relocate'
+            shiftHint=3.5
+          }
+          shiftMessage.hidden=moved
+        }
         accumulator=0
         resized=true
         reflect.invalidate()
@@ -235,7 +256,7 @@ export async function run(progress,signal){
       x=landing[0]
       z=landing[1]
       // Place the tyres on the clicked terrain, including off-trail rocks.
-      // Only the pause-menu recovery action searches for flatter ground.
+      // Only an explicit recovery searches for flatter ground.
       desert.invalidate()
       desert.update(x,z,s.heading)
       placeVehicle({x,z,heading:s.heading},true)
@@ -304,7 +325,7 @@ export async function run(progress,signal){
       c.pause=true
       dt=0
     }
-    if(paused&&c.reset){
+    if(ready&&c.reset&&!c.pause){
       recoverVehicle()
       return
     }

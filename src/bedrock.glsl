@@ -98,14 +98,24 @@ float nearFold(vec3 p){
     float r=length(vec3(station,depth*2.,rel.y*1.16));
     if(r>=35.21)return 0.;
     vec3 variation=warpRock(vec2(station*.093,rel.y*.123));
-    return 1.-smoothstep(9.,32.,r+variation.x*4.8+variation.z*1.62);
+    return 1.-smoothstep(11.,35.,r+variation.x*4.8+variation.z*1.62);
+}
+// Both the reconstructed fold and the underlying bank expose this bed.
+// Keep luminance (including cracks and pale veins) independent of pigment.
+vec3 foldStone(vec3 color,vec3 p,float weight){
+    if(weight<.001)return color;
+    float value=dot(color,vec3(.27,.59,.14));
+    float bed=p.y-.151*p.x-.026*p.z;
+    vec3 wash=warpRock(vec2(.086*(p.z+p.x),bed*.56));
+    vec3 hue=vec3(1.102,.986,.865)+vec3(.069,-.009,-.086)*(wash.x+.54*wash.y);
+    return mix(color,value*hue,weight);
 }
 // Light returned from the buff wash below the anticline. The model
 // approximates the colour of the facing bank and sunlit sand. Apply to
 // diffuse fill only, on the inferred rock on both sides of the join.
 vec3 washReturn(vec3 n,float weight){
     float view=smoothstep(.16,.98,dot(n,normalize(vec3(.8,-.45,-.40))));
-    return 1.+weight*view*vec3(.139,-.018,-.255);
+    return 1.+weight*view*vec3(.066,.018,-.045);
 }
 vec3 rockBounce(vec3 n,float wall,vec3 light,vec3 pigment){
     float facing=dot(n,normalize(vec3(-.63,.54,.54)));

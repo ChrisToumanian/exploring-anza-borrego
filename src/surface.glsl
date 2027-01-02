@@ -225,7 +225,9 @@ vec3 bendDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
     float r=length(q*vec3(.70,.63,.66));
     float front=1.-smoothstep(11.,35.,r+7.*wear.z);
     vec3 grain=warpRock(q.zy*.241+q.x*vec2(.19,.066));
-    vec3 tint=mix(vec3(.696,.778,.836),vec3(.487,.544,.602),front);
+    // The survey and shelf volume already block light in this recess.
+    // Use the image for its relief, leaving exposure to the shared lighting.
+    vec3 tint=mix(vec3(.938,.948,.957),vec3(.886,.9,.918),front);
     tint*=1.+.099*grain.y+.074*wear.z;
     vec3 ray=vStone-bendEye;
     vec3 frame=bendProjection*ray;
@@ -241,7 +243,7 @@ vec3 bendDetail(vec3 N,float pixelSize,float d,vec3 wear,inout float band,inout 
             float error=abs(log2(frame.z/32.)-m.b*4.);
             amount=fade*zone*smoothstep(.025,.57,m.g)*(1.-smoothstep(.018,.065,error));
             detail=clamp(.999+2.14*(m.r-.5),.27,1.67);
-            tint*=1.+amount*(m.g-.71)*vec3(.44,-.06,-.51);
+            tint*=1.+amount*(m.g-.71)*vec3(.19,-.035,-.23);
         }
     }
     // The lighter plates on top of the rise break into a darker,
@@ -1008,13 +1010,13 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     N=surfaceUnit(topo+(rough-topo*dot(topo,rough))*(1.12-.72*asphalt)-layerSlope*wall*micro,topo);
     // Buff sandstone continues beyond the reconstructed outcrop.
     float buff=nearFold(vStone);
-    land*=mix(vec3(1.),vec3(1.06,1.002,.948),buff*wall);
     float lime=clamp(.24+.32*fold.y+.2*wear.x+.28*buff,0.,.7);
     float value=dot(land,vec3(.27,.59,.14));
     // The buff member surrounding the folded rock has a warmer mineral
     // colour. Retain its luminance variation right up to the outcrop.
-    vec3 matrix=mix(vec3(1.12,1.04,.94),vec3(1.21,1.013,.817),buff);
+    vec3 matrix=vec3(1.12,1.04,.94);
     land=mix(land,value*matrix,wall*lime);
+    land=foldStone(land,vStone,.76*buff*wall);
     // For fine shelves under an occluding cliff the sky covers a larger
     // solid angle over the upper lip than under it. Use the signed
     // gradient of the ledge alone to avoid boosting surface grain.
