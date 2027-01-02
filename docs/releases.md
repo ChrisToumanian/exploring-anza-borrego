@@ -1,6 +1,6 @@
 # Exploring Anza Borrego release notes
 
-[Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md)
+[Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md) · [Sources and credits](sources.md)
 
 ## v0.4.0 · January 1, 2027
 

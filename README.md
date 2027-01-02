@@ -1,6 +1,6 @@
 # Exploring Anza Borrego
 
-[Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Project and trailer](https://www.zipfx.net/exploringanzaborrego) · [Release notes](docs/releases.md) · [New landmark tour](docs/badlands-preview.md)
+[Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Project and trailer](https://www.zipfx.net/exploringanzaborrego) · [Release notes](docs/releases.md) · [Sources and credits](docs/sources.md) · [New landmark tour](docs/badlands-preview.md)
 
 Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sunset. The game opens beside the folded sandstone on the west wall of Split Mountain Gorge. The camera starts looking at the anticline and settles behind the Defender when you set off. Follow the wash around the bend toward the Wind Caves trailhead.
 
