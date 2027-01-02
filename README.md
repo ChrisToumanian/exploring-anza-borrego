@@ -6,7 +6,7 @@ Drive a green 1997 Land Rover Defender 90 through Fish Creek Wash in a fixed sun
 
 ![Looking out over the Borrego Badlands from Fonts Point](docs/screenshots/fonts-wide.jpg)
 
-Follow the dirt road out of Fish Creek Wash to Split Mountain Road and turn west on SR 78 for the drive to S2. For a shorter trip, try [Fonts Point](http://127.0.0.1:5178/?start=fonts), [The Squeeze](http://127.0.0.1:5178/?start=squeeze), [Heart Attack Hill](http://127.0.0.1:5178/?start=heart) or [Diablo Drop-Off](http://127.0.0.1:5178/?start=diablo). See the [in-game gallery](docs/gallery.md) for more stops and camera positions.
+Follow the dirt road out of Fish Creek Wash to Split Mountain Road and turn west on SR 78 for the drive to S2. For a shorter trip, try [Fonts Point](https://www.zipfx.net/anzaborrego?start=fonts), [The Squeeze](https://www.zipfx.net/anzaborrego?start=squeeze), [Heart Attack Hill](https://www.zipfx.net/anzaborrego?start=heart) or [Diablo Drop-Off](https://www.zipfx.net/anzaborrego?start=diablo). See the [in-game gallery](docs/gallery.md) for more stops and camera positions.
 
 ## Run locally
 
@@ -68,8 +68,8 @@ The game loads a regional surface, then streams finer pages around the vehicle. 
 
 - [Clark Dry Lake](docs/clark.md), [Ocotillo Wells Main Street](docs/main-street.md) and [Arroyo Tapiado mud caves](docs/mud-caves.md)
 - [Highway grades and bridge clearances](docs/grades.md), [rollovers and recovery](docs/drive-recovery.md) and [Defender gearing](docs/powertrain.md)
-- [SR 78](http://127.0.0.1:5178/?start=sr78), [road visibility and vegetation](docs/roadside.md) and [unpaved bends](docs/dirt-paths.md)
-- [Start at Blowsand Hill](http://127.0.0.1:5178/?start=blowsand) and head straight uphill for about 70 m to try a [deep sand pocket](docs/sand-physics.md#climbing-in-low-first). Press **L** below 5 mph to use low range. [Dune survey and traction](docs/dunes.md)
+- [SR 78](https://www.zipfx.net/anzaborrego?start=sr78), [road visibility and vegetation](docs/roadside.md) and [unpaved bends](docs/dirt-paths.md)
+- [Start at Blowsand Hill](https://www.zipfx.net/anzaborrego?start=blowsand) and head straight uphill for about 70 m to try a [deep sand pocket](docs/sand-physics.md#climbing-in-low-first). Press **L** below 5 mph to use low range. [Dune survey and traction](docs/dunes.md)
 - [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
 - [Bank at the west bend](docs/nose.md), [approach the overhang](http://127.0.0.1:5178/?check=nose) or [see the laser comparison](docs/west-bend.md)
 - [Two more exposures](docs/outcrops.md) at [Elephant Trees north](http://127.0.0.1:5178/?check=elephantNorth) and [the west bank](http://127.0.0.1:5178/?check=west)

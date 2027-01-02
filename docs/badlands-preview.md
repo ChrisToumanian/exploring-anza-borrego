@@ -1,16 +1,16 @@
 # Exploring the new desert landmarks
 
-Version 0.3.0 adds fifteen places to explore across sixteen map positions. The two Ghost Mountain views share one history site. For a local tour, run `npm run dev` and use the links below one at a time. Remove the query string to return to Fish Creek Wash. The production preview server can also use any of these `?start=` values.
+Version 0.3.0 adds fifteen places to explore across sixteen map positions. The two Ghost Mountain views share one history site. Choose a place below to start there on ZIPFX. [Return to Fish Creek Wash](https://www.zipfx.net/anzaborrego) for the normal opening view. Keep one drive open at a time.
 
 ## Surveyed badlands
 
 | Start | Look for |
 | --- | --- |
-| [The Slot trailhead](http://127.0.0.1:5178/?start=theslot) | A kiosk, wood bollards and a two-door vault restroom on the gravel apron. The foot trail begins beyond the posts. |
-| [Borrego Mountain Drop-Off](http://127.0.0.1:5178/?start=drop) | A one-way sign and a descent between cut banks. The talus follows both sides of the line down. |
-| [Hawk Canyon](http://127.0.0.1:5178/?start=hawk) | Warm bands across the steep bank, weathered seams and loose fans of broken sandstone. |
-| [Calcite Mine](http://127.0.0.1:5178/?start=calcite) | Pale, skewed crystal faces along the edges of shallow excavations and at the turnout. The approach follows the bend in the road. |
-| [Vista del Malpaís](http://127.0.0.1:5178/?start=malpais) | Thin plates of hard caprock and gullies below the rim. Look south across the basin. |
+| [The Slot trailhead](https://www.zipfx.net/anzaborrego?start=theslot) | A kiosk, wood bollards and a two-door vault restroom on the gravel apron. The foot trail begins beyond the posts. |
+| [Borrego Mountain Drop-Off](https://www.zipfx.net/anzaborrego?start=drop) | A one-way sign and a descent between cut banks. The talus follows both sides of the line down. |
+| [Hawk Canyon](https://www.zipfx.net/anzaborrego?start=hawk) | Warm bands across the steep bank, weathered seams and loose fans of broken sandstone. |
+| [Calcite Mine](https://www.zipfx.net/anzaborrego?start=calcite) | Pale, skewed crystal faces along the edges of shallow excavations and at the turnout. The approach follows the bend in the road. |
+| [Vista del Malpaís](https://www.zipfx.net/anzaborrego?start=malpais) | Thin plates of hard caprock and gullies below the rim. Look south across the basin. |
 
 ![Hawk Canyon in the game](screenshots/v3-hawk.jpg)
 
@@ -18,16 +18,16 @@ Version 0.3.0 adds fifteen places to explore across sixteen map positions. The t
 
 | Start | Look for |
 | --- | --- |
-| [Seventeen Palms](http://127.0.0.1:5178/?start=palms) | Three clusters with different crown heights. [See the barrel between the palms](http://127.0.0.1:5178/?start=register), then drive or look around to return to the truck. |
-| [Five Palms](http://127.0.0.1:5178/?start=five) | Four living fans and a broken trunk set against the bank. |
-| [Una Palma](http://127.0.0.1:5178/?start=una) | The fallen trunk, a pale mineral fan and scrub in the drainage. |
-| [Artesian Well](http://127.0.0.1:5178/?start=well) | A fenced well, trough, interpretive sign and drooping palm. |
-| [Box Canyon](http://127.0.0.1:5178/?start=box) | A masonry monument with an inset plaque above the S2 turnout. |
-| [Hollywood & Vine](http://127.0.0.1:5178/?start=hollywood) | A desert street sign in Vallecito Wash, southwest of the mud caves. [Sign detail](https://www.flickr.com/photos/slworking/2276916776) |
-| [Ghost Mountain](http://127.0.0.1:5178/?start=ghost) | The signed road end. A separate [Yaquitepec inspection view](http://127.0.0.1:5178/?start=yaquitepec) shows the remains above the walking trail. |
-| [Gas Domes](http://127.0.0.1:5178/?start=gas) | Bubbling seeps and pale rims inside the wire fence. Look west for the smaller enclosure. |
-| [Discovery Center](http://127.0.0.1:5178/?start=discovery) | The flag, exhibits and visitor building, with an amphitheater and ranger station to the west. |
-| [Truckhaven 4×4 Training Area](http://127.0.0.1:5178/?start=truckhaven) | View the stack of six tubes, then turn toward either end of the crossing to climb the deck. |
+| [Seventeen Palms](https://www.zipfx.net/anzaborrego?start=palms) | Three clusters with different crown heights. [See the barrel between the palms](https://www.zipfx.net/anzaborrego?start=register), then drive or look around to return to the truck. |
+| [Five Palms](https://www.zipfx.net/anzaborrego?start=five) | Four living fans and a broken trunk set against the bank. |
+| [Una Palma](https://www.zipfx.net/anzaborrego?start=una) | The fallen trunk, a pale mineral fan and scrub in the drainage. |
+| [Artesian Well](https://www.zipfx.net/anzaborrego?start=well) | A fenced well, trough, interpretive sign and drooping palm. |
+| [Box Canyon](https://www.zipfx.net/anzaborrego?start=box) | A masonry monument with an inset plaque above the S2 turnout. |
+| [Hollywood & Vine](https://www.zipfx.net/anzaborrego?start=hollywood) | A desert street sign in Vallecito Wash, southwest of the mud caves. [Sign detail](https://www.flickr.com/photos/slworking/2276916776) |
+| [Ghost Mountain](https://www.zipfx.net/anzaborrego?start=ghost) | The signed road end. A separate [Yaquitepec inspection view](https://www.zipfx.net/anzaborrego?start=yaquitepec) shows the remains above the walking trail. |
+| [Gas Domes](https://www.zipfx.net/anzaborrego?start=gas) | Bubbling seeps and pale rims inside the wire fence. Look west for the smaller enclosure. |
+| [Discovery Center](https://www.zipfx.net/anzaborrego?start=discovery) | The flag, exhibits and visitor building, with an amphitheater and ranger station to the west. |
+| [Truckhaven 4×4 Training Area](https://www.zipfx.net/anzaborrego?start=truckhaven) | View the stack of six tubes, then turn toward either end of the crossing to climb the deck. |
 
 ![The palms from the wash](screenshots/v3-palms.jpg)
 
@@ -50,6 +50,8 @@ The photography references were DSC_1102 from November 16, 2024 and DSC_1757 fro
 The field references also include [Hawk Canyon](https://abdnha.org/hikes/), [the hiking approach to The Slot](https://www.hikespeak.com/trails/the-slot-anza-borrego-desert/), [Borrego Mountain](https://borregohiking.com/hiking/theslot.html), [the historical workings at Calcite Mine](https://dhshistoricalsociety.org/wp-content/uploads/2025/03/197612-DesertMagazine-1976-December.pdf#page=11) and [the rim near the Borrego Salton Seaway](https://www.alex-kunz.com/explorations-along-the-borrego-salton-seaway/).
 
 ## Rebuilding and checking
+
+To visit these places in a [local build](../README.md#run-locally), copy the query string from any start link to your local address. For example, [open the barrel view locally](http://127.0.0.1:5178/?start=register).
 
 With the existing terrain build environment and cached USGS and NAIP data, run these commands from the project root.
 

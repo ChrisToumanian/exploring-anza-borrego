@@ -345,3 +345,12 @@ The original Arroyo Tapiado route hit the outside of a bend after 179.26 m in bo
 The [Seventeen Palms register](oasis.md#seventeen-palms-register) uses a separate close model. Opening `?start=register` frames the hinged hatch. Throttle, reverse, steering, mouse look and zoom return control to the chase camera. The standard `?start=palms` approach still frames the grove.
 
 The [trailer](trailer.md) and project page have a separate release path from the playable game.
+
+### ZIPFX publication on January 1, 2027
+
+The [v0.3.0 tag](https://github.com/ChrisToumanian/exploring-anza-borrego/tree/v0.3.0) identifies the game build at [7120d64](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/7120d64a280d02e9434b1c625b33c40d3d3ed32d). The [game](https://www.zipfx.net/anzaborrego) and [project page with release notes](https://www.zipfx.net/exploringanzaborrego#releases) went live in separate deployments. The game package contained 1,956 files totaling 1,271,836,570 bytes. A drive requests a subset of those files as it loads the surrounding terrain.
+
+* After both deployments, 44 live responses matched the local build byte for byte, including entry pages, scripts, vehicle, sounds and survey data. In a separate check, a local proxy fetched the default Fish Creek Wash start from ZIPFX, compared each response with the build and forwarded it to Chrome. All 63 requests matched, and the opening scene rendered with v0.3.0 on the loading screen. The run used software rendering in a single game tab. It does not measure gaming GPU performance.
+* All 26 distinct driving links in the README, landmark tour, gallery and release notes resolved to known destinations in the game and served the current ZIPFX entry page. The guide now links directly to the public starts. Inspection cameras that use `?check=` still require the development server.
+* The site passed 44 tests. Chrome checked the page at 12 widths from 320 to 1,920 pixels, stepped through the 12 gallery images and switched from silent preview to trailer. The public checks covered 24 paths plus the redirect from the bare domain, including the software listing, sitemap, gallery and both MP4 files.
+* Both videos served byte ranges with HTTP 206. Chrome played the [released trailer](https://www.zipfx.net/downloads/exploring-anza-borrego.mp4) to the end from ZIPFX. It runs for 30 seconds at 24 fps, with 720 frames across 14 shots. See the [shot list and audio credits](trailer.md).

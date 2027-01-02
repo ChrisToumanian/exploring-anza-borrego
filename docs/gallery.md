@@ -2,7 +2,7 @@
 
 These frames come from the running game in Chrome at sunset. They span the terrain, vehicle and instrument updates, so earlier frames show the smaller dial and the original bodywork. The vehicle and scenery are rendered together.
 
-Use [local setup](../README.md#run-locally) for the links below. The `start` parameter selects a driving location. Development builds also accept `check` for a specific angle. Keep one drive open and give the surrounding elevation pages time to arrive.
+Driving links open the game on ZIPFX. The fixed camera angles with `?check=` in their addresses require the [local development server](../README.md#run-locally). Keep one drive open at a time and give the surrounding terrain a moment to load.
 
 ## New landmarks in v0.3.0
 
@@ -10,7 +10,7 @@ The [landmark tour](badlands-preview.md) has starting positions for all fifteen 
 
 ### Borrego Mountain
 
-At [The Slot](http://127.0.0.1:5178/?start=theslot), the vehicle stops on the gravel apron. The route to the [drop-off](http://127.0.0.1:5178/?start=drop) turns along the ridge. Try first gear in low range before the crest.
+At [The Slot](https://www.zipfx.net/anzaborrego?start=theslot), the vehicle stops on the gravel apron. The route to the [drop-off](https://www.zipfx.net/anzaborrego?start=drop) turns along the ridge. Try first gear in low range before the crest.
 
 ![Trailhead at The Slot with the kiosk and restroom](screenshots/v3-theslot.jpg)
 
@@ -18,7 +18,7 @@ At [The Slot](http://127.0.0.1:5178/?start=theslot), the vehicle stops on the gr
 
 ### Vallecito Wash and the western edge
 
-The pole at [Hollywood & Vine](http://127.0.0.1:5178/?start=hollywood) stands on a small gravel rise. Look past the blades across the wash to the isolated mound. From below, the nearer bank fills much of the view.
+The pole at [Hollywood & Vine](https://www.zipfx.net/anzaborrego?start=hollywood) stands on a small gravel rise. Look past the blades across the wash to the isolated mound. From below, the nearer bank fills much of the view.
 
 ![Hollywood and Vine street sign above the wash](screenshots/v3-hollywood.jpg)
 
@@ -32,7 +32,7 @@ Open the [Seventeen Palms close-up](https://www.zipfx.net/anzaborrego?start=regi
 
 ![Hinged barrel register at Seventeen Palms Oasis](screenshots/v3-register.jpg)
 
-Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to the [Gas Domes](http://127.0.0.1:5178/?start=gas) and look for the pale rims of the bubbling pools beyond the wire fence.
+Travel from the [Discovery Center](https://www.zipfx.net/anzaborrego?start=discovery) to the [Gas Domes](https://www.zipfx.net/anzaborrego?start=gas) and look for the pale rims of the bubbling pools beyond the wire fence.
 
 ![The flag and visitor building at the Discovery Center](screenshots/v3-discovery.jpg)
 
@@ -46,19 +46,19 @@ Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to th
 
 ![Closer view from the driving position at Fonts Point](screenshots/fonts.jpg)
 
-[Start at Fonts Point](http://127.0.0.1:5178/?start=fonts). The Defender starts back from the edge so there is room to turn around.
+[Start at Fonts Point](https://www.zipfx.net/anzaborrego?start=fonts). The Defender starts back from the edge so there is room to turn around.
 
 ## The Squeeze
 
 ![The Defender between the two rock shoulders](screenshots/slot.jpg)
 
-[Approach the gap](http://127.0.0.1:5178/?start=squeeze) or [check the narrow section](http://127.0.0.1:5178/?check=slot). The [clearance tests](drive-recovery.md) follow the actual mirror tips and a wider 2.20 m profile through both directions.
+[Approach the gap](https://www.zipfx.net/anzaborrego?start=squeeze) or [check the narrow section](http://127.0.0.1:5178/?check=slot). The [clearance tests](drive-recovery.md) follow the actual mirror tips and a wider 2.20 m profile through both directions.
 
 ## Mud caves
 
 ![Plunge Pool Cave from the wash](screenshots/mud.jpg)
 
-[Drive up to Plunge Pool](http://127.0.0.1:5178/?start=mud). The cavity is built into the bank. Its diminishing sky exposure provides the shadow under the lip. Two other [entrances](mud-caves.md) are farther downstream.
+[Drive up to Plunge Pool](https://www.zipfx.net/anzaborrego?start=mud). The cavity is built into the bank. Its diminishing sky exposure provides the shadow under the lip. Two other [entrances](mud-caves.md) are farther downstream.
 
 ## SR 78 and the washes
 
@@ -68,7 +68,7 @@ Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to th
 
 ![Driving west on the long straight toward the setting sun](screenshots/long-78.jpg)
 
-[Try the long straight](http://127.0.0.1:5178/?start=sr78). The centerline and edges follow the asphalt as it narrows in the distance. The [vegetation checks](roadside.md) keep the shoulders clear.
+[Try the long straight](https://www.zipfx.net/anzaborrego?start=sr78). The centerline and edges follow the asphalt as it narrows in the distance. The [vegetation checks](roadside.md) keep the shoulders clear.
 
 ![Looking across the bends near the county line from above the roadway](screenshots/high-78.jpg)
 
@@ -82,11 +82,11 @@ Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to th
 
 ![Shelters, tables, trees and a fire ring inside the event center](screenshots/plaza.jpg)
 
-[Enter Main Street](http://127.0.0.1:5178/?start=ocotillo) or [look across the plaza](http://127.0.0.1:5178/?check=plaza). The [site notes](main-street.md) distinguish measured roof locations from inferred details.
+[Enter Main Street](https://www.zipfx.net/anzaborrego?start=ocotillo) or [look across the plaza](http://127.0.0.1:5178/?check=plaza). The [site notes](main-street.md) distinguish measured roof locations from inferred details.
 
 ![Sand accumulating on the slope at Blowsand Hill](screenshots/blowsand.jpg)
 
-[Climb Blowsand Hill](http://127.0.0.1:5178/?start=blowsand). Try the slope in high range and again in first gear with low range selected. The [dune model](dunes.md) controls tire sink and rolling resistance.
+[Climb Blowsand Hill](https://www.zipfx.net/anzaborrego?start=blowsand). Try the slope in high range and again in first gear with low range selected. The [dune model](dunes.md) controls tire sink and rolling resistance.
 
 ![Full side view as the Defender starts uphill in first gear](screenshots/slip-side.jpg)
 
@@ -108,7 +108,7 @@ The [same uphill start in a deep pocket](sand-physics.md#climbing-in-low-first) 
 
 ![Cracked clay around the tires, with first gear and low range selected](screenshots/clark-crust.jpg)
 
-[Start on the lakebed](http://127.0.0.1:5178/?start=clark) or [check the cracks up close](http://127.0.0.1:5178/?check=clark-crust). The [clay texture](clark.md) comes from two photographs taken on the lakebed in May 2026.
+[Start on the lakebed](https://www.zipfx.net/anzaborrego?start=clark) or [check the cracks up close](http://127.0.0.1:5178/?check=clark-crust). The [clay texture](clark.md) comes from two photographs taken on the lakebed in May 2026.
 
 ![Selecting manual shifting on the pause screen](screenshots/controls.jpg)
 
