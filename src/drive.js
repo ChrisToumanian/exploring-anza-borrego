@@ -1,5 +1,5 @@
 import {constrain} from './boundary.js'
-import {powertrain,roadLoad} from './powertrain.js'
+import {powertrain,roadLoad,lowTarget,governorRPM} from './powertrain.js'
 import {startTumble} from './tumble.js'
 
 const {sin,cos,atan2,abs,max,min,sign,tan,hypot,exp} = Math
@@ -392,14 +392,17 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt,stoneAt) {
       +buried*(6.2+.16*min(a,15)+.72*s.slip)*ramp(a,0,2.7)
     driveDir=s.brake?0:sign(intent)
     const efficiency=1-.065*sand-.095*loose-buried*(s.lowRange?.07:.16)
-    const required=loose>.025?max(0,resist+gravity*s.grade/hypot(1,s.grade))/efficiency:0
+    // On a sustained climb, check the next ratio against gravity just
+    // as we do against loose sand. On level firm ground let it change up
+    // normally even if the taller gear will only just overcome drag.
+    const required=loose>.025||s.grade>.03?max(0,resist+gravity*s.grade/hypot(1,s.grade))/efficiency:0
     let propel=power(dt,s.brake?0:intent,required)*efficiency
     const selected=s.manual||s.lowRange
     if(selected&&!s.brake){
       // Low-range pedal travel meters the governor between idle and
       // full revs. Compression braking restrains an overrun downhill,
       // without imposing an instantaneous speed change on a downshift.
-      const limit=power.speedAt(s.lowRange?780+3720*abs(intent):4500)
+      const limit=power.speedAt(s.lowRange?lowTarget(intent):governorRPM)
       if(s.lowRange)propel*=1-ramp(a,.92*limit,limit)
       resist+=min(8,max(0,a-limit)*12)
     }
@@ -479,7 +482,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt,stoneAt) {
       shiftDir=sign(intent)
       shiftTime=.16
     }
-    v=clamp(v,-10,46.5)
+    v=clamp(v,-power.reverseLimit,46.5)
     const desired=v*tan(s.steer)/axle
     // Cap lateral acceleration at road speed too. A yaw-rate floor
     // would let a 39 m/s turn exceed the available tyre force.
@@ -585,7 +588,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt,stoneAt) {
     stance(dt)
     wheelSpin=s.airborne?0:approach(wheelSpin,spin,dt*(s.brake?11:abs(spin)>abs(wheelSpin)?2.5:4.8))
     s.slip=abs(wheelSpin)
-    const slipSpeed=s.lowRange?clamp(power.speedAt(4400)-v*sign(wheelSpin),0,7.35):7.35
+    const slipSpeed=clamp(power.speedAt(governorRPM)-v*sign(wheelSpin),0,7.35)
     s.wheelSpeed=v+wheelSpin*slipSpeed
     // Resolve gravity and cornering force into the actual cross-slope.
     // Tip only after a sustained unload or a hard one-sided touchdown.

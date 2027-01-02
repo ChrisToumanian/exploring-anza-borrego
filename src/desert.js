@@ -12,6 +12,51 @@ const { sin, cos, floor, max, min } = Math
 const clamp01 = x => max(0, min(1, x))
 const ramp = (lo,hi,x) => THREE.MathUtils.smoothstep(x,lo,hi)
 
+// Desert scrub occurs in mixed stands separated by bare ground. Rotate
+// the 9 m stand pattern away from both the ortho pixels and scatter tiles.
+function stand(x,z) {
+  const a=(x+2*z)*.05, b=(z-2*x)*.05
+  const i=floor(a), j=floor(b), u=ramp(0,1,a-i), v=ramp(0,1,b-j)
+  const top=(1-u)*randomFor(i,j,4283)()+u*randomFor(i+1,j,4283)()
+  const bottom=(1-u)*randomFor(i,j+1,4283)()+u*randomFor(i+1,j+1,4283)()
+  return (1-v)*top+v*bottom
+}
+
+const lightness = s => .4*(s.r ?? 188)+.6*(s.g ?? 168)
+
+// Rounded, dry wash fragments pick up a pale dust coat. Darker rocky
+// shoulders retain a stronger varnish. Keep the source rock's variation.
+function gravelTone(x,z,surf,color) {
+  const dark=ramp(0,60,207-lightness(surf))
+  const rust=ramp(24,48,(surf.r ?? 188)-(surf.b ?? 140))
+  color.r*=1.02-.24*dark
+  color.g*=1.03-.26*dark-.06*rust
+  color.b*=1.08-.31*dark-.14*rust
+  return rockTone(x,z,color)
+}
+
+// The 4 m ortho resolves many of the islands of scrub along wash banks.
+// Compare to the eight surrounding pixels so a whole dark slope doesn't
+// read as dense brush. The one-pixel apron crosses 16 m tile boundaries.
+function scrubCover(i,j,surfaceAt) {
+  const x0=i*TILE, z0=j*TILE, n=TILE/4+2
+  const light=new Float32Array(n*n), pixel={}
+  for(let b=0;b<n;b++)for(let a=0;a<n;a++){
+    light[a+b*n]=lightness(surfaceAt(x0+4*a-2,z0+4*b-2,pixel))
+  }
+  return (x,z) => {
+    const k=1+floor((x-x0)/4)+n*(1+floor((z-z0)/4))
+    const neighbours=light[k-n-1]+light[k-n]+light[k-n+1]+light[k-1]
+      +light[k+1]+light[k+n-1]+light[k+n]+light[k+n+1]
+    const contrast=.125*neighbours-light[k]
+    const island=ramp(1.5,14,contrast), clear=ramp(1.5,10,-contrast)
+    const shade=clamp01((216-light[k])/87)
+    const patch=stand(x,z)
+    const density=(.047+.35*shade)*(.08+1.76*patch)+.47*island
+    return {density:min(.82,density*(1-.88*clear)), patch, shade, island}
+  }
+}
+
 // Keep the windward face clear while allowing scattered gravel near the
 // margins. Use each candidate's existing seed so adjacent tiles stay put.
 function buried(surf,seed,amount=1) {
@@ -470,33 +515,31 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       curve: (a+b+c+d) / (4*e*e) }
   }
 
-  // Broad wavy patches break up the distribution without drawing a visible
-  // lattice. Pale, open washes carry much less vegetation than dark banks.
-  function habitat(x, z, sample) {
-    const pattern = sin(x*.087 + sin(z*.29)) + cos(z*.117 + x*.07) + sin((x-z)*.033)
-    const shade = clamp01((213 - sample.r * .4 - sample.g * .6) / 85)
-    return clamp01(.075 + .41 * shade + pattern * .116)
-  }
-
   const plants = ring(heightAt, FAR, (i, j, out) => {
     const random = randomFor(i, j, 473)
+    const cover = scrubCover(i,j,surfaceAt)
     for (let k = 0; k < 25; ++k) {
       const x = (i + ((k % 5) + random()) / 5) * TILE
       const z = (j + (floor(k / 5) + random()) / 5) * TILE
       const roll = random(), type = random(), size = random(), dir = TAU * random()
       const shape = random(), value = random()
-      if (roll > .84) continue
+      if (roll > .82) continue
+      const { density, patch, shade, island } = cover(x,z)
+      if (roll > density) continue
       const surf = surfaceAt(x, z)
       if (exclude?.(x,z) || surf.playa > shape || buried(surf,shape,.94)) continue
       const track = surf.track ?? 0
-      const density = habitat(x, z, surf)
       if (track > .12 || roll > density * (1 - 6 * track)) continue
       const soil = footing(x,z,.45 + .38*size,.67)
       if (!soil || roll > density * max(.07, 1 - soil.slope * 2.65)) continue
       const { y, dx, dz } = soil
-      const warmth = sin(.27*x + .19*z) * .065
-      const tint = new THREE.Color(1 + warmth, 1, 1 - warmth).multiplyScalar(.57 + value * .49)
-      if (type < .017 && track < .02) {
+      // Canes favour well-drained shoulders. Low silver scrub and straw
+      // extend into the pale, drier margins of the same stand.
+      const exposed = ramp(.016,.17,soil.slope)
+      const vigour = clamp01(.42*shade+.51*island+.4*patch-.32*exposed)
+      const warmth = .12-.23*vigour
+      const tint = new THREE.Color(1 + warmth, 1, 1 - warmth).multiplyScalar(.64 + value * .44)
+      if (type < .009+.01*shade+.011*exposed && track < .02 && !(surf.dune > .4)) {
         const h = 1.8 + size * 2.45, w = h * (.71 + .41 * shape)
         if(blocked(x,z,.55*w))continue
         const form = shape > .5 ? 0 : 1
@@ -504,10 +547,11 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         place(out, spines[form], x, y, z, dir, w, h, w, tint)
         contact(out, farShade, x, y, z, .51 * w, dx, dz)
       } else {
-        const family = type < .3 ? 0 : type < .61 ? 1 : type < .87 ? 2 : 3
-        const w = (.5 + 1.69 * size * size) * (family === 0 ? 1.15 : .88)
+        const family = type < .09+.39*vigour ? 0 : type < .45+.28*vigour ? 1
+          : type < .81+.12*vigour ? 2 : 3
+        const w = (.5 + 1.69*size*size) * (family === 0 ? 1.15 : .93) * (.89+.25*vigour)
         if(blocked(x,z,.69*w))continue
-        const h = w * (.45 + shape * .43)
+        const h = w * (.41 + shape*.42 + (family===0 ? .11 : family===3 ? -.07 : 0)) * (1-.15*exposed)
         place(out, vegetation[family], x, y, z, dir, w, h, w * (.68 + value * .39), tint)
         // A tangent can disappear into a hollow around the stem. Estimate
         // the rise at the half-opacity radius of this patch using the same
@@ -732,29 +776,30 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
 
   const debris = ring(heightAt, MID, (i, j, out) => {
     const random = randomFor(i, j, 953)
+    const cover = scrubCover(i,j,surfaceAt)
     for (let k = 0; k < 90; ++k) {
       const x = (i + random()) * TILE, z = (j + random()) * TILE
       const roll = random(), size = random(), dir = TAU * random()
       const shape = random(), tint = random()
+      const straw = roll < .52
+      if (straw ? roll > cover(x,z).density*.62 : roll < .917) continue
       const surf = surfaceAt(x, z), track = surf.track ?? 0
       if (track > 0 || exclude?.(x,z) || surf.playa > tint || buried(surf,tint,.985)) continue
-      const straw = roll < .52
-      if (straw ? roll > habitat(x, z, surf) * .62 : roll < .917) continue
       if(blocked(x,z,.36))continue
       const bed = footing(x, z, straw ? .36 : .23, straw ? .53 : .65)
       if (!bed) continue
       const { y, dx, dz } = bed
       if (straw) {
         const w = .14 + .39 * size
-        place(out, grass, x, y, z, dir, w, w * (.39 + shape * .55), w,
-          new THREE.Color().setScalar(.22 + .4 * tint))
+        place(out, grass, x, y, z, dir, w, w * (.39 + shape * .55), w*(.64+.43*shape),
+          new THREE.Color().setScalar(.31 + .44 * tint))
         contact(out, midShade, x, y, z, w * 1.54, dx, dz)
       } else {
         const w = .09 + .215 * size ** 4, h = w * (.43 + .45 * shape)
         const color = palette[floor(palette.length * tint)].clone().multiplyScalar(.7 + .48 * shape)
         if (!clearOfTrail(x, z, w)) continue
         const seat = y - min(.14*h, .002 + .21*bed.bend)
-        place(out, w > .25 ? cobble[shape > .5 ? 1 : 0] : shingle, x, seat, z, dir, w, h, w * .82, rockTone(x,z,color))
+        place(out, w > .25 ? cobble[shape > .5 ? 1 : 0] : shingle, x, seat, z, dir, w, h, w * .82, gravelTone(x,z,surf,color))
         contact(out, midShade, x, y, z, w * 1.73, dx, dz)
       }
     }
@@ -762,13 +807,21 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
 
   const gravel = ring(heightAt, NEAR, (i, j, out) => {
     const random = randomFor(i, j, 411)
+    const keep = randomFor(i, j, 413)
     for (let k = 0; k < 29; ++k) {
       const cx = (i + random()) * TILE, cz = (j + random()) * TILE
       const count = 1 + floor(random() ** 2 * 10)
-      const angle = 1.2*sin(.07*cx + .21*cz) + random() - .5
+      // Follow short runs of drainage down stony slopes. On level ground
+      // the direction is less constrained and open silt splits the runs.
+      const dx=heightAt(cx+2,cz)-heightAt(cx-2,cz)
+      const dz=heightAt(cx,cz+2)-heightAt(cx,cz-2)
+      const slope=ramp(.09,.82,Math.hypot(dx,dz))
+      const angle = Math.atan2(dz,dx) + (random()-.5)*(Math.PI-2.09*slope)
       const u = cos(angle), v = sin(angle)
       const width = .18 + random()*.39, span = .39 + random()*1.15
       const parent = palette[floor(palette.length * random())]
+      // Test the whole group and consume the same seed sequence on rejection.
+      const thin = keep()-.38*slope
       for (let m = 0; m < count; ++m) {
         const t = random()+random()-1
         const across = width * (random()+random()-1)
@@ -777,10 +830,11 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         const h = w * (.35 + .53 * random()), dir = TAU * random()
         const tint = palette[floor(palette.length * random())]
         const surf=surfaceAt(x,z)
-        if (surf.track || surf.playa>.5 || buried(surf,dir/TAU,.985) || blocked(x,z,.12)) continue
+        if (thin>.39+.61*ramp(0,38,211-lightness(surf))) continue
+        if (surf.track || surf.playa>.5 || buried(surf,dir/TAU,.985) || blocked(x,z,.12) || exclude?.(x,z)) continue
         const bed = footing(x,z,.2,.66)
         if (!bed || !clearOfTrail(x,z,w)) continue
-        const color = rockTone(x,z,tint.clone().lerp(parent,.34))
+        const color = gravelTone(x,z,surf,tint.clone().lerp(parent,.34))
         place(out, chips, x, bed.y - min(.003,.06*h), z, dir, w, h, w*.78, color)
       }
     }

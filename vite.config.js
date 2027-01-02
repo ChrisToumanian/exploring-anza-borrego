@@ -6,5 +6,5 @@ import manifest from './package.json' with {type:'json'}
 export default defineConfig({
   define:{'import.meta.env.VITE_GAME_VERSION':JSON.stringify(manifest.version)},
   server:{watch:{ignored:['**/.cache/**'],awaitWriteFinish:{stabilityThreshold:250,pollInterval:80}}},
-  optimizeDeps:{include:['three/addons/postprocessing/Pass.js','three/addons/objects/MarchingCubes.js']}
+  optimizeDeps:{include:['three/addons/postprocessing/Pass.js','three/addons/objects/MarchingCubes.js','three/addons/utils/BufferGeometryUtils.js']}
 })

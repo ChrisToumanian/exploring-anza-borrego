@@ -31,6 +31,7 @@ import {roadside} from './roadside.js'
 import {bridgeRails} from './bridge-rails.js'
 import {mainStreet} from './main-street.js'
 import {ocotillo} from './ocotillo.js'
+import {fieldSites} from './field-sites.js'
 import {mountPlate} from './plate.js'
 import {loadGroup} from './load-group.js'
 
@@ -106,18 +107,22 @@ export async function run(progress,signal){
   const sites=ocotillo(scene,land.heightAt,land.pavement)
   const rails=bridgeRails(scene,land.heightAt,land.pavement)
   const eventSite=mainStreet(scene,land.heightAt)
+  const field=fieldSites(scene,land.heightAt)
   const ground=(x,z)=>Math.max(land.heightAt(x,z),slab(x,z),land.ledgeAt(x,z),rockAt(x,z),
-    sites.rockAt(x,z),rails.heightAt(x,z),eventSite.rockAt(x,z))
+    sites.rockAt(x,z),rails.heightAt(x,z),eventSite.rockAt(x,z),field.heightAt(x,z))
   const omitPhoto=profile&&new URLSearchParams(location.search).has('noProjection')
   const {heightAt,wallDistance,update:updateFold}=await fold(scene,ground,foldMaterial(land.rockFields,omitPhoto))
   progress(.70)
   const [rover,desert]=await loadGroup([
     createDefender(ground,land.sand),
-    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab,eventSite.exclude)
+    createDesert(scene,land.heightAt,surfaceAt,land.soilAt,land.screeAt,slab,
+      (x,z)=>eventSite.exclude(x,z)||field.exclude(x,z))
   ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
   sites.grain=desert.grain
   eventSite.atlas=desert.atlas
+  field.prepare(desert)
+  field(start.x,start.z)
   eventSite(start.x,start.z)
   sites(start.x,start.z)
   scene.add(rover.root)
@@ -131,7 +136,7 @@ export async function run(progress,signal){
   // Keep structures, cliffs and tall boulders on their full collision
   // surface. Only low detached rock can support the tyre's rolling arc.
   const stoneAt=(x,z)=>{
-    const top=Math.max(rockAt(x,z),sites.rockAt(x,z))
+    const top=Math.max(rockAt(x,z),sites.rockAt(x,z),field.stoneAt(x,z))
     if(top===-Infinity)return top
     const rise=top-land.heightAt(x,z)
     return rise>0&&rise<=.52?top:-Infinity
@@ -141,7 +146,7 @@ export async function run(progress,signal){
   sim.shift({manual:menu.manual})
   rails.attach(s)
   const distanceToRock=(x,y,z)=>Math.min(wallDistance(x,y,z),land.wallDistance(x,y,z),
-    eventSite.wallDistance(x,y,z),rails.wallDistance(x,y,z))
+    eventSite.wallDistance(x,y,z),rails.wallDistance(x,y,z),field.distance(x,y,z))
   let follow=chase(camera,s,ground,distanceToRock)
   function placeVehicle(pose,mapArrival=false){
     wheelTravel=0
@@ -163,6 +168,7 @@ export async function run(progress,signal){
     const placeScenery=({x,z,heading,clearance})=>{
       sites(x,z,true)
       eventSite(x,z,true)
+      field(x,z,true)
       desert.invalidate()
       desert.update(x,z,heading,clearance)
     }
@@ -223,7 +229,9 @@ export async function run(progress,signal){
       await land.prepareTravel(x,z)
       sites(x,z,true)
       eventSite(x,z,true)
-      const landing=eventSite.arrival(x,z,s.heading)
+      field(x,z,true)
+      const point=eventSite.arrival(x,z,s.heading)
+      const landing=field.arrival(point[0],point[1],s.heading)
       x=landing[0]
       z=landing[1]
       // Place the tyres on the clicked terrain, including off-trail rocks.
@@ -237,6 +245,7 @@ export async function run(progress,signal){
       land.update(s.x,s.z,0)
       sites(s.x,s.z,true)
       eventSite(s.x,s.z,true)
+      field(s.x,s.z,true)
       desert.invalidate()
       desert.update(s.x,s.z,s.heading,s.clearance)
       throw error
@@ -277,13 +286,14 @@ export async function run(progress,signal){
     const changed=land.update(s.x,s.z,dt)
     sites(s.x,s.z,changed)
     eventSite(s.x,s.z,changed)
+    const activity=field(s.x,s.z,land.nearChanged,dt)
     if(changed&&land.nearChanged)desert.invalidate()
     updateFold(s.x,s.z)
     desert.update(s.x,s.z,s.heading,s.clearance)
     points(s.x,s.z)
     shoulders(s.x,s.z,changed)
     rails(s.x,s.z,changed)
-    return changed
+    return changed||activity
   }
   function draw(now,dt) {
     if(signal.aborted||document.hidden||switching||travelling)return

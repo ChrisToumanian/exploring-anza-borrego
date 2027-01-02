@@ -64,7 +64,7 @@ test('manual ratios change torque and RPM, with a brief clutch release on each s
     assert.equal(s.gear,gear)
     const ratio=[0,3.692,2.132,1.397,1,.77][gear]
     const rpm=s.speed*ratio*1.41*3.54*60/(Math.PI*2*radius)
-    assert.ok(Math.abs(s.engineRPM-Math.min(4400,rpm))<100)
+    assert.ok(Math.abs(s.engineRPM-Math.min(4500,rpm))<30)
     assert.equal(motor(gear*3,s,1).rpm,s.engineRPM)
   }
   shift(up)

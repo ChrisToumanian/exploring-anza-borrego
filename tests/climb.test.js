@@ -84,7 +84,7 @@ test('a ledge arrests the body while wheel slip raises RPM without shifting',()=
   for(let tick=0;tick<60;tick++)step(dt,idle)
   assert.equal(s.slip,0)
   assert.equal(s.wheelSpeed,0)
-  assert.equal(motor(5.5,s,0).rpm,780)
+  assert.equal(motor(5.5,s,0).rpm,720)
 })
 
 test('front and rear corners stop before a steep wall, including glancing approaches',()=>{

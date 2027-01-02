@@ -1,5 +1,5 @@
 """Four OPR inserts in one 2049² layer. E/N source names follow USGS 11SNS."""
-import json
+import json, sys
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
@@ -12,12 +12,13 @@ from terrain import pack
 
 root=cache.parent
 roads=json.loads((root/'src/roads.json').read_text())
-target=root/'public/land/landmark-survey.bin'
-sites=json.loads((root/'src/landmark-grids.json').read_text())
+group='badlands' if '--badlands' in sys.argv else 'landmark'
+target=root/f'public/land/{group}-survey.bin'
+sites=json.loads((root/f'src/{group}-grids.json').read_text())
 
 def get(t):
     i,j=t
-    project=1 if i<575 else 2
+    project=1 if i<575 or j>=3679 else 2
     url=usgs+f'OPR/Projects/CA_SanDiegoCo_D24/CA_SanDiegoCo_{project}_D24/TIFF/USGS_OPR_CA_SanDiegoCo_D24_11SNS{i}{j%1000:03}.tif'
     download(url)
     with rio.open(cache/url.split('/')[-1]) as src:
@@ -68,6 +69,37 @@ def ruts(h,x,z,name,lo,hi,depth):
     cut=depth*(.62+.21*np.sin(d*.73+lateral)+.17*np.cos(d*.43))*(trough-.15*np.exp(-wav*wav*8))
     h[near]-=smooth((3-dist)/1.4)*smooth(d/4)*smooth((hi-lo-d)/4)*cut
 
+def weather_bank(h,x,z,name):
+    # Carve the contact between softer seams and harder beds directly into
+    # steep banks so tyres, camera and surface all use the same relief.
+    # Keep alluvial fans, travelled slopes and survey edges unchanged.
+    from scipy.ndimage import gaussian_filter
+    rng=np.random.default_rng(31)
+    def field(r):
+        f=gaussian_filter(rng.standard_normal(h.shape,dtype=np.float32),r)
+        return f/f.std()
+    dz,dx=np.gradient(gaussian_filter(h,1.8),.5)
+    strength=smooth((np.hypot(dx,dz)-.73)/.74)
+    edge=np.minimum.reduce([x-x.min(),x.max()-x,z-z.min(),z.max()-z])
+    strength*=smooth((edge-20)/24)
+    strike=field(13)
+    small=field(2.2)
+    if name=='hawk':
+        level=h+.062*(x-24027)+.14*(z+21657)+.19*strike
+        along=z+.21*(x-24027)
+        amplitude=.69
+    else:
+        level=h-.046*(x-24850)+.034*(z+30484)+.16*strike
+        along=x-.175*(z+30484)
+        amplitude=.34
+    # A monotone terracing profile keeps the order of the surveyed beds.
+    # Break each lip on offset joints through a few metres, then step it.
+    phase=.245*level+.042*np.sin(.91*level)+.033*small
+    lip=np.arctan(2.1*np.sin(2*np.pi*phase))
+    direction=along+.75*strike+.15*small+.54*np.floor(phase)
+    joint=np.exp(-(np.sin(direction*.53+.25*np.cos(direction*.34))/.29)**2)
+    h+=amplitude*strength*(.58*lip+.11*small+.24*strike-.54*joint)
+
 def build():
     atlas=np.zeros((2049,2049),dtype='f4')
     for index,(name,x0,z0,step) in enumerate(sites):
@@ -81,8 +113,9 @@ def build():
         src=np.block([[tiles[i,j] for i in east] for j in north])
         h=map_coordinates(src,[(z-3650000+1000*(north[0]+1))*2-.5,
                           (x+550000-1000*east[0])*2-.5],order=1)
-        assert h.min()>100 and h.max()<1500
+        assert h.min()>-100 and h.max()<1500
         if name=='squeeze':slot(h,x,z)
+        if name in ('hawk','malpais'):weather_bank(h,x,z,name)
         if name=='heart':ruts(h,x,z,'Pinyon Drop-off',312,364,.126)
         if name=='diablo':ruts(h,x,z,'Diablo Dropoff',2170,2402,.095)
         j,i=divmod(index,2)

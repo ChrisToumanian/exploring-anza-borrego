@@ -23,10 +23,10 @@ function dial(t){
   }
   globalThis.document={getElementById:element,body:{classList:{toggle(){}}}}
   t.after(()=>{delete globalThis.document})
-  const state={gear:1,speed:0,engineRPM:780,overturned:false}
+  const state={gear:1,speed:0,engineRPM:720,overturned:false}
   let requests=0
   const gauge=createInstruments(()=>0,null,()=>requests++)
-  function update(changes){gauge.update(1/60,Object.assign(state,changes),0,780)}
+  function update(changes){gauge.update(1/60,Object.assign(state,changes),0,720)}
   return {state,update,element,requests:()=>requests,pause:gauge.pause}
 }
 
@@ -88,4 +88,15 @@ test('RPM, rollover warning and pause respond while the readout stays unchanged'
   assert.equal(element('instruments').hidden,false)
   update({overturned:false})
   assert.equal(element('overturned').hidden,true)
+})
+
+test('tachometer distinguishes the rated speed, upshift point and governor',t=>{
+  const {element,update}=dial(t)
+  assert.match(element('tachometer').innerHTML,/pathLength="5000"/)
+  for(const rpm of [720,4000,4120,4400,4483,4500]){
+    for(let i=0;i<60;i++)update({engineRPM:rpm})
+    assert.equal(element('sweep').attrs['stroke-dasharray'],rpm+' 5000')
+    const angle=Number(element('needle').attrs.transform.match(/rotate\(([\d.]+)/)[1])
+    assert.ok(Math.abs(angle-(150+240*rpm/5000))<.001)
+  }
 })

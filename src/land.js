@@ -6,7 +6,7 @@ import {midrange} from './midrange.js'
 import {heightReader} from './height-reader.js'
 import {tileSize as size,sameLocalGround,drivingWindow} from './land-window.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
-import {selectSurvey,surveyHeight} from './landmark-terrain.js'
+import {selectSurvey,surveyHeight,surveyPage} from './landmark-terrain.js'
 import {regionalRock} from './regional.js'
 import {addScree,screeData} from './scree.js'
 import {loadSunlight} from './sunlight.js'
@@ -90,10 +90,32 @@ async function materialArray(width,height,names){
   return repeat(new THREE.DataArrayTexture(buffer,width,height,names.length))
 }
 async function materials(){
-  const [aggregate,rock]=await Promise.all([
+  const [aggregate,rock,rills]=await Promise.all([
     materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']),
-    materialArray(3072,960,['fish_creek','shelves','tower','west-bank'])
+    materialArray(3072,960,['fish_creek','shelves','tower','west-bank']),
+    loadImage('materials/rills.webp')
   ])
+  // All sixteen texture bindings are already in use. Store the two slope
+  // components and signed cavity term in unused aggregate alpha channels.
+  const sheet=document.createElement('canvas')
+  const {data:pixels,width,height}=aggregate.image
+  const n=width*height*4
+  // Avoid a second 16 MiB canvas plus a 16 MiB readback on small devices.
+  // Clip the full draw to each strip so interpolation crosses its edges.
+  sheet.width=width
+  sheet.height=256
+  const ctx=sheet.getContext('2d',{willReadFrequently:true})
+  for(let y=0;y<height;y+=sheet.height){
+    ctx.drawImage(rills.image,0,-y,width,height)
+    const flow=ctx.getImageData(0,0,width,sheet.height).data
+    for(let i=0,k=y*width*4+3;i<flow.length;i+=4,k+=4){
+      pixels[k]=flow[i]
+      pixels[n+k]=flow[i+1]
+      pixels[2*n+k]=flow[i+2]
+    }
+  }
+  rills.dispose()
+  sheet.width=sheet.height=1
   return {aggregateFields:{value:aggregate},rockFields:{value:rock}}
 }
 
@@ -145,13 +167,8 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   const pages=new Float32Array(5*side*side)
   const atlas=heightLayers(pages,side,5)
   const survey=pages.subarray(4*side*side)
-  const surveys=decode('landmark-survey',side).then(data=>{
-    survey.set(data)
-    atlas.addLayerUpdate(4)
-    atlas.needsUpdate=true
-  })
+  let currentSurvey=null
   const landmarkGrid=new THREE.Vector4()
-  selectSurvey(landmarkGrid,start.x,start.z)
   uniforms.landmarkGrid={value:landmarkGrid}
   const resident=[],layers=new THREE.Vector4(),intervals=new THREE.Vector4()
   uniforms.localDEM={value:atlas}
@@ -185,9 +202,21 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   }
   function setTiles(i,j,travel=false) {
     const quartet=[0,1,2,3].map(a=>[i+(a%2),j+(a>>1)])
-    return Promise.all(quartet.map(([x,z])=>fetchTile(x,z))).then(()=>{
+    // Slot four is shared by two geographically separate sets of inserts.
+    // Install with the matching quartet so a late response cannot change
+    // wheel height under a new map destination.
+    const page=surveyPage(i,j)
+    const pending=page&&page!==currentSurvey?decode(page,side):null
+    return Promise.all([pending,...quartet.map(([x,z])=>fetchTile(x,z))]).then(([data])=>{
       if(travel){tileX=i;tileZ=j}
       else if(i!==tileX||j!==tileZ)return
+      if(data){
+        survey.set(data)
+        currentSurvey=page
+        atlas.addLayerUpdate(4)
+        atlas.needsUpdate=true
+        selectSurvey(landmarkGrid,uniforms.center.value.x,uniforms.center.value.y,page)
+      }
       // New far imagery can change roadside poles and reflections without
       // displacing any local stone, shrub, wheel contact or relief sample.
       if(!revision||!sameLocalGround(uniforms.origin.value,i,j,uniforms.center.value,travel))localRevision++
@@ -228,7 +257,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   tileZ=round(start.z/size)-1
   const [rangeData,sat,detail,loose,sun,distant,dusk,playa,shore,dunes]=await loadGroup([
     coarse,satellite,maps,screeMap,loadSunlight(base),horizon,rangesDusk,
-    loadPlaya(base),loadShore(base),loadDunes(base),setTiles(tileX,tileZ),surveys,...corridor
+    loadPlaya(base),loadShore(base),loadDunes(base),setTiles(tileX,tileZ),...corridor
   ],progress)
   uniforms.sunAtlas={value:sun}
   const datum=washDatum(gorge)
@@ -276,7 +305,8 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     const t=locate(x,z)
     const regional=t?sample(t.data,t.n,(x-size*t.i)/t.k,(z-size*t.j)/t.k):
       sample(rangeData,rangeWidth,(x+18432)/20,(z+61440)/20)
-    return surveyHeight(survey,x,z,gorgeHeight(gorge,x,z,regional))
+    const baseHeight=gorgeHeight(gorge,x,z,regional)
+    return currentSurvey?surveyHeight(survey,x,z,baseHeight,currentSurvey):baseHeight
   }
   function surfaceAt(x,z,out={}) {
     const t=locate(x,z)
@@ -293,7 +323,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   function update(x,z,dt) {
     uniforms.center.value.set(x,z)
     streaming=middle.update(x,z,dt)
-    selectSurvey(landmarkGrid,x,z)
+    if(currentSurvey)selectSurvey(landmarkGrid,x,z,currentSurvey)
     const i=drivingWindow(x,size,dt>0?tileX:undefined)
     const j=drivingWindow(z,size,dt>0?tileZ:undefined)
     roads.update(x,z)

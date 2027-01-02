@@ -4,36 +4,39 @@ import {dieselDrive} from '../src/transmission.js'
 import {driver} from '../src/drive.js'
 import {readFileSync} from 'node:fs'
 
-test('wash acceleration stays close to the recorded range and lets each gear pull',()=>{
+test('on a level run the four audible upshifts follow the five real ratios',()=>{
   const motor=dieselDrive(),changes=[]
   const car=driver({x:32575,z:-1434,heading:2.62},()=>131,()=>({track:1}))
   const rev=readFileSync(new URL('../public/audio/rev.wav',import.meta.url))
   const recorded=30*76*rev.readUInt32LE(28)/(rev.length-44)
   let last=0,max=0
-  for(let i=0;i<120*15;i++){
+  for(let i=0;i<120*30;i++){
     const t=i/120
     car.step(1/120,{throttle:1,reverse:0,steer:0,brake:0})
     const {gear,rpm}=motor(t,car.state,1)
+    assert.equal(gear,car.state.gear-1)
+    assert.equal(rpm,car.state.engineRPM)
     if(gear!==last)changes.push(t)
     max=Math.max(max,rpm)
     last=gear
   }
-  assert.equal(changes.length,2)
-  assert.ok(changes[0]>=2.1&&changes[1]-changes[0]>=2.1)
-  assert.ok(max<recorded*1.13)
-  assert.deepEqual(motor(16,{speed:0},0),{gear:0,rpm:780})
+  assert.equal(changes.length,4)
+  assert.ok(changes[0]>1.5&&changes.slice(1).every((t,i)=>t-changes[i]>=2.1))
+  assert.ok(max>4000&&max<recorded*1.75)
+  assert.deepEqual(motor(31,{speed:0},0),{gear:0,rpm:720})
 })
-test('brief speed spikes, flight, coasting and variable frame rate do not cause hunting',()=>{
+test('a frame rate change, slip or coasting cannot add a second sound-only shift',()=>{
   for(const hz of [30,60,144]){
     const motor=dieselDrive()
     for(let i=0;i<12*hz;i++){
       const time=i/hz
       const speed=time<3?9:time<4?13:time<6?8+2*Math.sin(30*time):time<9?23:9
-      const {gear}=motor(time,{speed,airborne:time>=6&&time<7},time>=7?0:1)
-      if(time<3.25)assert.equal(gear,0)
-      if(time>3.5)assert.equal(gear,1)
+      const s={gear:2,engineRPM:2450,speed,wheelSpeed:speed+5,slip:.8,airborne:time>=6&&time<7}
+      const {gear,rpm}=motor(time,s,time>=7?0:1)
+      assert.equal(gear,1)
+      assert.equal(rpm,s.engineRPM)
     }
-    assert.equal(motor(13,{speed:-4},1).gear,0)
+    assert.deepEqual(motor(13,{speed:-4,gear:-1,engineRPM:1650},1),{gear:0,rpm:1650})
   }
 })
 

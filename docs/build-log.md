@@ -325,3 +325,19 @@ Separate 1.5 km drives followed bends on each of those routes. The Arroyo Tapiad
 [Workflow 53223838213](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53223838213) deployed [d394d41](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/d394d41a4e13e72bba30f308dfce19c186e05843) as [v0.2.0](https://www.zipfx.net/anzaborrego). All 1,955 files matched the static build before upload. The three public entry paths, [Blowsand start](https://www.zipfx.net/anzaborrego?start=blowsand) and 32 sampled assets matched the local release after cache refresh. The temporary staging branch was then removed.
 
 All 466 Node tests and 34 offline shader link checks passed. Local and production builds completed with Vite's existing chunk size warning. Validation used CPU simulation and HTTP checks to avoid adding a WebGL session on the player's GPU.
+
+## January 1, 2027 · v0.3.0 preview
+
+The [field study](site-plan.md) led to [15 new landmarks](badlands-preview.md) and 16 arrival views, including the separate inspection view at Yaquitepec. The [gallery](gallery.md) includes eleven new gameplay captures. The [release history](releases.md) distinguishes this build from the public game.
+
+### Comparing the game with the landscape
+
+* At Fonts Point, the photography shows thin runoff cuts joining wider channels below the caprock. New relief follows the underlying slopes and fades out of flat washes. The terrain renderer reuses existing texture channels for this shading. At Hawk Canyon and Vista del Malpaís, larger ledges also change the ground the tires ride on.
+* The [Hollywood & Vine comparison](ocotillo-landmarks.md#hollywood--vine) used the supplied photograph and the D24 point cloud. The first view faced the bank from below. The new arrival looks out from the crest, with the full sign clear of the map and the distant mound behind it. The survey supports the ground height. The exact pole location and exposed height remain estimates.
+* The [gear measurements](gear-speeds.md) cover all five forward gears, reverse, both transfer ranges and automatic shift points. Fifth gear in high range settles at 87.4 mph in the level-ground simulation.
+
+### Verification
+
+All 502 Node tests passed, including straight runs in both directions over eleven Truckhaven obstacles and a drive past the sign. All 34 offline shader combinations linked. The local production preview matched the built files on 52 HTTP requests, including all destinations. A separate ZIPFX-base build produced 1,956 files. Both builds retain the Vite bundle size warning.
+
+The [trailer](trailer.md) and project page have a separate release path. Publishing them leaves the playable ZIPFX build unchanged.

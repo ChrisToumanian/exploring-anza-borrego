@@ -4,6 +4,36 @@ These frames come from the running game in Chrome at sunset. They span the terra
 
 Use [local setup](../README.md#run-locally) for the links below. The `start` parameter selects a driving location. Development builds also accept `check` for a specific angle. Keep one drive open and give the surrounding elevation pages time to arrive.
 
+## New landmarks in v0.3.0
+
+The [landmark tour](badlands-preview.md) has starting positions for all fifteen sites, with separate approaches to the Ghost Mountain trailhead and the Yaquitepec ruins. The [trailer](https://www.zipfx.net/exploringanzaborrego) uses moving cameras in the same game world.
+
+### Borrego Mountain
+
+At [The Slot](http://127.0.0.1:5178/?start=theslot), the vehicle stops on the gravel apron. The route to the [drop-off](http://127.0.0.1:5178/?start=drop) turns along the ridge. Try first gear in low range before the crest.
+
+![Trailhead at The Slot with the kiosk and restroom](screenshots/v3-theslot.jpg)
+
+![Looking down the one-way descent at Borrego Mountain](screenshots/v3-drop.jpg)
+
+### Vallecito Wash and the western edge
+
+The pole at [Hollywood & Vine](http://127.0.0.1:5178/?start=hollywood) stands on a small gravel rise. Look past the blades across the wash to the isolated mound. From below, the nearer bank fills much of the view.
+
+![Hollywood and Vine street sign above the wash](screenshots/v3-hollywood.jpg)
+
+![Box Canyon monument overlooking the road](screenshots/v3-box.jpg)
+
+![The stone ruins of Yaquitepec on Ghost Mountain](screenshots/v3-yaquitepec.jpg)
+
+### Ocotillo Wells
+
+Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to the [Gas Domes](http://127.0.0.1:5178/?start=gas) and look for the pale rims of the bubbling pools beyond the wire fence.
+
+![The flag and visitor building at the Discovery Center](screenshots/v3-discovery.jpg)
+
+![The signed enclosure at Gas Domes](screenshots/v3-gas.jpg)
+
 ## Fonts Point
 
 ![Looking southeast from the rim at full camera extension](screenshots/fonts-wide.jpg)

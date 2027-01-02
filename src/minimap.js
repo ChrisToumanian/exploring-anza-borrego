@@ -9,8 +9,14 @@ import paved from './highways.json' with {type:'json'}
 // axes. The backing store scales with DPR and the CSS aspect ratio stays fixed.
 const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
+const lines={
+  mud:['Arroyo Tapiado','Mud Caves'],truckhaven:['Truckhaven 4×4','Training Area'],
+  drop:['Borrego Mountain','Drop-Off'],ghost:['Ghost Mountain','Trailhead'],
+  box:['Box Canyon','Monument'],palms:['Seventeen','Palms Oasis']
+}
 const places=[
-  ...destinations.map(([id,name,x,z])=>[x,z,id==='mud'?['Arroyo Tapiado','Mud Caves']:[name],true,id]),
+  ...destinations.map(([id,name,x,z])=>[x,z,lines[id]??[name],true,id]),
+  [47253,-21690.8,['West Gas Dome']],
   [36874.2,-22681.2,['Shell Reef']],
   [36809.1,-26350.1,['Pumpkin Patch']],
   [32945.3,-21561.7,["Devil’s Slide"]],

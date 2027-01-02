@@ -1,0 +1,39 @@
+# Exploring Anza Borrego release notes
+
+[Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md)
+
+## v0.3.0 · Local preview
+
+- **Fifteen new places.** Explore the [new landmarks](badlands-preview.md) from the signed approach at The Slot to the concrete tube climb at Truckhaven. Find the Hollywood & Vine sign in Vallecito Wash and the bubbling seeps at Gas Domes.
+- **Terrain.** Half-metre elevation inserts cover Hawk Canyon, the Slot trailhead, Calcite Mine and Vista del Malpaís. The Borrego Mountain descent now has metre-scale terrain. Runoff channels, broken rock and patchier scrub follow the slopes. The old and new survey groups share one elevation layer.
+- **Transmission.** All five forward gears and reverse now use the same RPM and speed calculations in automatic and manual. The tach reads through the 4,500 RPM governor, and the engine sound follows the selected ratio. The automatic checks the grade before shifting up on a climb. See [gearing and test runs](gear-speeds.md).
+
+## [v0.2.0](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/d394d41a4e13e72bba30f308dfce19c186e05843) · January 1, 2027
+
+- **Smoother trail driving.** The Defender rolls over small cobbles more reliably at the Pumpkin Patch. Short bumps are less likely to kick the truck into the air, and gentle steering corrections rock it less at low speed. Fast crests can still launch it, and steep side slopes can still tip it over.
+- **Steadier chase camera.** The view follows changes in height, pitch and speed more gradually over rough ground.
+- **Pan the minimap.** Drag to explore, scroll to zoom and click to travel. The map holds your view while parked. Once you’re driving, it eases back to the Defender after three seconds without dragging or scrolling.
+- **Check your version.** Look in the lower-left corner of the loading screen.
+
+## Earlier unnumbered releases · January 1, 2027
+
+These four updates are listed newest first. They shared the internal package number `0.1.0`. The [ZIPFX release records](https://github.com/ChrisToumanian/exploring-anza-borrego/blob/db5c1f02cfae05b6e0298c90afde8f6d135563d9/docs/build-log.md#L216-L327) also cover changes to the link preview, which left gameplay unchanged.
+
+### [More desert to explore, low range and deeper sand](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/efcd794982be4a871ea42c63a2022edf7a7d40b0)
+
+- Drive out to Clark Dry Lake and SR 86, look over the badlands from Fonts Point or thread the Defender through The Squeeze. Roads follow gentler bends, and selected bridges let you take the wash underneath.
+- Try [Blowsand](https://www.zipfx.net/anzaborrego?start=blowsand) to feel the tires sink and lose grip. At 5 mph or less, press **L** or click **HI / LO** for low range. It works in both Automatic and Manual.
+- Pause to switch to Manual, pick one of six body colors or personalize a California plate in either of two styles. If you roll over, **Reset vehicle** searches farther for a safe spot.
+- If graphics setup takes more than ten seconds, **Restart on Low** keeps your chosen starting point.
+
+### [Minimap travel](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/8be1856e4437f29f60f5f9ab4c036859ff8f5e40)
+
+Zoom in with the mouse wheel, hover to check distance and click anywhere inside the driving boundary to travel there. Off-trail spots can put you on a slope.
+
+### [Wind Caves, graphics settings and recovery](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/55ddb6c9eec6baa5823581ea912cba3cd5661390)
+
+Explore the sandstone window at Wind Caves and look across the valley toward Elephant Knees. Wheels drop over ledges independently. Pause to choose one of four graphics presets or use **Reset vehicle** to find nearby level ground.
+
+### [First public drive](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/ede5f3ff7e80901e2d3ce5be6371a1517811b67e)
+
+Start beside the folded sandstone in Split Mountain Gorge and follow Fish Creek Wash at sunset in a green 1997 Land Rover Defender 90. Drive with a keyboard and mouse or a gamepad, orbit the camera and follow the nearest trail on the north-up minimap.

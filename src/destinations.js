@@ -2,6 +2,22 @@
 // the rim or approach, with the camera looking in the direction of travel.
 export const destinations=[
   ['fonts','Fonts Point',21428.8,-30007,21426.5,-30024.5,2.711,.39],
+  ['malpais','Vista del Malpaís',24849.2,-30482,24848.9,-30484.1,2.88,.39,12.5],
+  ['theslot','The Slot Trailhead',23270.1,-21748.3,23266.4,-21729.2,.096,.18,8.8],
+  ['hawk','Hawk Canyon',24083.8,-21736.6,24108.3,-21656.1,-1.51,.12,8.3],
+  ['drop','Borrego Mountain Drop-Off',22335.8,-22153.7,22334.9,-22152.4,.907,.43,9.5],
+  ['calcite','Calcite Mine',32805.6,-34775.7,32848.3,-34774.1,-2.07,.145,8.4],
+  ['palms','Seventeen Palms Oasis',32845.1,-29879.1,32872,-29869,-1.34,.11],
+  ['five','Five Palms Oasis',33231.69,-29278.06,33215.2,-29266.2,.818,.20],
+  ['una','Una Palma',32704,-28998,32722.6,-28995.4,-1.57,.28],
+  ['well','Artesian Well',48444.8,-20258.7,48447.6,-20247.2,-.56,.21],
+  ['gas','Gas Domes',47900,-21538,47900,-21524.2,0,.33,6.6],
+  ['hollywood','Hollywood & Vine',24386.3,8682.58,24389.35,8681.2,-.75,.44,6.85],
+  ['discovery','Discovery Center',27582,-18726.1,27589.1,-18746,-2.81,.13,8.5],
+  ['truckhaven','Truckhaven 4×4 Training Area',41763.4,-30430.4,41779,-30413,-.49,.13,8.4],
+  ['box','Box Canyon Monument',2036.84,-3102.04,2044.3,-3103,-2.14,.31,6.1],
+  ['ghost','Ghost Mountain Trailhead',6993.5,-1828.4,6996.5,-1834.6,-2.69,.31,7],
+  ['yaquitepec','Yaquitepec',7336,-1571,7334,-1562,.219,.33,7],
   ['squeeze','The Squeeze',14255.5,-6982.6,14242,-6985,1.746,.21],
   ['heart','Heart Attack Hill',15343,-6943,15339.7,-6946.3,2.28,.46],
   ['diablo','Diablo Drop-Off',25888,3410,25883.17,3409.15,1.73,.36],
@@ -18,6 +34,6 @@ export function arrival(key){
   if(key==='sr78')return {x:45743.764,z:-15699.130,heading:-1.58457,view:{pitch:.20,distance:10.2},anticline:false}
   const stop=destinations.find(([id])=>id===key)
   if(!stop)return
-  const [,,,,x,z,heading,pitch]=stop
-  return {x,z,heading,view:{pitch},anticline:false}
+  const [,,,,x,z,heading,pitch,distance]=stop
+  return {x,z,heading,view:distance?{pitch,distance}:{pitch},anticline:false}
 }

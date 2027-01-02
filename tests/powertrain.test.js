@@ -15,7 +15,7 @@ const within=(measured,target,tolerance)=>assert.ok(
 test('300Tdi torque graph, rated output and governor are bounded',()=>{
   assert.equal(dieselTorque(1800),265)
   within(dieselTorque(4000)*4000*Math.PI/30000,83,.02)
-  for(let rpm=780;rpm<=4600;rpm+=5){
+  for(let rpm=720;rpm<=4600;rpm+=5){
     const torque=dieselTorque(rpm)
     assert.ok(torque>=0&&torque<=265)
     assert.ok(torque*rpm*Math.PI/30000<83.02)

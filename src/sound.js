@@ -1,3 +1,5 @@
+import {idleRPM} from './powertrain.js'
+
 // CC0 engine-bay recording. Each loop contains a known number of firing
 // pulses. Mix by indicated RPM, play back at actual crank speed.
 const clips=[
@@ -18,7 +20,7 @@ async function engineBank(context,output){
       sound.connect(amp).connect(output)
       // Four cylinders, four strokes => two combustion events per revolution.
       const rpm=30*pulses/buffer.duration
-      sound.playbackRate.value=780/rpm
+      sound.playbackRate.value=idleRPM/rpm
       return {sound,gain:amp.gain,rpm,center}
     } catch(error){
       console.warn('Diesel loop unavailable',name,error)

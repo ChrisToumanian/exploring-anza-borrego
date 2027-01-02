@@ -4,6 +4,7 @@ uniform highp sampler2DArray imagery;
 uniform vec3 skySun;
 uniform highp sampler2DArray aggregateFields;
 uniform highp sampler2DArray localDEM;
+uniform vec4 landmarkGrid;
 uniform vec4 layers,intervals;
 uniform vec2 origin,center,roadCorner;
 varying float vSand;
@@ -290,6 +291,11 @@ vec3 surfaceUnit(vec3 v,vec3 fallback){
     if(len2<1.e-23||floatBitsToUint(len2)>=0x7f800000u)return fallback;
     return v*inversesqrt(len2);
 }
+vec3 catchment(vec2 p,vec2 dx,vec2 dy){
+    return vec3(textureGrad(aggregateFields,vec3(p,0.),dx,dy).a,
+                textureGrad(aggregateFields,vec3(p,1.),dx,dy).a,
+                textureGrad(aggregateFields,vec3(p,2.),dx,dy).a)*2.-1.;
+}
 vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     ledgeSky=vec3(1.);
     vec3 dPdx=dFdx(eyePosition)*mat3(viewMatrix),dPdy=dFdy(eyePosition)*mat3(viewMatrix);
@@ -332,7 +338,10 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             float curve=(dot(h,vec4(.25))-textureLod(midDEM,at,0.).r)*normal.y/scale;
             float w=confidence*smoothstep(595.,930.,d);
             baseN=normalize(mix(baseN,normal,w));
-            ao=mix(ao,clamp(1.-.52*curve,.67,1.22),w);
+            // Broad highlights on the crests, narrower shadows along
+            // the fine tributaries resolved in the 4 m and 8 m surveys.
+            float relief=.52+.24*smoothstep(.024,.23,1.-normal.y);
+            ao=mix(ao,clamp(1.-relief*curve,.61,1.22),w);
         }
     }
     vec3 topo=baseN;
@@ -349,6 +358,26 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         topo=surfaceUnit(mix(topo,surfaceUnit(n,topo),w),topo);
         ao=mix(ao,length(n),w);
     }
+    // Resolve the half-metre channels even beyond the finest mesh ring.
+    // The cardinals stay inside one survey, including at atlas corners.
+    if(landmarkGrid.z>0.&&d<345.){
+        vec2 at=(p-landmarkGrid.xy)*landmarkGrid.z;
+        vec2 border=min(at,1023.-at);
+        float w=smoothstep(2.,32.,min(border.x,border.y))*(1.-smoothstep(220.,345.,d));
+        if(w>0.){
+            vec2 slot=vec2(mod(landmarkGrid.w,2.),floor(.5*landmarkGrid.w));
+            vec3 uv=vec3((at+slot*1024.+.5)/2049.,4.);
+            vec3 e=vec3(.86/2049.,0.,0.);
+            vec4 v=vec4(textureLod(localDEM,uv-e,0.).r,textureLod(localDEM,uv+e,0.).r,
+                        textureLod(localDEM,uv-e.yxz,0.).r,textureLod(localDEM,uv+e.yxz,0.).r);
+            float pitch=1./landmarkGrid.z;
+            vec3 bank=normalize(vec3(v.x-v.y,1.72*pitch,v.z-v.w));
+            float curve=(dot(v,vec4(.25))-textureLod(localDEM,uv,0.).r)*bank.y/pitch;
+            float influence=w*smoothstep(.18,.49,topo.y)*smoothstep(4.,13.,d);
+            topo=surfaceUnit(mix(topo,bank,influence),topo);
+            ao=mix(ao,clamp(1.-1.04*curve,.56,1.21),influence);
+        }
+    }
     N=topo;
     vec3 rgb=texture2D(satellite,((p+vec2(18432.,61440.))/20.+.5)/5120.).rgb;
     vec4 aerial=ortho(p);
@@ -361,6 +390,11 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     land=pow(max(vec3(.075),land),vec3(2.3))*ao;
     vec4 farRoad=vec4(0.);
     if(d>174.&&d<6100.)farRoad=highway(p,dPdx.xz,dPdy.xz,pixelSize,d);
+    // Carry the pale silt of the badlands through the outer rings. The
+    // same slope test applies crossing the 3.5 km material boundary.
+    float basin=1.-smoothstep(.66,1.25,length((p-vec2(23200.,-29000.))/vec2(8400.,4700.)));
+    vec3 distantSilt=dot(land,vec3(.3,.57,.13))*vec3(1.085,1.024,.94);
+    land=mix(land,distantSilt,.42*basin*smoothstep(.034,.245,1.-topo.y)*smoothstep(2400.,3400.,d));
     if(d>3500.)return mix(land,farRoad.rgb,farRoad.a);
     vec3 distant=land;
     vec2 coord=(p-roadCorner)/512.;
@@ -1089,6 +1123,42 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             vec2 curl=1.23*(plate.rg-.5)*scuff;
             N=surfaceUnit(mix(N,baseN+vec3(curl.x,0.,curl.y),hardpan),baseN);
         }
+    }
+    // Project a gravity-aligned catchment onto the two exposed faces.
+    // Long cuts persist at range, the shorter tributaries filter naturally.
+    // Use gradual geographic weights to avoid tint boundaries in long views.
+    float hawk=1.-smoothstep(.42,1.06,length((p-vec2(24027.,-21657.))/vec2(230.,422.)));
+    float slotRock=1.-smoothstep(.52,1.20,length((p-vec2(23005.,-21792.))/vec2(430.,352.)));
+    float ore=1.-smoothstep(.24,1.,length((p-vec2(32812.,-34772.))/vec2(176.,110.)));
+    float soft=max(basin,slotRock);
+    float scarp=smoothstep(.034,.245,1.-topo.y)*(1.-asphalt)*smoothstep(.03,.25,topo.y);
+    float weather=scarp*(.27+.79*soft+.34*hawk+.15*ore);
+    if(weather>.002){
+        // Tangential derivative of the relief, positive for the west lip
+        // of a cut. A field fixed to the world prevents moving fine shadows.
+        float blend=smoothstep(.17,.79,abs(topo.z));
+        vec3 shifted=vGround+vec3(4.7*fold.y,.78*wear.z,5.3*fold.x);
+        vec2 u=vec2(shifted.z+.071*shifted.x,shifted.y)/vec2(87.,75.);
+        vec2 v=vec2(shifted.x-.046*shifted.z,shifted.y)/vec2(104.,81.);
+        vec3 r=catchment(u,dPdx.zy/vec2(87.,75.),dPdy.zy/vec2(87.,75.));
+        vec3 t=catchment(v,dPdx.xy/vec2(104.,81.),dPdy.xy/vec2(104.,81.));
+        vec3 flow=mix(vec3(0.,r.y,r.x),vec3(t.x,t.y,0.),blend);
+        float valley=mix(r.z,t.z,blend)-.04;
+        float outcropMask=smoothstep(-.57,.28,.76*fold.x+.42*wear.y+.14*scuff.z);
+        float strength=weather*(.44+.53*outcropMask)*mix(.32,.98,smoothstep(12.,155.,d));
+        vec3 ridge=flow-topo*dot(topo,flow);
+        N=surfaceUnit(N+.49*strength*ridge,N);
+        float slump=clamp(1.+strength*(.43*valley-.31*max(-valley,0.)),.57,1.36);
+        land*=slump;
+        // Grey-beige clay on the dissected rim, iron oxide bands at Hawk,
+        // pale mineral seams on the fractured upper benches at Calcite.
+        float bed=vGround.y+.062*(p.x-24027.)+.14*(p.y+21657.)+1.46*fold.x+.34*wear.y;
+        float ochre=smoothstep(-.37,.34,sin(bed*.45)+.7*sin(bed*.175));
+        vec3 bluff=mix(vec3(1.15,.94,.81),vec3(1.32,.81,.62),ochre);
+        vec3 clay=vec3(1.085,1.024,.94)*dot(land,vec3(.3,.57,.13));
+        land=mix(land,clay,(.42*basin*(1.-smoothstep(2400.,3400.,d))+.62*slotRock)*scarp);
+        land*=mix(vec3(1.),bluff,hawk*scarp);
+        land*=1.+ore*scarp*vec3(.11,.15,.22)*smoothstep(-.1,.25,wear.y+fold.x);
     }
     float haze=smoothstep(2800.,3500.,d);
     N=surfaceUnit(mix(N,baseN,haze),baseN);

@@ -1,5 +1,6 @@
 import {Vector3,Quaternion,Euler} from 'three'
 import {constrain} from './boundary.js'
+import {idleRPM} from './powertrain.js'
 
 // The regular suspension uses a height plane through the tyres. When the
 // centre of mass leaves that support polygon, follow the entire chassis as
@@ -138,7 +139,7 @@ export function startTumble(s,heightAt,rollRate,pitchRate,yawRate){
     s.impact=Math.max(hit,s.impact-dt*22,0)
     s.landing=Math.min(1,s.impact/8)
     s.wheelSpeed*=Math.exp(-dt*1.65)
-    s.engineRPM+=(780-s.engineRPM)*(1-Math.exp(-dt*6))
+    s.engineRPM+=(idleRPM-s.engineRPM)*(1-Math.exp(-dt*6))
     s.bodySpin=spin.length()
     // A vehicle balanced briefly on a pair of shoulders near the tipping
     // point is still moving. Sleep only on a settled patch of the hull.
