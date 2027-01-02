@@ -435,6 +435,7 @@ export async function run(progress,signal){
     }
     if(!ready)progress(.97,'Rendering')
     const stats=film(scene,presets[level])
+    if(import.meta.env.DEV&&land.splitDetail?.photo)land.splitDetail.saveFrame(canvas,s.x,s.z)
     pace.submitted()
     if(import.meta.env.DEV&&launch)launch.draws++
     if(profile && ++frames===240) {

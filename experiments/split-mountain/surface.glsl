@@ -40,6 +40,7 @@ void splitSurface(highp sampler2DArray fields,vec2 edge,float d,vec3 slope,
     vec2 ex=dFdx(vPlateD.xy),ey=dFdy(vPlateD.xy);
     vec2 fx=dFdx(vPlateE.xy),fy=dFdy(vPlateE.xy);
     vec2 gx=dFdx(vPlateF.xy),gy=dFdy(vPlateF.xy);
+    vec2 travelX=dFdx(vTravel),travelY=dFdy(vTravel);
     if(region>0.&&amount>.01){
         vec3 g=vec3(0.);
         vec3 stone=plateSample(vPlateA,4.,vec2(17.2,6.28),vec3(.77,.11,-.638),vec3(-.023,1.,.019),ax,ay,g);
@@ -85,7 +86,12 @@ void splitSurface(highp sampler2DArray fields,vec2 edge,float d,vec3 slope,
         // Where a single plane dominates let its natural hairline joints
         // carry the definition. Competing seams soften a whole exposure.
         float single=max(vPlateA.z,vPlateC.z)/amount;
-        float grain=clamp((stone.g-.5)*(2.32+.57*single),-.82,1.08)+dot(sand,vec3(.71,.59,.61));
+        // The photographs already contain shadows. Compress that part
+        // of their contrast before shading the new relief. A contact in
+        // the depth field and a dark band often describe the same cut.
+        float grain=(stone.g-.5)*(2.12+.47*single);
+        grain/=1.+max(-grain,0.)*(.79+.91*stone.b);
+        grain+=dot(sand,vec3(.68,.53,.57));
         float value=1.+grain+.18*mass.x+.09*grit.z+.12*(stone.r-.5);
         // Share the original ground's mineral colour and the lateral
         // beds, particularly at low angles across the wash.
@@ -102,12 +108,31 @@ void splitSurface(highp sampler2DArray fields,vec2 edge,float d,vec3 slope,
         tint*=mix(vec3(1.),vec3(1.08,.87,.67),rust);
         float fracture=vPlateA.z/max(.01,amount);
         vec3 deposit=mix(colour,tint,.62+.22*fracture);
-        colour=mix(colour,deposit*max(.11,value),.95*blend);
+        colour=mix(colour,deposit*clamp(value,.31,1.93),.95*blend);
         vec3 face=normalize(.14*slope+.86*plane+.074*grit+.68*sand);
-        vec3 bounce=mix(vec3(.84,.68,.49),vec3(1.15,1.13,1.09),smoothstep(-.83,.53,face.y));
-        bounce*=clamp(1.2-1.04*stone.b-.61*ledge.y,.34,1.2);
+        vec3 bounce=mix(vec3(.97,.86,.75),vec3(1.12,1.11,1.08),smoothstep(-.83,.53,face.y));
+        bounce*=clamp(1.145-.76*stone.b-.40*ledge.y,.52,1.15);
         sky=mix(sky,bounce,blend);
         normal=normalize(mix(normal,face,blend*.94));
     }
-    splitWash(fields,edge,d,slope,dx,dy,ground,packedSand,chips,colour,normal,sky,tracks);
+    splitHills(fields,edge,d,slope,dx,dy,amount,matched,tracks.x,colour,normal,sky);
+    splitWash(fields,edge,d,slope,dx,dy,ground,packedSand,chips,colour,normal,sky,tracks,travelX,travelY);
+}
+
+// The sky visibility volume only counts incident light from above.
+// Downward-facing shelves also see a broad, pale, illuminated wash.
+// Treat this as a second diffuse source with a finite reach, tapering
+// into the enclosed joints where very little ground is visible.
+vec3 splitSandLight(vec3 n,vec3 pigment,float visibility,vec3 indirect,float grade,float range){
+    if(splitDetail<=0.||vChannel.y<=0.)return vec3(0.);
+    float rise=vStone.y-vChannel.x;
+    float edge=min(768.-abs(vStone.x+128.),2304.-abs(vStone.z+256.));
+    float support=vChannel.y*smoothstep(0.,54.,edge)*smoothstep(.12,1.02,rise)
+                 *(1.-smoothstep(9.,32.,rise))*(1.-smoothstep(85.,159.,range));
+    float wall=1.-smoothstep(.36,.94,grade);
+    float view=clamp(.5-.45*n.y,0.,1.);
+    float access=smoothstep(.065,.49,visibility);
+    float fraction=support*wall*view*(.19+.81*access);
+    float blocked=1.-clamp(visibility*indirect.g,0.,1.);
+    return pigment*vec3(1.,.869,.726)*fraction*(.042+.42*blocked);
 }

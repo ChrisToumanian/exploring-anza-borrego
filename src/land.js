@@ -24,6 +24,8 @@ import {mudCaves} from './mud-caves.js'
 import {loadGroup} from './load-group.js'
 import {splitComparison} from '../experiments/split-mountain/preview.js'
 import {writeBankField} from '../experiments/split-mountain/bank.js'
+import {writeTrackField} from '../experiments/split-mountain/track.js'
+import {shiftSurvey,writeHillField} from '../experiments/split-mountain/hills.js'
 
 const base=import.meta.env.BASE_URL
 const {min,max,floor,round}=Math
@@ -93,6 +95,11 @@ async function materialArray(width,height,names){
   }))
   return repeat(new THREE.DataArrayTexture(buffer,width,height,names.length))
 }
+async function readExperiment(name){
+  const res=await fetch(base+'experiments/split-mountain/'+name+'.bin')
+  if(!res.ok)throw Error('Missing Split Mountain '+name)
+  return new Response(res.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()
+}
 async function materials(split){
   const layers=['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']
   const stones=['fish_creek','shelves','tower','west-bank']
@@ -100,10 +107,11 @@ async function materials(split){
     layers.push('experiments/split-mountain/relief.png')
     for(const id of ['1940','1916','1911','1991','1856','0043'])stones.push('experiments/split-mountain/stone-'+id+'.png')
   }
-  const [aggregate,rock,rills,lake]=await Promise.all([
+  const [aggregate,rock,rills,lake,passes]=await Promise.all([
     materialArray(2048,2048,layers),
     materialArray(3072,960,stones),
-    loadImage('materials/rills.webp'),loadCuyamaca(base)
+    loadImage('materials/rills.webp'),loadCuyamaca(base),
+    import.meta.env.DEV&&split&&readExperiment('passes')
   ])
   writeCuyamaca(rock.image,lake)
   // All sixteen texture bindings are already in use. Store the two slope
@@ -111,6 +119,17 @@ async function materials(split){
   const sheet=document.createElement('canvas')
   const {data:pixels,width,height}=aggregate.image
   const n=width*height*4
+  if(import.meta.env.DEV&&passes){
+    writeTrackField(rock.image)
+    const bytes=new Uint8Array(passes)
+    if(bytes.length!==n/2)throw Error('Invalid Split Mountain wash data')
+    // G and B remain the sand and shingle grains. R and A share the
+    // same filtering and store signed bed height and tyre compaction.
+    for(let k=0,i=4*n;k<bytes.length;k+=2,i+=4){
+      pixels[i]=bytes[k]
+      pixels[i+3]=bytes[k+1]
+    }
+  }
   // Avoid a second 16 MiB canvas plus a 16 MiB readback on small devices.
   // Clip the full draw to each strip so interpolation crosses its edges.
   sheet.width=width
@@ -270,13 +289,28 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   }
   tileX=round(start.x/size)-1
   tileZ=round(start.z/size)-1
-  const [rangeData,sat,detail,loose,sun,distant,dusk,playa,shore,dunes]=await loadGroup([
+  const [rangeData,sat,detail,loose,sun,distant,dusk,playa,shore,dunes,hills]=await loadGroup([
     coarse,satellite,maps,screeMap,loadSunlight(base),horizon,rangesDusk,
-    loadPlaya(base),loadShore(base),loadDunes(base),setTiles(tileX,tileZ),...corridor
+    loadPlaya(base),loadShore(base),loadDunes(base),
+    import.meta.env.DEV&&uniforms.splitDetail?readExperiment('hills'):Promise.resolve(null),
+    setTiles(tileX,tileZ),...corridor
   ],progress)
   uniforms.sunAtlas={value:sun}
   const datum=washDatum(gorge)
-  if(import.meta.env.DEV&&uniforms.splitDetail)writeBankField(gorge,detail.rockFields.value.image)
+  if(import.meta.env.DEV&&uniforms.splitDetail){
+    const delta=new Int8Array(hills)
+    writeHillField(delta,detail.aggregateFields.value.image)
+    let active=uniforms.splitDetail.value
+    if(active)shiftSurvey(gorge,delta,1)
+    writeBankField(gorge,detail.rockFields.value.image)
+    uniforms.splitDetail.changeSurvey=enabled=>{
+      if(enabled===active)return
+      active=enabled
+      shiftSurvey(gorge,delta,enabled?1:-1)
+      primeGorge(uniforms.corridor.value).needsUpdate=true
+      localRevision++
+    }
+  }
   if(loose)addScree(datum,loose)
   const deposits=regionalRock(heightAt,datum,!!loose)
   const {screeAt}=deposits

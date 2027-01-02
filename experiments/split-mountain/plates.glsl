@@ -3,6 +3,15 @@ uniform float splitDetail;
 centroid varying vec3 vPlateA,vPlateB,vPlateC,vPlateD,vPlateE,vPlateF;
 centroid varying vec4 vBank;
 centroid varying vec4 vBedding;
+centroid varying vec2 vTravel;
+
+// Each of the four strips has a 2 m gutter at both ends so a long
+// filtering footprint can reach into the next section around a bend.
+vec2 passUV(vec2 path){
+    float part=floor(path.y/60.);
+    return vec2((mod(part,4.)+.5+clamp(path.x/9.,-.49,.49))*.25,
+                (path.y-part*60.+2.)/64.);
+}
 
 // Triangular lattice in bed coordinates. Each vertex chooses a new piece
 // of stone, with the same slip applied to measured depth, colour and shade.

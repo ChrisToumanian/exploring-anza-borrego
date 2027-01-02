@@ -23,6 +23,7 @@ import splitMountain from '../experiments/split-mountain/surface.glsl?raw'
 import splitSculpt from '../experiments/split-mountain/sculpt.glsl?raw'
 import splitPlates from '../experiments/split-mountain/plates.glsl?raw'
 import splitWash from '../experiments/split-mountain/wash.glsl?raw'
+import splitHills from '../experiments/split-mountain/hills.glsl?raw'
 const cliffVaryings=middle+soilCell+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
 
 export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.MeshLambertMaterial({dithering:true})) {
@@ -33,7 +34,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
   // program for normal-bearing shelves too. Both paths already compute
   // their own vSlope and fragment roughNormal, independent of vNormal.
   material.flatShading=true
-  const split=import.meta.env.DEV&&uniforms.splitDetail?splitPlates+splitWash+splitMountain:''
+  const split=import.meta.env.DEV&&uniforms.splitDetail?splitPlates+splitWash+splitHills+splitMountain:''
   material.customProgramCacheKey=()=>split?'fish-creek-land-split':'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
@@ -366,6 +367,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         // Parameterize the fitted surface, after the cliff spline adjusts
         // the vertical positions of vertices on steep faces.
         vec3 carved=splitOffset(dist);
+        float washHeight=splitTraffic(dist);
+        if(!upper)offset.y+=washHeight;
         offset=offset*(1.-.68*(vPlateA.z+vPlateB.z+vPlateC.z+vPlateD.z+vPlateE.z+vPlateF.z))+carved;
         #endif
         vGround+=offset;
@@ -401,6 +404,9 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         float localWall=wall*(1.-smoothstep(.22,1.,dot(bend,bend)));
         accessSky+=localWall*.56*max(0.,.83-accessSky);
         outgoingLight=ambient*accessSky*ledgeSky+reflectedLight.directDiffuse+totalEmissiveRadiance;
+        #ifdef SPLIT_MOUNTAIN
+        outgoingLight+=splitSandLight(roughNormal,diffuseColor.rgb,accessSky,ledgeSky,vSlope.y,length(vViewPosition));
+        #endif
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')

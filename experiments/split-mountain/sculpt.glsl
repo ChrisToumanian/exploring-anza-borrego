@@ -1,3 +1,40 @@
+uniform highp sampler2DArray aggregateFields;
+uniform highp sampler2DArray roadMap;
+uniform vec2 roadCorner;
+
+// Carry continuous, unwrapped travel distance across triangles. The
+// texture atlas wraps only after interpolation in the fragment shader.
+float splitTraffic(float d){
+    vTravel=vec2(32.,0.);
+    if(splitDetail<=0.||d>=104.||vChannel.y<=0.)return 0.;
+    vec2 point=vStone.xz+vec2(896.,2560.);
+    vec2 edge=min(point,vec2(1536.,4608.)-point);
+    if(min(edge.x,edge.y)<=1.)return 0.;
+    vec2 post=(point.yx*.5+vec2(640.,0.))/vec2(3072.,960.);
+    vec2 across=vec2(textureLod(rockFields,vec3(post,0.),0.).a,
+                     textureLod(rockFields,vec3(post,1.),0.).a);
+    float t=(dot(across,vec2(65280.,255.))-32768.)/1024.;
+    if(abs(t)>10.)return 0.;
+    vec2 along=vec2(textureLod(rockFields,vec3(post,2.),0.).a,
+                    textureLod(rockFields,vec3(post,3.),0.).a);
+    float s=dot(along,vec2(6528.,25.5));
+    vec3 bend=warpRock(vec2(.018*s,17.2));
+    vTravel=vec2(t*(1.+.24*bend.y)+.61*bend.x,s+9.2*bend.z);
+    #ifdef LOW_TERRAIN
+    return 0.;
+    #else
+    if(d>42.||abs(vTravel.x)>4.2||vSlope.y<.94)return 0.;
+    float road=textureLod(roadMap,vec3((vGround.xz-roadCorner)/512.,0.),0.).r*8.;
+    float layer=vChannel.y*smoothstep(.94,.998,vSlope.y)*(1.-smoothstep(4.6,6.6,road))
+               *(1.-smoothstep(.27,1.12,abs(vStone.y-vChannel.x)))
+               *(1.-smoothstep(19.,42.,d))*(1.-smoothstep(3.36,4.2,abs(vTravel.x)));
+    // Retain the larger displaced rims in the 25 cm mesh. Tread edges
+    // and pea gravel are finer than that mesh and belong in the normal.
+    float track=textureLod(aggregateFields,vec3(passUV(vTravel),4.),2.75).r;
+    return layer*.076*(track-.5);
+    #endif
+}
+
 vec2 splitDepth(vec3 plate,float layer,float lod){
     if(plate.z<.0005)return vec2(0.);
     vec2 cell;
