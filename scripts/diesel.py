@@ -19,6 +19,26 @@ CLIPS = [
 ]
 
 
+def level_bands(spectrum, samples, pulses, crossovers, sigma, gain_limits):
+    """Smooth the spectral envelope around the loop without retiming pulses."""
+    hz = np.fft.rfftfreq(samples, 1/RATE)
+    position = np.arange(samples)*pulses/samples
+    y = np.zeros(samples)
+    previous = 1.
+    for lo, hi, reduction in crossovers:
+        t = np.clip((hz - lo)/(hi - lo), 0, 1)
+        upper = t*t*(3 - 2*t)
+        a = np.fft.irfft(spectrum*(previous-upper), n=samples)
+        previous = upper
+        if reduction:
+            power = np.mean(a.reshape(pulses, -1)**2, axis=1)
+            smooth = gaussian_filter1d(power, sigma, mode='wrap')
+            gain = np.clip((power.mean()/smooth)**(.5*reduction), *gain_limits)
+            a *= np.interp(position, np.arange(pulses)+.5, gain, period=pulses)
+        y += a
+    return y
+
+
 def steady_load(x, pulses):
     """Tame the once-per-loop surge from the accelerating takes only."""
     # Work on the loop as a circle. The firing fundamental and multiples
@@ -35,25 +55,25 @@ def steady_load(x, pulses):
     spectrum *= np.where(order, 1., keep)
     # Level the changing mic distance and rapidly changing load separately
     # in the body and rattle bands. Keep individual combustion transients.
-    y = np.zeros_like(x)
-    previous = 1
-    for lo, hi, reduction in [(100, 122, .65), (176, 205, .83),
-                              (275, 320, .9), (440, 530, .83),
-                              (660, 730, .83), (870, 1030, .85),
-                              (1250, 1550, .8), (1960, 2270, .78),
-                              (4100, 4600, .78), (RATE, 2*RATE, .67)]:
-        upper = fade(lo, hi)
-        a = np.fft.irfft(spectrum*(previous-upper), n=len(x))
-        previous = upper
-        power = np.mean(a.reshape(pulses, -1)**2, axis=1)
-        smooth = gaussian_filter1d(power, 1.45, mode='wrap')
-        gain = np.clip((power.mean()/smooth)**(.5*reduction), .66, 1.58)
-        y += a*np.interp(np.arange(len(x))*pulses/len(x),
-                         np.arange(pulses)+.5, gain, period=pulses)
-    return y
+    bands = [(100, 122, .65), (176, 205, .83), (275, 320, .9),
+             (440, 530, .83), (660, 730, .83), (870, 1030, .85),
+             (1250, 1550, .8), (1960, 2270, .78), (4100, 4600, .78),
+             (RATE, 2*RATE, .67)]
+    return level_bands(spectrum, len(x), pulses, bands, 1.45, (.66, 1.58))
 
 
-def render(source, start, hz, slope, pulses):
+def steady_texture(x, pulses):
+    """Reduce the recurring change in rattle and air noise at constant RPM."""
+    # The broadband level can be steady while narrow bands take turns
+    # swelling. Follow those bands on the crank clock, leaving the exhaust
+    # fundamental alone. No compressor or second loop is needed at runtime.
+    edges = (250, 345, 450, 565, 700, 840, 1000, 1190, 1400, 1700,
+             2100, 2500, 3000, 3550, 4200, 4900, 5800, 6800, 8000, 9600, RATE)
+    bands = [(135, 160, 0)] + [(f*.97, f*1.03, .94) for f in edges]
+    return level_bands(np.fft.rfft(x), len(x), pulses, bands, 1.1, (.66, 1.52))
+
+
+def render(source, start, hz, slope, pulses, *, moving):
     fs = source.samplerate
     source.seek(round((start - .25)*fs))
     # The preview channels are near-perfect polarity inverses. Summing
@@ -82,6 +102,8 @@ def render(source, start, hz, slope, pulses):
     y = y[:-seam]
     if slope:
         y = steady_load(y, pulses)
+    if moving:
+        y = steady_texture(y, pulses)
     y -= y.mean()
     y *= min(.18/np.std(y), .94/np.max(np.abs(y)))
     assert abs(y[-1] - y[0]) < np.max(np.abs(np.diff(y)))
@@ -96,7 +118,7 @@ def main():
     args.out.mkdir(exist_ok=True, parents=True)
     with sf.SoundFile(args.recording) as source:
         for name, start, hz, slope, pulses in CLIPS:
-            y = render(source, start, hz, slope, pulses)
+            y = render(source, start, hz, slope, pulses, moving=name != "idle")
             sf.write(args.out/f"{name}.wav", y, RATE, subtype="PCM_16")
             print(f"{name:6} {len(y)/RATE:.3f}s {30*pulses*RATE/len(y):.1f} rpm, "
                   f"rms {np.std(y):.3f}, peak {np.max(np.abs(y)):.3f}")

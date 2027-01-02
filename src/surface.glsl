@@ -331,13 +331,19 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         if(confidence>0.){
             // Keep fine slope and skylight through the 8, 16 and 32 m
             // triangle rings. Ridge crests and hollows stay in world space.
-            vec3 e=vec3(.75/1025.,0.,0.);
-            at.xy=clamp(at.xy,vec2(1.25/1025.),vec2(1023.75/1025.));
-            vec4 h=vec4(textureLod(midDEM,at-e,0.).r,textureLod(midDEM,at+e,0.).r,
-                        textureLod(midDEM,at-e.yxz,0.).r,textureLod(midDEM,at+e.yxz,0.).r);
             float scale=band==1?2.:1.;
-            vec3 normal=normalize(vec3(h.x-h.y,6.*scale,h.z-h.w));
-            float curve=(dot(h,vec4(.25))-textureLod(midDEM,at,0.).r)*normal.y/scale;
+            // A survey post only a pixel wide can't carry fine convexity.
+            // Widen the slope footprint and ease off the curvature contrast
+            // before an oblique hillside turns into a comb of dark pixels.
+            float span=max(length(dPdx.xz),length(dPdy.xz))/(4.*scale);
+            float radius=mix(.84,1.85,smoothstep(.42,1.8,span));
+            vec3 e=vec3(radius/1025.,0.,0.);
+            at.xy=clamp(at.xy,vec2((.5+radius)/1025.),vec2((1024.5-radius)/1025.));
+            vec4 h=vec4(middleHeight(at-e),middleHeight(at+e),
+                        middleHeight(at-e.yxz),middleHeight(at+e.yxz));
+            vec3 normal=normalize(vec3(h.x-h.y,8.*radius*scale,h.z-h.w));
+            float curve=(dot(h,vec4(.25))-middleHeight(at))*normal.y*.75/(scale*radius);
+            curve*=1.-smoothstep(.38,1.44,span);
             float w=confidence*smoothstep(595.,930.,d);
             baseN=normalize(mix(baseN,normal,w));
             // Broad highlights on the crests, narrower shadows along
@@ -479,7 +485,12 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     float packedSand=vSand*(1.-wash*.72);
     float bedding=rock.b-.49+.62*(outcrop.b-.49);
     float granular=grain.b-.49+.45*(broad.b-.49);
-    float track=wash*(.109-.085*(1.-smoothstep(.12,.37,abs(road.x-.78))));
+    // Vary the dry track in the same world space as the full material.
+    // Low uses the existing centreline sample and broad sediment field.
+    float scoured=smoothstep(.055,.34,fold.x-.52*fold.y)*smoothstep(4.,6.,road.y);
+    float wheel=abs(road.x-.79+.066*fold.z);
+    float track=wash*(.109+.055*fold.y-(.073+.099*scoured)
+                     *(1.-smoothstep(.095,.33+.064*scoured,wheel)));
     land*=clamp(1.+ground*(granular+track+.12*packedSand)+wall*bedding*1.5,.48,1.68);
     #else
     vec2 dxZ=dFdx(uvZ),dyZ=dFdy(uvZ),dxX=dFdx(uvX),dyX=dFdy(uvX);
@@ -838,7 +849,11 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             float wear=(1.-smoothstep(4.,6.,road.x))*smoothstep(.94,.99,topo.y);
             float edge=min(mainDist,sideDist+.54)-.48*drift.y-.68*old.x;
             edge+=clamp(bar*3.3+.74*(broad.b-.49),-.48,.48);
-            float swept=wear*(1.-smoothstep(1.12,3.47,edge));
+            // Individual reaches broaden on fine deposits, then narrow
+            // over hard gravel. Keep the paved edge and its apron clean.
+            float dirt=smoothstep(4.25,6.1,road.y);
+            float reach=dirt*(.62*fold.y+.42*old.z);
+            float swept=wear*(1.-smoothstep(1.12+.56*reach,3.47+reach,edge));
             // Leave short gravel bars on the margins, with gaps and a
             // gradual change of grain size. Keep the original sandy pockets.
             float rim=wear*smoothstep(1.48,2.54,edge)*(1.-smoothstep(2.83,4.38,edge));
@@ -846,7 +861,7 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             chips=mix(chips,1.,.78*gritBar)*(1.-.91*swept);
             packedSand=ground*swept*(1.-.64*loose);
             vec3 paleSand=vec3(1.145,1.018,.844)*(.145+.696*bedTone);
-            paleSand*=1.+.076*old.y+.12*bar+.83*(sand.b-.49);
+            paleSand*=1.+.076*old.y+.12*bar+.83*(sand.b-.49)+.12*reach;
             land=mix(land,paleSand,.78*packedSand);
             // Existing vehicle traces break at grit patches. Use a shallow
             // highlight on the displaced lip and lose the groove at distance.
@@ -865,6 +880,20 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             vec2 crossSlope=vec2(textureLod(roadMap,vec3(lane+stepUV,0.),0.).r,
                                  textureLod(roadMap,vec3(lane+stepUV.yx,0.),0.).r)*8.-mainDist;
             rutSlope=-crossSlope*sign(fresh)*imprint*lip*.45;
+            // Repeated passes leave intermittent shallow twin channels.
+            // Shade the derivative of a 3 cm trough and 1 cm shoulder,
+            // fading the lip as its width falls below a pixel. The two
+            // profiles share a tangent at the crest and sit on the same
+            // wheel paths as the lighter surface marks above.
+            float scourField=.78*old.x+.68*drift.x-.52*fold.y+.42*bar;
+            float cut=dirt*resolved*smoothstep(.095,.39,scourField)*(1.-.68*loose);
+            float span=.12+width+.026*old.y;
+            vec2 r=clamp((abs(fresh)-vec2(.027,span))/vec2(span-.027,.168),0.,1.);
+            vec2 profile=r*r*(3.-2.*r);
+            float ridge=profile.x-profile.y;
+            passes+=cut*(.066*ridge-.128*(1.-profile.x));
+            vec2 slope=6.*r*(1.-r)*vec2(.04/(span-.027),-.01/.168);
+            rutSlope-=crossSlope*sign(fresh)*(4.*cut*(slope.x+slope.y));
         }
         chips*=1.-loose;
         float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;

@@ -6,7 +6,7 @@ import { boundary, parkRings, playableRings, contains, constrain } from '../src/
 const roads = JSON.parse(readFileSync(new URL('../src/roads.json', import.meta.url), 'utf8'))
 const highways = JSON.parse(readFileSync(new URL('../src/highways.json', import.meta.url), 'utf8'))
 
-// Independent check of the distance to every exterior and hole up to 64 m.
+// Independent check of the distance to every playable edge up to 64 m.
 // Group by X so a complete shoulder sweep stays inexpensive.
 const bins = new Map()
 for (const ring of playableRings) {
@@ -36,10 +36,10 @@ function clearance(x, z) {
   return Math.sqrt(best)
 }
 
-test('the survey and playable outlines retain inholdings, detached parcels and the original perimeter', () => {
+test('the survey retains its inholdings while the game covers the original perimeter with no holes', () => {
   for (const [rings, parts, holes, area, length] of [
     [parkRings, 48, 255, 2532667738.744, 1181937.687],
-    [playableRings, 22, 126, 3892000009.446, 845349.848],
+    [playableRings, 3, 0, 3989654696.432, 499401.731],
     [[boundary], 1, 0, 2762852749.966, 219979.337],
   ]) {
     let sum = 0, perimeter = 0, exteriors = 0
@@ -72,12 +72,23 @@ test('new park lands extend beyond the old limits on the north, west and south',
   }
 })
 
-test('holes and surviving edges leave usable land on the correct side', () => {
+test('inholdings, narrow cuts and southern arroyos are open to the vehicle', () => {
+  for (const p of [
+    [-7555.3, -22065.2], [7013.1, -37013.2], [2456.9, -8800.5], [10100, 1190],
+    [30857, 24928], [-9694, -58186], [-9293, -1831], [25136, 36909],
+  ]) {
+    assert.ok(contains(...p))
+    assert.equal(constrain(...p).blocked, false)
+    assert.ok(clearance(...p) > 6)
+  }
+  for (let z = 28900; z <= 37800; z += 20) {
+    for (const x of [25100, 25600, 26000, 26400]) assert.equal(constrain(x, z).blocked, false)
+  }
+})
+
+test('exterior valleys and surviving edges leave usable land on the correct side', () => {
   for (const [name, outside, inside] of [
-    ['western inholding', [-7555.3, -22065.2], [-7349, -24653]],
-    ['Coyote Canyon inholding', [7013.1, -37013.2], [7088, -35652]],
-    ['Shelter Valley inholding', [2456.9, -8800.5], [1751, -8798]],
-    ['S2 at the LiDAR-corrected bend', [10100, 1190], [10100, 1170]],
+    ['open valley east of the gorge', [28800, 33800], [27000, 33800]],
     ['east of SR 86', [68060, -9650], [68000, -9650]],
     ['Superstition Mountain', [62500, 4800], [59823, 3145]],
     ['southeastern tip', [34100, 21900], [34050, 21700]],
@@ -182,10 +193,7 @@ test('every corner and edge resolves in one step, including the original perimet
       assert.ok(contains(hit.x, hit.z))
       assert.equal(constrain(hit.x, hit.z).blocked, false)
       assert.ok(Math.abs(Math.hypot(hit.nx, hit.nz) - 1) < 1e-9)
-      // Six parallel survey edges in the south bound strips much
-      // narrower than a vehicle. Only their ends admit a 3 m radius.
-      const strips = Math.hypot(pos[0] - 30857, pos[1] - 24928) < 5
-      assert.ok(Math.hypot(hit.x - pos[0], hit.z - pos[1]) < (legacy ? 10 : strips ? 95 : 24))
+      assert.ok(Math.hypot(hit.x - pos[0], hit.z - pos[1]) < (legacy ? 10 : 24))
     }
   }
 })

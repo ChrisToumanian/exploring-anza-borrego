@@ -2,6 +2,15 @@
 
 [Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md) · [Sources and credits](sources.md)
 
+## v0.4.1 · January 1, 2027
+
+- Drive and teleport across the dry channels near [Goat Canyon Trestle](https://www.zipfx.net/anzaborrego?start=goat). Closing 126 interior gaps and joining narrow corridors brings the [playable map](boundary.md) to 3,989.65 km². The trestle deck remains scenery.
+- Look south-southwest toward [Lake Cuyamaca](https://www.zipfx.net/anzaborrego?start=cuyamaca) and the surrounding valley from a ridge inside the park. The water lies outside the driving boundary.
+- Unpaved tracks vary in width and color, with occasional shallow wheel ruts. Their shading leaves suspension and grip unchanged.
+- Mountain shading retains the original height precision and filters detail that falls below a pixel. This reduces contour bands on distant hills.
+- [Sand and diesel audio](sound.md) are smoother. Deep sand is about 3 dB quieter, and the upper frequencies in the four moving engine loops hold steadier at constant RPM.
+- The [57-second trailer](trailer.md) opens with the title, shows the map and instruments on Fish Creek Wash, and closes with data credits.
+
 ## v0.4.0 · January 1, 2027
 
 - The [expanded map](park-expansion.md) adds all mapped park parcels, including the land south of S2 and the western hills. Every previously playable area remains. The new total is 3,892 km². Use the map to reach detached areas.

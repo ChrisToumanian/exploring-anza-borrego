@@ -1,6 +1,8 @@
 # Carrizo Gorge by rail
 
-The two markers are **viewpoints** within the game's park boundary. The first shot uses a fixed lens so you can see the curve of the trestle and the position of the freight cars. Driving, zooming or looking around returns to the chase camera. The rail corridor is separate from park lands in the boundary data. The road network, tyre support and vehicle limits are unchanged here.
+The two markers are **viewpoints** within the game's park boundary. The first shot uses a fixed lens so you can see the curve of the trestle and the position of the freight cars. Driving, zooming or looking around returns to the chase camera.
+
+The [playable map](boundary.md) includes the rail corridor and the dry channel through Carrizo Gorge. You can click or drive across the old boundary near the freight cars and the trestle. At the bridge, map travel places the vehicle on the ground beneath the deck. The timbers, rails and freight cars remain scenery. There is no simulated rail crossing on the elevated deck.
 
 | Local preview | Where to look | Driver X, Z |
 | --- | --- | --- |

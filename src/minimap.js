@@ -2,6 +2,7 @@ import {site} from './fold-data.js'
 import {destinations} from './destinations.js'
 import {playableRings} from './boundary.js'
 import parkNames from './park-names.json' with {type:'json'}
+import lakeOutline from './cuyamaca-map.json' with {type:'json'}
 import {mapPointer,width,height,defaultScale,nextScale} from './map-pointer.js'
 import roads from './dirt-paths.js'
 import paved from './highways.json' with {type:'json'}
@@ -108,6 +109,8 @@ const terrainNames=[
   [22198,1821,'West Mesa',true],
   [21708,13474,'Mountain Palm Springs'],
   [18387,3028,'Ironwood Canyon'],
+  // Centred on the western basin of the July 2025 Sentinel-2 footprint.
+  [-10845,52,'Lake Cuyamaca'],
   ...parkNames
 ]
 const {sin,cos,hypot,abs,min,max,round,atan2}=Math
@@ -513,6 +516,13 @@ export function createTrailMap(canvas,heightAt,travel){
     c.globalAlpha=.54
     c.drawImage(current.surface,(current.x-x)/metres-padding,(current.z-z)/metres-padding,bufferWidth,bufferHeight)
     c.globalAlpha=.91
+    if(metres<=100&&abs(x+10845)<mx*metres+600&&abs(z-52)<my*metres+600){
+      c.beginPath()
+      for(const [px,pz] of lakeOutline)c.lineTo(mx+(px-x)/metres,my+(pz-z)/metres)
+      c.closePath()
+      c.fillStyle='#6295aea6'
+      c.fill()
+    }
     const routes=visible(chunks,x,z,metres,active)
     const weight=clamp((12/metres)**.34,.4,1)
     c.textAlign='center'

@@ -3,6 +3,12 @@ uniform vec3 midIndex[18];
 uniform vec4 midRim[18];
 uniform bool outerEnabled;
 
+// Bilinear interpolation commutes with the fixed-point decode, even
+// when neighbours straddle a low-byte carry. Same 2 bytes per post.
+float middleHeight(vec3 at){
+    return dot(textureLod(midDEM,at,0.).rg,vec2(4080.,15.9375))-256.;
+}
+
 // A single point in world space always uses the same four-metre posts.
 // Blend to the regional grid only at the survey limit or a missing tile.
 float middlePage(vec2 p,float d,bool outerBand,out vec3 coord){

@@ -10,6 +10,7 @@ import {driver} from '../src/drive.js'
 import {chase} from '../src/chase.js'
 import {arrival} from '../src/destinations.js'
 import {contains,constrain} from '../src/boundary.js'
+import {mapPoint} from '../src/map-pointer.js'
 
 const pages=new Map()
 function height(x,z){
@@ -60,11 +61,45 @@ test('the upland, western road and sunset starts have stable wheel support',()=>
   }
 })
 
-test('park-side railway looks settle and release to a real four-second drive',()=>{
+test('the full Carrizo alignment and adjacent ground accept driving and map travel',()=>{
+  const points=alignment.flatMap(section=>section.flatMap(row=>row[3]))
+  for(let i=1;i<points.length;i++){
+    const [a,b]=points[i-1],[u,v]=points[i]
+    const steps=Math.max(1,Math.ceil(Math.hypot(a-u,b-v)/5))
+    for(let j=0;j<=steps;j++){
+      const x=a+(u-a)*j/steps,z=b+(v-b)*j/steps
+      for(const offset of [-150,0,150]){
+        const target=mapPoint({x,z,metres:10},.5+offset/3500,.5)
+        assert.ok(target&&Math.abs(target.x-x-offset)<1e-8&&target.z===z)
+        assert.equal(constrain(target.x,target.z).blocked,false)
+        assert.ok(Number.isFinite(height(target.x,target.z)))
+      }
+    }
+  }
+})
+
+test('the truck can cross the old railway exclusion and teleport back onto the crossing',()=>{
+  // The old survey line crossed this open terrain around X 26006.
+  const pose={x:26014,z:26216.3,heading:-Math.PI/2}
+  const sim=driver(pose,height,()=>({track:0}))
+  const input={throttle:.65,steer:0,brake:0,reverse:0}
+  for(let i=0;i<480;i++)sim.step(1/120,input)
+  assert.ok(sim.state.x<26001&&!sim.state.overturned)
+  const click=mapPoint({...pose,metres:.5},.5-14/175,.5)
+  assert.deepEqual(click,{x:26000,z:pose.z})
+  const s=sim.reset({...click,heading:pose.heading})
+  assert.equal(s.x,click.x)
+  assert.equal(s.z,click.z)
+  assert.ok(!s.airborne&&!s.overturned&&Number.isFinite(s.y))
+})
+
+test('railway viewpoints settle and release to a real four-second drive',()=>{
   for(const [key] of railStops){
     const pose=arrival(key),[x,y,z,a,b,c,fov]=railLooks[key]
     assert.ok(contains(x,z))
-    assert.ok(!contains(a,c))
+    assert.ok(contains(a,c))
+    assert.deepEqual(mapPoint({x:a,z:c,metres:10},.5,.5),{x:a,z:c})
+    assert.equal(constrain(a,c,3).blocked,false)
     assert.equal(constrain(pose.x,pose.z,3).blocked,false)
     assert.ok(y-height(x,z)>3)
     const sim=driver(pose,height,()=>({track:0}))

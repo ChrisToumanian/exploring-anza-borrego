@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import {createSoil} from './soil.js'
 import {loadPlaya} from './playa.js'
 import {loadDunes} from './dunes.js'
+import {loadCuyamaca,writeCuyamaca} from './cuyamaca.js'
 import {midrange} from './midrange.js'
 import {heightReader} from './height-reader.js'
 import {tileSize as size,sameLocalGround,drivingWindow} from './land-window.js'
@@ -90,11 +91,12 @@ async function materialArray(width,height,names){
   return repeat(new THREE.DataArrayTexture(buffer,width,height,names.length))
 }
 async function materials(){
-  const [aggregate,rock,rills]=await Promise.all([
+  const [aggregate,rock,rills,lake]=await Promise.all([
     materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']),
     materialArray(3072,960,['fish_creek','shelves','tower','west-bank']),
-    loadImage('materials/rills.webp')
+    loadImage('materials/rills.webp'),loadCuyamaca(base)
   ])
+  writeCuyamaca(rock.image,lake)
   // All sixteen texture bindings are already in use. Store the two slope
   // components and signed cavity term in unused aggregate alpha channels.
   const sheet=document.createElement('canvas')

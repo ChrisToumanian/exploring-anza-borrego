@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import test from 'node:test'
 import {inflateSync} from 'node:zlib'
-import {DataUtils,MathUtils} from 'three'
+import {MathUtils} from 'three'
 import sharp from 'sharp'
 import {constrain,contains} from '../src/boundary.js'
 import {unpack} from '../src/decode.js'
@@ -41,7 +41,7 @@ test('the optional 64 m shore and fallback keep both axes aligned in the shared 
   const m=midrange(assert.fail,[],assert.fail,[])
   const playa=new Uint8Array(512*342)
   const side=m.uniforms.midDEM.value.image.width
-  const metres=(i,j)=>DataUtils.fromHalfFloat(m.uniforms.midDEM.value.image.data[9*side*side+i*side+j])
+  const metres=(i,j)=>4*(m.uniforms.midDEM.value.image.data[2*(9*side*side+i*side+j)]-128)
   m.masks(horizon,playa,mask)
   for(let i=0;i<w;i+=5)for(let j=0;j<d;j+=7)assert.equal(metres(i,j),(fine[j*w+i]-128)*4)
   assert.ok(metres((42624-x0)/step,(-43776-z0)/step)>0)

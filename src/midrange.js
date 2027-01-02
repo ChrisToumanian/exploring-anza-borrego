@@ -3,7 +3,7 @@ import {coarseShore,shoreGrid} from './salton.js'
 import manifest from './mid-manifest.json' with {type:'json'}
 import outerManifest from './outer-manifest.json' with {type:'json'}
 
-const side=1025,count=side*side
+const side=1025,count=side*side*2
 const key=(x,z)=>x+'_'+z
 const slot=(x,z)=>(x%3+3)%3+3*((z%3+3)%3)
 const order=[[0,0],[0,1],[1,0],[-1,0],[0,-1],[1,1],[-1,1],[1,-1],[-1,-1]]
@@ -25,7 +25,7 @@ export function midrange(decode,tiles=manifest,report=console.warn,outer=outerMa
     const far=level>=2
     if(texture&&far===uniforms.outerEnabled.value)return
     const depth=far?19:10
-    const next=new Uint16Array(depth*count)
+    const next=new Uint8Array(depth*count)
     if(texture){
       // Preserve the near pages and masks. Toggling the pause slider
       // doesn't touch these until the player actually resumes.
@@ -36,8 +36,8 @@ export function midrange(decode,tiles=manifest,report=console.warn,outer=outerMa
     }
     data=next
     texture=new T.DataArrayTexture(data,side,side,depth)
-    texture.format=T.RedFormat
-    texture.type=T.HalfFloatType
+    texture.format=T.RGFormat
+    texture.type=T.UnsignedByteType
     texture.minFilter=texture.magFilter=T.LinearFilter
     texture.needsUpdate=true
     if(uniforms.midDEM.value)for(let i=0;i<10;i++){
@@ -49,17 +49,16 @@ export function midrange(decode,tiles=manifest,report=console.warn,outer=outerMa
   setQuality(0)
   function masks(horizon,playa,shore,dunes){
     // Transposing the 64 m shoreline leaves 343 complete rows for Clark.
-    // Store signed metres directly, positive inside open water.
+    // Masks occupy R in layer 9. Preserve their original byte values.
     const {w,d}=shoreGrid
     const metres=shore??coarseShore(horizon)
-    const half=T.DataUtils.toHalfFloat
     for(let j=0;j<d;j++)for(let i=0;i<w;i++){
-      data[9*count+i*side+j]=half((metres[j*w+i]-128)*4)
+      data[9*count+2*(i*side+j)]=metres[j*w+i]
     }
     for(let j=0;j<342;j++)for(let i=0;i<512;i++){
-      data[9*count+(w+j)*side+i]=half(playa[j*512+i]/255)
+      data[9*count+2*((w+j)*side+i)]=playa[j*512+i]
     }
-    dunes?.write(data.subarray(9*count,10*count),side,half)
+    dunes?.write(data.subarray(9*count,10*count),side)
     texture.addLayerUpdate(9)
     texture.needsUpdate=true
   }

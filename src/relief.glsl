@@ -70,9 +70,9 @@ float elevation(vec2 p) {
         if(d>590.&&d<7980.){
             vec3 at;
             float w=middlePage(p,d,true,at);
-            if(w>0.)h=mix(h,textureLod(midDEM,at,0.).r,w);
+            if(w>0.)h=mix(h,middleHeight(at),w);
             w=middlePage(p,d,false,at);
-            if(w>0.)h=mix(h,textureLod(midDEM,at,0.).r,w);
+            if(w>0.)h=mix(h,middleHeight(at),w);
         }
         if(d>=992.)h=lakeHeight(p,h);
     }

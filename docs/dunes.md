@@ -22,7 +22,7 @@ The area column sums the fractional mask weights times cell area. These are esti
 * On each mapped deposit, slopes with an upward normal component of 0.9 or more preserve the full mask. Steeper surfaces feather down to zero at 0.76. Small variations in local softness and a 12% reduction on tracks keep loose material on the main climb. The renderer uses the same grid for warm fine grains, partly wind-rippled in close views. Traffic reduces the ripple relief.
 * In washes across the region, [the soil sampler](../src/soil.js) searches for banks across four directions at about 47 m. It admits lower banks and shallower deposits around the denser pockets. The gently sloping channel floor, bench rejection and 38% track compaction still apply. [The vertex shader](../src/soil.glsl) follows the same spatial pattern.
 * Asphalt excludes soft sand. The [Clark Dry Lake](../src/playa.js) mask suppresses deposits on the hardpan. A missing dune file leaves the channel simulation available.
-* The compressed 101,548-byte grid shares an existing half-float texture layer with the shoreline and dry lake, without a new sampler or texture allocation. The physics lookup uses unquantized bilinear weights on the same byte samples.
+* The compressed 101,548-byte grid shares an existing two-channel byte texture layer with the shoreline and dry lake, without a new sampler or texture allocation. The physics lookup uses unquantized bilinear weights on the same byte samples.
 
 ## Occasional deeper pockets
 
@@ -41,4 +41,4 @@ python scripts/dunes.py
 node --test tests/dunes.test.js tests/soil.test.js tests/playa.test.js tests/paved-drive.test.js tests/soil-drive.test.js
 ```
 
-At X 28684 on the 1 m D24 page, Z −19255 to −19383 gains 26.69 m. With full dirt-track compaction, the 129 samples average 0.749 softness and range from 0.588 to 0.819. The channel-only calculation returns zero along the same section. The tests also compare bilinear half-float texture samples with CPU tyre lookups, check the rock shoulders and verify that changing quality preserves the three shared geographic masks.
+At X 28684 on the 1 m D24 page, Z −19255 to −19383 gains 26.69 m. With full dirt-track compaction, the 129 samples average 0.749 softness and range from 0.588 to 0.819. The channel-only calculation returns zero along the same section. The tests also compare bilinear texture samples with CPU tyre lookups, check the rock shoulders and verify that changing quality preserves the three shared geographic masks.

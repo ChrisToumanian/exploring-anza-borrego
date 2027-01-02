@@ -1,6 +1,6 @@
 # Driving limits, highways and wash tracks
 
-The driving area covers **3,892.00 km²**. It combines the entire previous game area, all mapped parts of Anza-Borrego Desert State Park and narrow connections along selected roads. This preserves Fish Creek, Ocotillo Wells, Fonts Point, Clark Dry Lake, Galleta Meadows and Superstition Mountain. Game limits do not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
+The driving area covers **3,989.65 km²**. It combines the previous game area, all mapped parts of Anza-Borrego Desert State Park, road connections and the intervening gaps. You can cross the dry channels around Goat Canyon Trestle and the freight cars without encountering an interior boundary. Game limits do not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
 
 ## Park boundary and playable ground
 
@@ -13,13 +13,18 @@ The [park builder](../scripts/park_boundary.py) requests the native Esri rings o
 | Earlier driving area | 2,762.853 | 1 | 0 | 219.979 |
 | State Parks unit 622 alone | 2,532.668 | 48 | 255 | 1,181.938 |
 | Union before road links | 3,889.249 | 22 | 122 | 794.094 |
-| Playable union | 3,892.000 | 22 | 126 | 845.350 |
+| First expansion with road links | 3,892.000 | 22 | 126 | 845.350 |
+| Playable area after closing gaps | 3,989.655 | 3 | 0 | 499.402 |
 
 The road links add 2.75 km² beyond that union. A 45.25 m radius follows the added highway traces, allowing for the lateral shift of the fitted bends. Four short Coyote Canyon access sections use 10 m on either side to bridge gaps in the park outline. These traces derive from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The overlay preserves connected parts of the earlier driving area even where the park has holes. Detached parcels can be selected on the map where a vehicle fits.
 
 [The runtime](../src/boundary.js) exports `parkRings` for the state unit, `playableRings` for all driving limits and `boundary` for tools checking the earlier terrain. These are unclosed loops of world-metre pairs. Close each separately and use even-odd fill on the map. Exterior loops have positive signed XZ area. The [shipped data](../src/park-boundary-data.js) stores integer deltas in 0.1 mm units to keep intersections stable. The builder checks each decoded shape against the unrounded union in both directions within one such unit. That encoding precision exceeds the survey accuracy.
 
-Membership checks use horizontal strips and test all loops crossing the sample row. A vehicle centre requires 3 m clearance from the nearest edge, including hole walls. At corners the solver checks offset lines and circular arcs against neighboring edges. Very thin parcels can appear on the map without enough room to set down a vehicle. For example, several parallel survey lines near (30857, 24928) run for about 183 m and leave less than a vehicle diameter between them. Map travel declines blocked points instead of snapping a click to another parcel.
+### Connecting the rail corridor and filling gaps
+
+The first expansion followed parcel boundaries through 126 interior exclusions. Filling those adds 80.76 km², but some cuts connect to the outer edge. The builder uses a 125 m disk to find long channels and adjoining parcels, keeping only additions to the existing area. It fills any newly enclosed holes and preserves short outside corners. South of the trestle the gorge widens. Here a second pass uses a 512 m disk and keeps only the notch containing (26000, 31000). The wider valley east of the gorge remains outside. The two passes together with the interior fill add 97.65 km². The original survey, geographic extremes and previous playable area remain intact.
+
+The minimap shades the resulting three outlines. Map travel and driving use the same 3 m vehicle clearance at the exterior edges. Membership checks use horizontal strips and test all loops crossing the sample row. At corners the solver checks offset lines and circular arcs against neighboring edges. Map travel declines blocked points instead of snapping a click to another parcel.
 
 ## Geographic limits
 
@@ -80,7 +85,7 @@ node scripts/openings.mjs
 node --test tests/boundary.test.js tests/highway-curves.test.js
 ```
 
-The preview establishes the road corridors. The park builder combines them with the previous area and park, writes the compressed JS and saves `park.json`, `areas.json` and `playable.json` under `.cache/park-borders` in world metres. The last road pass uses the decoded playable shape to clip tracks and check clearance along complete highway segments. Tests check both shoulders at up to 50 m intervals, every corner and edge midpoint, independent clearance from holes, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.
+The preview establishes the road corridors. The park builder combines them with the previous area and park, writes the compressed JS and saves `park.json`, `areas.json`, `linked.json` and `playable.json` under `.cache/park-borders` in world metres. The last two files give the playable outlines before and after closing gaps. The last road pass uses the decoded playable shape to clip tracks and check clearance along complete highway segments. Tests check both shoulders at up to 50 m intervals, every corner and edge midpoint, driving and map travel along the old rail exclusion, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.
 
 ### Galleta Meadows extension
 

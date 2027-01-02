@@ -34,6 +34,14 @@ async function engineBank(context,output){
   return bank
 }
 
+export function tyreGain(s,paved){
+  if(s.airborne)return 0
+  const roll=Math.min(1,Math.abs(s.speed)*.12)*(.07+Math.min(.18,s.rough*.26)+.08*s.brake)
+  // Soil softness averages all four contact patches. Fade out 3 dB of
+  // gravel hiss in loose sand, including the wheelspin contribution.
+  return (roll+.125*s.slip)*(1-.9*clamp(paved))*(1-.29*clamp(s.softness??0))
+}
+
 export function driveSound(){
   let context,master,gain,gravel,impact,wind,filter
   let audible=false,bank=[]
@@ -104,8 +112,7 @@ export function driveSound(){
     gain.gain.setTargetAtTime(.57+.52*load+.16*clamp(a*.11),t,.08)
     filter.frequency.setTargetAtTime(1800+rpm*.55+load*3000,t,.09)
     impact.setTargetAtTime((s.landing??0)**2*.92,t,.02)
-    const tyre=Math.min(1,a*.12)*(.07+Math.min(.18,s.rough*.26)+.08*s.brake)+.125*s.slip
-    gravel.setTargetAtTime(s.airborne?0:tyre*(1-.9*clamp(paved)),t,.055)
+    gravel.setTargetAtTime(tyreGain(s,paved),t,.055+.05*clamp(s.softness??0))
     wind.setTargetAtTime(.013+.00045*a*a,t,.1)
   }
   update.mute=mute

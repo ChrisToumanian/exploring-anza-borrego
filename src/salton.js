@@ -77,7 +77,7 @@ export const basinField=`
     }
     float shoreMetres(vec2 p){
       vec2 uv=(p-vec2(${shoreGrid.x}.,${shoreGrid.z}.))/${shoreGrid.step}.+.5;
-      return textureLod(midDEM,vec3(uv.yx/1025.,9.),0.).r;
+      return textureLod(midDEM,vec3(uv.yx/1025.,9.),0.).r*1020.-512.;
     }
     float lakeHeight(vec2 p,float h){
       // Adjacent 3DEP surveys retain two older water levels. Lower only

@@ -1,11 +1,27 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {setImmediate as flushed} from 'node:timers/promises'
-import {DataUtils,HalfFloatType,RedFormat} from 'three'
+import {UnsignedByteType,RGFormat} from 'three'
 import {midrange} from '../src/midrange.js'
+import {unpack} from '../src/decode.js'
 
-const side=1025,count=side*side
-const page=(n=1)=>new Uint16Array(count).fill(n)
+const side=1025,count=2*side*side
+const page=(n=1)=>new Uint8Array(count).fill(n)
+test('mountain normals retain sixteenth-metre steps across 16 m boundaries above 2 km',()=>{
+  // An inclined plane through a byte carry at 2048 m.
+  const base=16*(2048+256)-1
+  const grid=Uint8Array.of(base&255,1,2,0,base>>8,0,0,0)
+  const bytes=unpack(grid,2,true)
+  const at=(k,c)=>bytes[2*k+c]/255
+  const plane=unpack(grid,2)
+  assert.equal(bytes.byteLength,8)
+  assert.deepEqual([...plane],[2047.9375,2048,2048.0625,2048.125])
+  for(const u of [0,.125,.3,.5,.875,1])for(const v of [0,.2,.75,1]){
+    const filtered=c=>(1-v)*((1-u)*at(0,c)+u*at(1,c))+v*((1-u)*at(2,c)+u*at(3,c))
+    const interpolated=4080*filtered(0)+15.9375*filtered(1)-256
+    assert.ok(Math.abs(interpolated-(plane[0]+(u+2*v)/16))<1e-8)
+  }
+})
 const grid=[]
 for(let z=-2;z<=0;z++)for(let x=-1;x<=2;x++)grid.push([x,z])
 async function drain(m,x,z){
@@ -29,8 +45,8 @@ test('one layer submission per render, six shared tiles on a straight crossing',
     return page(requests.length)
   },grid,assert.fail,grid)
   const {midDEM,midIndex,midRim}=m.uniforms
-  assert.equal(midDEM.value.type,HalfFloatType)
-  assert.equal(midDEM.value.format,RedFormat)
+  assert.equal(midDEM.value.type,UnsignedByteType)
+  assert.equal(midDEM.value.format,RGFormat)
   const uploads=await drain(m,4095,-30)
   assert.equal(requests[0],'mid/0_-1')
   assert.deepEqual(uploads.slice().sort(),[0,1,2,3,4,5,6,7,8])
@@ -102,8 +118,8 @@ test('changing quality preserves the 4 m tiles and combined masks and frees the 
   assert.equal(midDEM.value.image.depth,10)
   const a=midDEM.value.image.data
   assert.equal(a[0],43)
-  assert.equal(a[count*9],DataUtils.toHalfFloat(48))
-  assert.equal(a[count*9+682*side],DataUtils.toHalfFloat(1))
+  assert.equal(a[count*9],140)
+  assert.equal(a[count*9+2*682*side],255)
   assert.deepEqual(names,['mid/0_0','outer/0_0'])
   m.dispose()
 })

@@ -2,7 +2,6 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
-import {DataUtils} from 'three'
 import sharp from 'sharp'
 import {clarkBed} from '../src/playa.js'
 import {createSoil} from '../src/soil.js'
@@ -30,9 +29,9 @@ test('the visual mask and wheel sampler agree, including along the shore mask pa
   const shore=inflateSync(readFileSync('public/land/shore.bin'))
   m.masks(null,mask,shore)
   const data=m.uniforms.midDEM.value.image.data
-  const get=(i,j)=>DataUtils.fromHalfFloat(data[(9*1025+shoreGrid.w+j)*1025+i])
+  const get=(i,j)=>data[2*((9*1025+shoreGrid.w+j)*1025+i)]/255
   for(let i=0;i<512;i+=7){
-    assert.equal(get(i,-1),4*(shore[i*shoreGrid.w+shoreGrid.w-1]-128))
+    assert.equal(get(i,-1),shore[i*shoreGrid.w+shoreGrid.w-1]/255)
     for(let j=0;j<=341;j+=5){
       assert.ok(Math.abs(get(i,j)-at(14336+i*12,-40960+j*12))<.0005)
     }

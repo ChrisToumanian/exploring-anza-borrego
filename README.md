@@ -66,7 +66,7 @@ The [close-up rock study](docs/cliff-detail.md) includes five camera positions a
 
 ## World and limits
 
-The [park expansion](docs/park-expansion.md) covers [3,892 km²](docs/boundary.md). It adds the mapped park parcels and highway connections while keeping the earlier driving area, including Borrego Springs, Ocotillo Wells and Truckhaven. Visit the [sunset overlook](https://www.zipfx.net/anzaborrego?start=sunset), the [Goat Canyon Trestle](https://www.zipfx.net/anzaborrego?start=goat) or the [overturned boxcars](https://www.zipfx.net/anzaborrego?start=boxcars).
+The [park expansion](docs/park-expansion.md) covers [3,989.65 km²](docs/boundary.md). It adds the mapped park parcels and highway connections while keeping the earlier driving area, including Borrego Springs, Ocotillo Wells and Truckhaven. Visit the [Lake Cuyamaca overlook](https://www.zipfx.net/anzaborrego?start=cuyamaca), the [sunset overlook](https://www.zipfx.net/anzaborrego?start=sunset), the [Goat Canyon Trestle](https://www.zipfx.net/anzaborrego?start=goat) or the [overturned boxcars](https://www.zipfx.net/anzaborrego?start=boxcars).
 
 The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [sand deposits](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). Landmark placement, rock detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
 

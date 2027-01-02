@@ -54,6 +54,8 @@ export function arrival(key){
   // Panorama from the ridge south of Heart Attack Hill. Let the ordinary
   // chase camera ease back into place when the driver leaves the overlook.
   if(key==='sunset')return {x:15401,z:-6546,heading:-.20,view:{look:1.15,pitch:.247,distance:9.65},anticline:false}
+  // View the reservoir from the ridge inside the western park edge.
+  if(key==='cuyamaca')return {x:-10392,z:-768,heading:-2.85,view:{pitch:.239,distance:10.9},anticline:false}
   // Direct starts on surveyed routes with existing road labels.
   if(key==='sunrise')return {x:-4504.786,z:2287.263,heading:-.307,view:{pitch:.21,distance:10.2},anticline:false}
   if(key==='coyote')return {x:-11901.09,z:-55480.79,heading:2.288,view:{pitch:.23,distance:10.8},anticline:false}

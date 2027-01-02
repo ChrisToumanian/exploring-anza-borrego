@@ -1,6 +1,5 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {DataUtils} from 'three'
 import {midrange} from '../src/midrange.js'
 import {shoreGrid} from '../src/salton.js'
 import {readFileSync} from 'node:fs'
@@ -91,8 +90,8 @@ test('bilinear shared texture agrees with tyre masks without touching Clark or S
   for(const quality of [0,3,1]){
     atlas.setQuality(quality)
     const texels=atlas.uniforms.midDEM.value.image.data
-    const value=(u,v)=>DataUtils.fromHalfFloat(texels[9*s*s+v*s+u])
-    for(let v=0;v<w;v++)assert.equal(value(d-1,v),64)
+    const value=(u,v)=>texels[2*(9*s*s+v*s+u)]/255
+    for(let v=0;v<w;v++)assert.equal(value(d-1,v),144/255)
     for(let v=w;v<w+342;v++)assert.equal(value(511,v),1)
     for(const f of fields){
       assert.ok(f.u+f.w<=s&&f.v+f.h<=s)

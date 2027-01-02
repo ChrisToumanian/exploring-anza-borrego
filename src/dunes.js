@@ -22,10 +22,10 @@ export function duneField(bytes) {
     }
     return 0
   }
-  function write(data,side,half){
+  function write(data,side){
     for(const f of maps)for(let j=0;j<f.h;j++){
       const start=(f.v+j)*side+f.u
-      for(let i=0;i<f.w;i++)data[start+i]=half(bytes[f.start+j*f.w+i]/255)
+      for(let i=0;i<f.w;i++)data[2*(start+i)]=bytes[f.start+j*f.w+i]
     }
   }
   return {at,write}

@@ -10,6 +10,7 @@ import stone from './bedrock.glsl?raw'
 import {sunset,terrainSun} from './light.js'
 import {curvature,horizonMaterial,valleyAir,basinField,shoreLight,lakeUniforms,shoreGrid} from './salton.js'
 import sunlight from './sunlight.glsl?raw'
+import cuyamaca from './cuyamaca.glsl?raw'
 import heights from './relief.glsl?raw'
 import middle from './midrange.glsl?raw'
 import soil from './soil.glsl?raw'
@@ -390,7 +391,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         #include <opaque_fragment>
       `)
       .replace('#include <fog_fragment>','')
-      .replace('#include <common>',basinField+shoreLight+valleyAir+'\n#include <common>')
+      .replace('#include <common>',basinField+shoreLight+valleyAir+cuyamaca+'\n#include <common>')
       .replace('#include <tonemapping_fragment>',`
         vec3 ray=vGround-cameraPosition;
         float range=length(ray);
@@ -400,7 +401,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         // atmospheric scattering when a fragment has invalid radiance.
         if(any(greaterThanEqual(floatBitsToUint(abs(gl_FragColor.rgb)),uvec3(0x7f800000u))))
           gl_FragColor.rgb=vec3(.18,.135,.11);
-        vec3 air=valleyAir(gl_FragColor.rgb,range,forwardGlow,vGround.y);
+        vec3 landscape=cuyamacaLight(gl_FragColor.rgb,vGround.xz,ray/range,range);
+        vec3 air=valleyAir(landscape,range,forwardGlow,vGround.y);
         gl_FragColor.rgb=shoreLight(air,vGround.xz,ray/range,range,satellite);
         #include <tonemapping_fragment>
       `)

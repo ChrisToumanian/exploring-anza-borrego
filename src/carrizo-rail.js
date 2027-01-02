@@ -254,9 +254,8 @@ function span(group,row,materials,heightAt,near){
   }
 }
 
-// The track runs through a separate railway right of way. Keep all driving
-// and camera limits on the park side. A rail deck never raises a tyre probe
-// from the canyon floor, and there is no artificial road cut up to the cars.
+// The railway and the gorge share one playable area. Rail decks remain
+// scenery so a tyre probe on the canyon floor stays on the terrain.
 export function carrizoRail(scene,heightAt){
   let materials
   const live=new Map()
