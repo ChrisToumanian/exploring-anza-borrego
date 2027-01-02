@@ -26,7 +26,7 @@ function lines(){
       tracks.push({x:28339.33,z:17815.37,a:x,b:z})
     }
     const divided=r.name==='State Route 86'
-    let split=r===fork,s=0
+    let split=r===fork||!!r.oneway||!!r.circle,s=0
     for(let i=1;i<r.points.length;i++){
       const [a,b]=r.points[i]
       if(!isPaved)list.push({x,z,a,b})

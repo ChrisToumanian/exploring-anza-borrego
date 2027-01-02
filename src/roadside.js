@@ -8,6 +8,8 @@ import {roadClearance} from './road-clearance.js'
 // not a catalogue of individual sign positions. 86 follows OSM one-way order.
 const routes={
   'State Route 78':'78', 'State Route 86':'86',
+  'San Felipe Road':'S2', 'Montezuma Valley Road':'S22',
+  'Yaqui Pass Road':'S3', 'Sunrise Highway':'S1',
   'Great Southern Overland Stage Route':'S2', 'Sweeney Pass Road':'S2', 'Imperial Highway':'S2',
   'Borrego Salton Sea Way':'S22', 'Borrego Salton Seaway':'S22', 'Split Mountain Road':'Split'
 }
@@ -101,9 +103,12 @@ export function roadFurniture(paved=highways,dirt=tracks){
     const signs=[]
     // Junction warning on the approach, confirmation after the turn.
     const gates={
-      '78':[[30883,-17614,'Split'],[56772,-15813,'86'],[-1042,-12138,'S2']],
+      '78':[[30883,-17614,'Split'],[56772,-15813,'86'],[-1042,-12138,'S2'],[-626,-12336,'S2'],[7826,-16495,'S3']],
       '86':[[56802,-15814,'78'],[46441,-32703,'S22']],
-      Split:[[30883,-17614,'78']],S22:[[46441,-32703,'86']],S2:[[-1042,-12138,'78']]
+      Split:[[30883,-17614,'78']],
+      S22:[[46441,-32703,'86'],[-13171,-25721,'S2']],
+      S2:[[-1042,-12138,'78'],[-626,-12336,'78'],[-13171,-25721,'S22']],
+      S3:[[7826,-16495,'78']],S1:[]
     }
     for(const [gx,gz,crossing] of gates[route]){
       let k=0,best=Infinity
@@ -161,8 +166,8 @@ const ca=[[.014,.07],[.18,.025],[.50,0],[.82,.025],[.986,.07],[1,.33],[.98,.5],
 const county=[[.015,.2],[.5,0],[.985,.2],[.985,.96],[.94,1],[.06,1],[.015,.96]]
 const rect=[[0,0],[1,0],[1,1],[0,1]]
 const cards={}
-for(const [i,route] of ['78','86','S2','S22','S2i','S22i'].entries())
-  cards[route]=[8+i*168,8,152,152,i<2?ca:county]
+for(const [i,route] of ['78','86','S2','S22','S2i','S22i','S1','S3'].entries())
+  cards[route]=[7+i*128,8,114,152,i<2?ca:county]
 for(const [i,word] of ['NORTH','SOUTH','EAST','WEST'].entries())
   cards[word]=[8+i*249,180,228,76,rect]
 cards.JCT=[807,409,135,65,rect]

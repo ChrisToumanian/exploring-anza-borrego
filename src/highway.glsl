@@ -12,14 +12,14 @@ float roadLine(float offset,float halfWidth,float aa){
 }
 vec4 highway(vec2 p,vec2 dx,vec2 dz,float pixel,float d){
     ivec2 cell=ivec2(floor(p/64.));
-    ivec2 page=(cell>>3)+ivec2(4,84);
-    if(any(lessThan(page,ivec2(0)))||any(greaterThanEqual(page,ivec2(144,128))))return vec4(0.);
-    int square=roadWord(page.x+144*page.y);
+    ivec2 page=(cell>>3)+ivec2(32,84);
+    if(any(lessThan(page,ivec2(0)))||any(greaterThanEqual(page,ivec2(176,128))))return vec4(0.);
+    int square=roadWord(page.x+176*page.y);
     if(square==0)return vec4(0.);
-    int entry=roadWord(18432+64*(square-1)+(cell.x&7)+8*(cell.y&7));
+    int entry=roadWord(22528+64*(square-1)+(cell.x&7)+8*(cell.y&7));
     if(entry==0)return vec4(0.);
-    int first=65536+6*(entry-1);
-    int count=roadWord(first+4)&63;
+    int first=81920+6*(entry-1);
+    int count=roadWord(first+4)&255;
     vec2 q=p-64.*vec2(cell)+224.;
     float best=144.,along=0.,len=0.,side=0.;
     int hit=0;
@@ -43,7 +43,7 @@ vec4 highway(vec2 p,vec2 dx,vec2 dz,float pixel,float d){
         }
     }
     if(hit==0)return vec4(0.);
-    int meta=roadWord(hit+4),kind=(meta>>6)&3;
+    int gaps=roadWord(hit+5),kind=gaps&3;
     // Project the pixel onto the road normal. At a shallow viewing angle
     // a pixel spans many metres along the road but only centimetres across.
     vec2 across=vec2(dot(dx,lateral),dot(dz,lateral));
@@ -55,15 +55,14 @@ vec4 highway(vec2 p,vec2 dx,vec2 dz,float pixel,float d){
     if(coverage<.001)return vec4(0.);
     vec3 tar=vec3(.086,.084,.082);
     if(d<1850.&&r<5.8){
-        int gaps=roadWord(hit+5);
-        if(along>=float(gaps&255)/32.&&len-along>=float(gaps>>8)/32.){
+        if(along>=float((gaps>>2)&127)/16.&&len-along>=float(gaps>>9)/16.){
             // Keep the measured dash phase through a cell or page change.
             // Resolve an entire dash period to its painted fraction at grazing angles.
             float divider=0.;
             if(kind==0){
                 divider=roadLine(r-.13,.058,aa)+roadLine(r+.13,.058,aa);
             }else if(kind>=2){
-                float station=along+float(meta>>8)*(14.6304/255.);
+                float station=along+float(roadWord(hit+4)>>8)*(14.6304/255.);
                 vec2 tangent=vec2(lateral.y,-lateral.x);
                 float extent=length(vec2(dot(dx,tangent),dot(dz,tangent)));
                 float dash=roadLine(mod(station+5.4864,14.6304)-7.3152,1.8288,max(.1,.5*extent));

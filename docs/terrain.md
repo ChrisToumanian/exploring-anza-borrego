@@ -2,7 +2,7 @@
 
 The game ships with its terrain, aerial images, surface textures and sky. For local play, run `npm ci` and `npm run dev` from the repository root, then open [the local game](http://127.0.0.1:5178/). The browser streams files from the game server. It needs no GIS account, map API or original photo archive.
 
-The [coverage audit](terrain-audit.md) records measurements across the full 795.56 km² driving area. The [boundary notes](boundary.md) explain how the road limits and eastern sketch were aligned.
+The [original coverage audit](terrain-audit.md) records measurements for the first 795.56 km². The [park expansion](park-expansion.md) describes the current terrain and [boundary notes](boundary.md) explain how the park outline, road corridors and earlier driving area fit together.
 
 ## Source data and credits
 

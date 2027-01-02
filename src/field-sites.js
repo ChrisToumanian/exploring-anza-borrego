@@ -5,6 +5,7 @@ import {historySites} from './history-sites.js'
 import {ocotilloLandmarks} from './ocotillo-landmarks.js'
 import {skyArt} from './meadows.js'
 import {clarkShack} from './clark-shack.js'
+import {carrizoRail} from './carrizo-rail.js'
 
 // All landing paths load the same nearby features before seating the wheels.
 export function fieldSites(scene,heightAt){
@@ -15,6 +16,7 @@ export function fieldSites(scene,heightAt){
   const east=ocotilloLandmarks(scene,heightAt)
   const art=skyArt(scene,heightAt)
   const shack=clarkShack(scene,heightAt)
+  const rail=carrizoRail(scene,heightAt)
   function update(x,z,changed=false,dt=0){
     cliffs(x,z,changed)
     palms(x,z,changed)
@@ -22,6 +24,7 @@ export function fieldSites(scene,heightAt){
     history(x,z,changed)
     art(x,z,changed)
     shack(x,z,changed)
+    rail(x,z,changed)
     return east(x,z,changed,dt)
   }
   update.prepare=(desert,aggregate)=>{

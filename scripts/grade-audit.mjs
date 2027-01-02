@@ -1,5 +1,5 @@
 // Offline measurements from the same decoded height arrays as the vehicle.
-// Sample all nine mapped centre lines at <= 1 m and audit touched tile seams.
+// Sample every mapped centre line at <= 1 m and audit touched tile seams.
 import {readFileSync} from 'node:fs'
 import {inflateSync} from 'node:zlib'
 import assert from 'node:assert/strict'

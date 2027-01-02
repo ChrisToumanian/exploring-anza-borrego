@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {DataTexture,PMREMGenerator,Scene,WebGLRenderTarget} from 'three'
 import {HDRLoader} from 'three/addons/loaders/HDRLoader.js'
-import {light,sunsetAtlas,sunsetAngle} from '../src/light.js'
+import {light,sunsetAtlas,sunsetAngle,sunsetAir} from '../src/light.js'
+import {shoreLight} from '../src/salton.js'
 
 test('the Low sky files decode as finite 1024 × 512 linear HDR panoramas',()=>{
   for(const name of ['sunset','sky']){
@@ -32,6 +33,19 @@ function fixture(t){
   t.after(()=>{sunsetAtlas.value=null})
   return {scene,files,releases}
 }
+
+test('the dome and lake use the same horizon response with just the two sky samples',async t=>{
+  const {scene}=fixture(t)
+  const illuminate=await light(scene,{},undefined,0)
+  const dome=scene.getObjectByName('Fixed sunset').material
+  assert.ok(shoreLight.includes(sunsetAir))
+  assert.match(shoreLight,/lowSky\(textureLod\(lakeSky,uv/)
+  assert.ok(dome.fragmentShader.includes(sunsetAir))
+  assert.match(dome.fragmentShader,/lowSky\(texture2D\(atlas,uv/)
+  assert.equal(dome.fragmentShader.match(/texture2D\(/g).length,2)
+  await illuminate.setQuality(3)
+  assert.equal(scene.getObjectByName('Fixed sunset').material,dome)
+})
 
 test('Low promotes both sky textures and filtered lighting once after a higher preset is requested',async t=>{
   const {scene,files,releases}=fixture(t)

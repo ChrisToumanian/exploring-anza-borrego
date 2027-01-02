@@ -1,15 +1,30 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import { boundary, contains, constrain } from '../src/boundary.js'
+import { boundary, parkRings, playableRings, contains, constrain } from '../src/boundary.js'
 
 const roads = JSON.parse(readFileSync(new URL('../src/roads.json', import.meta.url), 'utf8'))
 const highways = JSON.parse(readFileSync(new URL('../src/highways.json', import.meta.url), 'utf8'))
 
+// Independent check of the distance to every exterior and hole up to 64 m.
+// Group by X so a complete shoulder sweep stays inexpensive.
+const bins = new Map()
+for (const ring of playableRings) {
+  let a = ring.at(-1)
+  for (const b of ring) {
+    const lo = Math.floor((Math.min(a[0], b[0]) - 64) / 256)
+    const hi = Math.floor((Math.max(a[0], b[0]) + 64) / 256)
+    for (let i = lo; i <= hi; i++) {
+      if (!bins.has(i)) bins.set(i, [])
+      bins.get(i).push([a, b])
+    }
+    a = b
+  }
+}
 function clearance(x, z) {
-  let best = Infinity
-  let a = boundary.at(-1)
-  for (const b of boundary) {
+  let best = 64 ** 2
+  for (const [a, b] of bins.get(Math.floor(x / 256)) || []) {
+    if (z < Math.min(a[1], b[1]) - 64 || z > Math.max(a[1], b[1]) + 64) continue
     const dx = b[0] - a[0], dz = b[1] - a[1]
     const along = (x - a[0]) * dx + (z - a[1]) * dz
     const length2 = dx * dx + dz * dz
@@ -17,21 +32,54 @@ function clearance(x, z) {
       : along >= length2 ? (x - b[0]) ** 2 + (z - b[1]) ** 2
         : ((x - a[0]) * dz - (z - a[1]) * dx) ** 2 / length2
     best = Math.min(best, distance2)
-    a = b
   }
   return Math.sqrt(best)
 }
 
-test('limits enclose the road shoulders, Clark Dry Lake and Superstition Mountain', () => {
+test('the survey and playable outlines retain inholdings, detached parcels and the original perimeter', () => {
+  for (const [rings, parts, holes, area, length] of [
+    [parkRings, 48, 255, 2532667738.744, 1181937.687],
+    [playableRings, 22, 126, 3892000009.446, 845349.848],
+    [[boundary], 1, 0, 2762852749.966, 219979.337],
+  ]) {
+    let sum = 0, perimeter = 0, exteriors = 0
+    for (const ring of rings) {
+      let a = ring.at(-1), signed = 0
+      for (const b of ring) {
+        signed += (a[0] * b[1] - b[0] * a[1]) / 2
+        const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+        assert.ok(length > 0)
+        perimeter += length
+        assert.ok(contains(...b))
+        assert.ok(contains((a[0] + b[0]) / 2, (a[1] + b[1]) / 2))
+        a = b
+      }
+      if (signed > 0) exteriors++
+      sum += signed
+    }
+    assert.equal(exteriors, parts)
+    assert.equal(rings.length - exteriors, holes)
+    assert.ok(Math.abs(sum - area) < 2)
+    assert.ok(Math.abs(perimeter - length) < .1)
+  }
+})
+
+test('new park lands extend beyond the old limits on the north, west and south', () => {
+  for (const [x, z] of [[16995, -42300], [16995, -38777], [14537, 2000], [14537, 1800],
+    [4600, -6481], [5000, -6481], [27331, 17350], [27331, 16950], [-1100, -12132],
+    [-900, -12132], [-10884.7, -57597.7], [25068.5, 39116.8], [-10322.5, -403.4]]) {
+    assert.deepEqual(constrain(x, z), { x, z, nx: 0, nz: 0, blocked: false })
+  }
+})
+
+test('holes and surviving edges leave usable land on the correct side', () => {
   for (const [name, outside, inside] of [
-    ['north of Clark Dry Lake', [16995, -42300], [16995, -38777]],
-    ['S2 near Agua Caliente', [14537, 2000], [14537, 1800]],
+    ['western inholding', [-7555.3, -22065.2], [-7349, -24653]],
+    ['Coyote Canyon inholding', [7013.1, -37013.2], [7088, -35652]],
+    ['Shelter Valley inholding', [2456.9, -8800.5], [1751, -8798]],
     ['S2 at the LiDAR-corrected bend', [10100, 1190], [10100, 1170]],
-    ['S2 near Shelter Valley', [4600, -6481], [5000, -6481]],
-    ['Sweeny Pass', [27331, 17350], [27331, 16950]],
     ['east of SR 86', [68060, -9650], [68000, -9650]],
     ['Superstition Mountain', [62500, 4800], [59823, 3145]],
-    ['western tip', [-1100, -12132], [-900, -12132]],
     ['southeastern tip', [34100, 21900], [34050, 21700]],
   ]) {
     assert.equal(contains(...outside), false, name)
@@ -112,9 +160,15 @@ test('major washes and destinations are reachable by mapped connections from pav
   }
 })
 
-test('every corner and edge resolves in one step without projecting through a nearby bend', () => {
-  let a = boundary.at(-1)
-  for (const b of boundary) {
+test('every corner and edge resolves in one step, including the original perimeter', () => {
+  for (const ring of [...playableRings, boundary]) {
+    let a = ring.at(-1)
+    for (const b of ring) {
+      checkEdge(a, b, ring === boundary)
+      a = b
+    }
+  }
+  function checkEdge(a, b, legacy) {
     assert.ok(contains(...b))
     assert.equal(constrain(...b, 0).blocked, false)
     const dx = b[0] - a[0], dz = b[1] - a[1]
@@ -122,19 +176,23 @@ test('every corner and edge resolves in one step without projecting through a ne
     const outside = [(a[0] + b[0]) / 2 + dz * scale, (a[1] + b[1]) / 2 - dx * scale]
     for (const pos of [b, outside]) {
       const hit = constrain(...pos)
+      if (legacy && !hit.blocked) continue // the park extends past this edge
       assert.ok(hit.blocked)
       assert.ok(clearance(hit.x, hit.z) >= 3 - 1e-7)
       assert.ok(contains(hit.x, hit.z))
       assert.equal(constrain(hit.x, hit.z).blocked, false)
-      assert.ok(Math.hypot(hit.x - pos[0], hit.z - pos[1]) < 10)
+      assert.ok(Math.abs(Math.hypot(hit.nx, hit.nz) - 1) < 1e-9)
+      // Six parallel survey edges in the south bound strips much
+      // narrower than a vehicle. Only their ends admit a 3 m radius.
+      const strips = Math.hypot(pos[0] - 30857, pos[1] - 24928) < 5
+      assert.ok(Math.hypot(hit.x - pos[0], hit.z - pos[1]) < (legacy ? 10 : strips ? 95 : 24))
     }
-    a = b
   }
 })
 
 test('wheelbase-sized margins remain independent and road points are playable', () => {
   for (const margin of [1, 5, 3]) {
-    const hit = constrain(16995, -42350, margin)
+    const hit = constrain(68060, -9650, margin)
     assert.ok(Math.abs(clearance(hit.x, hit.z) - margin) < 1e-6)
   }
   for (const name of ['Fish Creek Wash', 'Split Mountain Road', 'Sandstone Canyon',

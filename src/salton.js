@@ -1,5 +1,5 @@
 import {ShaderMaterial} from 'three'
-import {sunset,sunsetAtlas,sunsetAngle,terrainSun} from './light.js'
+import {sunset,sunsetAtlas,sunsetAngle,sunsetAir,terrainSun} from './light.js'
 
 // Same UTM 11N frame as the driving DEM. The July 2025 infrared footprint
 // is stored below the minimum land elevation, see scripts/salton.py.
@@ -60,7 +60,9 @@ export const valleyAir=`
     float valley=d*(1.-.24*smoothstep(3500.,24500.,d));
     float scatter=(.00013+.000049*glow)*mix(valley,max(.32*d,layer),high);
     float veil=1.-exp(-scatter/(1.+.31*scatter*smoothstep(3000.,19000.,d)));
-    vec3 dust=mix(vec3(.504,.464,.552),vec3(.599,.525,.573),smoothstep(2500.,14600.,d));
+    // The eastern ridges stay in the cooler, lower part of the air column.
+    // Fade their warm surface contribution before they meet the pink sky.
+    vec3 dust=mix(vec3(.504,.464,.552),vec3(.571,.519,.586),smoothstep(2500.,14600.,d));
     dust+=glow*vec3(.34,.172,.037);
     return mix(lit,pow(dust,vec3(2.23))*.86,veil);
   }
@@ -84,12 +86,12 @@ export const basinField=`
       return mix(h,${seaLevel},smoothstep(-116.,0.,shoreMetres(p)));
     }
 `
-export const shoreLight=`
+export const shoreLight=sunsetAir+`
     uniform sampler2D lakeSky;
     uniform float lakeOffset;
     vec3 dusk(float azimuth,float altitude){
       vec2 uv=vec2(azimuth-lakeOffset,altitude*2.)*.159154943+.5;
-      return textureLod(lakeSky,uv,0.).rgb*vec3(.352,.255,.233);
+      return lowSky(textureLod(lakeSky,uv,0.).rgb*vec3(.352,.255,.233),altitude);
     }
     vec3 shoreLight(vec3 color,vec2 p,vec3 v,float d,sampler2D composite){
       if(!inBasin(p))return color;

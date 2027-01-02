@@ -1,6 +1,7 @@
 import {site} from './fold-data.js'
 import {destinations} from './destinations.js'
-import {boundary} from './boundary.js'
+import {playableRings} from './boundary.js'
+import parkNames from './park-names.json' with {type:'json'}
 import {mapPointer,width,height,defaultScale,nextScale} from './map-pointer.js'
 import roads from './dirt-paths.js'
 import paved from './highways.json' with {type:'json'}
@@ -10,6 +11,7 @@ import paved from './highways.json' with {type:'json'}
 const mx=width/2,my=height/2
 const gold='#ffc561', ivory='#fff3db'
 const lines={
+  goat:['Goat Canyon','Trestle View'],boxcars:['Carrizo Gorge','Boxcars View'],
   dragon:['Galleta Meadows','Serpent'],
   art49:['I Stand Here','Looking Back'],
   mud:['Arroyo Tapiado','Mud Caves'],truckhaven:['Truckhaven 4×4','Training Area'],
@@ -105,7 +107,8 @@ const terrainNames=[
   [28463,6729,'South Mesa',true],
   [22198,1821,'West Mesa',true],
   [21708,13474,'Mountain Palm Springs'],
-  [18387,3028,'Ironwood Canyon']
+  [18387,3028,'Ironwood Canyon'],
+  ...parkNames
 ]
 const {sin,cos,hypot,abs,min,max,round,atan2}=Math
 const clamp=(v,a,b)=>min(b,max(a,v))
@@ -441,8 +444,12 @@ function north(c){
 // entire park. The same world polygon constrains steering and map clicks.
 function mapBoundary(){
   const outline=new Path2D()
-  for(const [x,z] of boundary)outline.lineTo(x,z)
-  outline.closePath()
+  for(const ring of playableRings){
+    const part=new Path2D()
+    for(const [x,z] of ring)part.lineTo(x,z)
+    part.closePath()
+    outline.addPath(part)
+  }
   return (c,x,z,metres)=>{
     const edge=new Path2D()
     edge.addPath(outline,new DOMMatrix([1/metres,0,0,1/metres,mx-x/metres,my-z/metres]))

@@ -1,11 +1,13 @@
 import {meadows} from './meadows-data.js'
 import {supplemental} from './meadows-additions.js'
 import {shackStart} from './clark-shack.js'
+import {railStops,railLooks} from './carrizo-data.js'
 
 // The marker identifies the feature. The arrival is deliberately back from
 // the rim or approach, with the camera looking in the direction of travel.
 export const destinations=[
   shackStart,
+  ...railStops,
   ...[...meadows,...supplemental].map(({id,name,x,z,heading})=>{
     if(id===11)return ['dragon','Galleta Meadows Serpent',x,z,7996,-33599,1.072,.115,8]
     const angle=heading+2.29
@@ -40,7 +42,23 @@ export const destinations=[
   ['careys','Carey’s Big Mud Cave',25810,6783,25821,6776,3.785,.18]
 ]
 
+// Preserve ordinary map-click coordinates. Close to a railway overlook,
+// offer the same opening sightline as its direct link until the player moves.
+export function railView(x,z){
+  for(const [key,,,,px,pz] of railStops){
+    if((x-px)**2+(z-pz)**2<=36)return arrival(key).view
+  }
+}
+
 export function arrival(key){
+  // Panorama from the ridge south of Heart Attack Hill. Let the ordinary
+  // chase camera ease back into place when the driver leaves the overlook.
+  if(key==='sunset')return {x:15401,z:-6546,heading:-.20,view:{look:1.15,pitch:.247,distance:9.65},anticline:false}
+  // Direct starts on surveyed routes with existing road labels.
+  if(key==='sunrise')return {x:-4504.786,z:2287.263,heading:-.307,view:{pitch:.21,distance:10.2},anticline:false}
+  if(key==='coyote')return {x:-11901.09,z:-55480.79,heading:2.288,view:{pitch:.23,distance:10.8},anticline:false}
+  if(key==='jasper')return {x:-3254.66,z:-21935.75,heading:.236,view:{pitch:.23,distance:9.6},anticline:false}
+  if(key==='sheep')return {x:-1564.38,z:-41904.47,heading:1.532,view:{pitch:.22,distance:9.6},anticline:false}
   // A close look at the register before pulling away. The truck stays
   // outside the grove, clear of the two trunks and the bottle-cap post.
   if(key==='register')return {x:32855,z:-29852,heading:-.12,anticline:false,
@@ -50,5 +68,6 @@ export function arrival(key){
   const stop=destinations.find(([id])=>id===key)
   if(!stop)return
   const [,,,,x,z,heading,pitch,distance]=stop
+  if(Object.hasOwn(railLooks,key))return {x,z,heading,view:{pitch,distance,detail:railLooks[key]},anticline:false}
   return {x,z,heading,view:distance?{pitch,distance}:{pitch},anticline:false}
 }

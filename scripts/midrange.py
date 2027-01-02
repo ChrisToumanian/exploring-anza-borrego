@@ -32,9 +32,16 @@ def horizon(ranges,i,j,stride=1):
     coord = np.arange(2*cells+1,dtype='i4')
     u,x = np.divmod((i*2*cells+coord)*stride+18432//4,5)
     v,z = np.divmod((j*2*cells+coord)*stride+61440//4,5)
+    # The new northern tip and the quartet apron can cross the regional
+    # footprint. Clamp just the backdrop as the renderer does. Negative
+    # NumPy indices here would wrap south and fabricate a vertical cliff.
+    u=np.clip(u,-1,ranges.shape[1]-1)
+    v=np.clip(v,-1,ranges.shape[0]-1)
     v,z = v[:,None],z[:,None]
-    a = ranges[v,u]*(5-x)+ranges[v,u+1]*x
-    b = ranges[v+1,u]*(5-x)+ranges[v+1,u+1]*x
+    u2,v2=np.minimum(u+1,ranges.shape[1]-1),np.minimum(v+1,ranges.shape[0]-1)
+    u,v=np.maximum(u,0),np.maximum(v,0)
+    a = ranges[v,u]*(5-x)+ranges[v,u2]*x
+    b = ranges[v2,u]*(5-x)+ranges[v2,u2]*x
     return (a*(5-z)+b*z).astype('f')*(1/(16*25))-256
 
 

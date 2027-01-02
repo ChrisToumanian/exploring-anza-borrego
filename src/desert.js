@@ -4,6 +4,7 @@ import { ledgeHeight } from './ledge-height.js'
 import { clast, clastBlend } from './clasts.js'
 import routes from './dirt-paths.js'
 import {roadClearance} from './road-clearance.js'
+import {habitat,woodland} from './uplands.js'
 
 const TILE = 16
 const UP = new THREE.Vector3(0, 1, 0)
@@ -458,6 +459,9 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
     batch(group, 'Dry branches', shrub([6, 6, 6]), scrub, 1800)
   ]
   const cane = distanceFade(new THREE.MeshLambertMaterial({ vertexColors: true, map: grain }), center, FAR, 'wood')
+  const wood=woodland()
+  const canopy=batch(group,'Juniper and oak crowns',wood.canopy,scrub,540)
+  const trunks=batch(group,'Upland forks',wood.trunk,cane,540)
   const ocotillos = [ocotillo(1), ocotillo(2)]
   const tall = [
     batch(group, 'Ocotillo', ocotillos[0].canes, cane, 160),
@@ -524,22 +528,46 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
       const roll = random(), type = random(), size = random(), dir = TAU * random()
       const shape = random(), value = random()
       if (roll > .82) continue
-      const { density, patch, shade, island } = cover(x,z)
+      // Dither the cover boundary over a pixel width. The same random
+      // sequence still drives low-desert stands on both sides of a tile.
+      let kind=habitat(x+32*(shape-.5),z+32*(value-.5))
+      const { density:baseDensity, patch, shade, island } = cover(x,z)
+      let density=kind?min(.82,baseDensity+.12+.23*patch):baseDensity
       if (roll > density) continue
       const surf = surfaceAt(x, z)
       if (exclude?.(x,z) || surf.playa > shape || buried(surf,shape,.94)) continue
       const track = surf.track ?? 0
       if (track > .12 || roll > density * (1 - 6 * track)) continue
-      const soil = footing(x,z,.45 + .38*size,.67)
-      if (!soil || roll > density * max(.07, 1 - soil.slope * 2.65)) continue
+      const soil = footing(x,z,.45 + .38*size,kind?1.03:.67)
+      if (!soil) continue
       const { y, dx, dz } = soil
+      // A mixed pinyon/juniper polygon can span both a wooded hollow and
+      // open, stony ridges. Thin the lower fringe, especially convex crests.
+      // Reuse the footing samples and keep the scatter sequence unchanged.
+      if(kind===2){
+        const shelter=ramp(-.09,.05,soil.curve)*(.35+.65*shade)
+        const stand=ramp(1080,1410,y+165*shelter)
+        if(shape>stand){
+          kind=0
+          density=baseDensity
+          if(soil.slope>.67*.67 || roll>density*(1-6*track))continue
+        }
+      }
+      if (roll > density * max(.07,1-soil.slope*(kind ? .97 : 2.65))) continue
       // Canes favour well-drained shoulders. Low silver scrub and straw
       // extend into the pale, drier margins of the same stand.
       const exposed = ramp(.016,.17,soil.slope)
       const vigour = clamp01(.42*shade+.51*island+.4*patch-.32*exposed)
       const warmth = .12-.23*vigour
       const tint = new THREE.Color(1 + warmth, 1, 1 - warmth).multiplyScalar(.64 + value * .44)
-      if (type < .009+.01*shade+.011*exposed && track < .02 && !(surf.dune > .4)) {
+      if(kind>=2 && type < (kind===2?.12:.18)*(.55+.45*island) && track<.01){
+        const h=(kind===2?3.8:6.2)*(.52+.64*size),w=h*(.73+.55*shape)
+        if(blocked(x,z,.64*w)||!clearOfTrail(x,z,.72*w))continue
+        tint.multiply(new THREE.Color(kind===4 ? .65 : .59,kind===4 ? .83 : .60,.56))
+        place(out,canopy,x,y,z,dir,w,h,w*.92,tint)
+        place(out,trunks,x,y,z,dir,w,h,w*.92,new THREE.Color(1,1,1))
+        contact(out,farShade,x,y,z,w*1.5,dx,dz)
+      } else if (!kind && type < .009+.01*shade+.011*exposed && track < .02 && !(surf.dune > .4)) {
         const h = 1.8 + size * 2.45, w = h * (.71 + .41 * shape)
         if(blocked(x,z,.55*w))continue
         const form = shape > .5 ? 0 : 1
@@ -547,9 +575,10 @@ export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0,
         place(out, spines[form], x, y, z, dir, w, h, w, tint)
         contact(out, farShade, x, y, z, .51 * w, dx, dz)
       } else {
-        const family = type < .09+.39*vigour ? 0 : type < .45+.28*vigour ? 1
+        if(kind)tint.multiply(new THREE.Color(.81,.81,.70))
+        const family = type < (kind?.58:.09+.39*vigour) ? 0 : type < .45+.28*vigour ? 1
           : type < .81+.12*vigour ? 2 : 3
-        const w = (.5 + 1.69*size*size) * (family === 0 ? 1.15 : .93) * (.89+.25*vigour)
+        const w = (.5 + 1.69*size*size) * (family === 0 ? 1.15 : .93) * (.89+.25*vigour) * (kind?1.38:1)
         if(blocked(x,z,.69*w))continue
         const h = w * (.41 + shape*.42 + (family===0 ? .11 : family===3 ? -.07 : 0)) * (1-.15*exposed)
         place(out, vegetation[family], x, y, z, dir, w, h, w * (.68 + value * .39), tint)

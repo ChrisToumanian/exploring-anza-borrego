@@ -61,7 +61,11 @@ test('actual bridge spans match the extract and the graded approaches span missi
 })
 
 test('all junction arms join the same terrain plane including divided carriageways',()=>{
-  const nodes=new Map()
+  const nodes=new Map(),seen=new Set(),expected=new Set()
+  for(const {points} of highways)for(const p of points){
+    if(seen.has(String(p)))expected.add(p.map(Math.round).join(','))
+    seen.add(String(p))
+  }
   grades.roads.forEach(({ties},route)=>{
     for(const s of ties){
       const id=along(route,s).map(Math.round).join(',')
@@ -71,7 +75,8 @@ test('all junction arms join the same terrain plane including divided carriagewa
       assert.ok(steepest(route,Math.max(0,s-12),Math.min(s+12,grades.roads[route].length))<.06)
     }
   })
-  assert.equal(nodes.size,10)
+  assert.deepEqual(new Set(nodes.keys()),expected)
+  assert.ok(nodes.size>=31)
 })
 
 test('Split Mountain Road has a subtle crown and undisturbed desert beyond the shoulder',()=>{

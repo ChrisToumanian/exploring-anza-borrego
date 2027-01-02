@@ -58,7 +58,7 @@ Drive at the [Wind Caves](http://127.0.0.1:5178/?check=caves), look across at [E
 
 The north-up map starts at 3.5 × 2.16 km. Drag to look around or scroll over it to zoom from close terrain to a whole-region view. The map stays where you leave it while parked and recenters while driving once three seconds have passed since your last drag or scroll. Hover for a pin and straight-line distance, then click to move to that point at rest, facing the same direction. This works off trail too. Shaded land outside the boundary is unavailable. A steep landing can make the Defender slide. Click another spot or pause and choose **Reset vehicle** to find nearby flat ground.
 
-The nearest trail appears in gold. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin.
+The trail under the vehicle appears in gold. Panning the map leaves that highlight with the truck. The needle indicates engine speed in thousands of RPM. The digits show MPH over the ground even when the wheels spin.
 
 The optional inspection links work on the development server. Try the [entrance](http://127.0.0.1:5178/?check=entrance), [gorge](http://127.0.0.1:5178/?check=gorge), [Wind Caves trailhead](http://127.0.0.1:5178/?check=wind), [Carrizo Badlands Overlook](http://127.0.0.1:5178/?check=overlook), [steep bank](http://127.0.0.1:5178/?check=climb) or [bank jump](http://127.0.0.1:5178/?check=jump). From the bank jump start, accelerate straight ahead.
 
@@ -66,7 +66,9 @@ The [close-up rock study](docs/cliff-detail.md) includes five camera positions a
 
 ## World and limits
 
-The [2,748.28 km² driving area](docs/boundary.md) extends past Clark Dry Lake and east to SR 86. You can cross the shoulders of the border roads before reaching the limit. The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [sand deposits](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). Landmark placement, rock detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
+The [park expansion preview](docs/park-expansion.md) covers [3,892 km²](docs/boundary.md). It adds the mapped park parcels and highway connections while keeping the earlier driving area, including Borrego Springs, Ocotillo Wells and Truckhaven. Open the preview guide for the sunset overlook, western routes and Carrizo Gorge rail views.
+
+The Fish Creek corridor has a half-metre survey, [3D cliff measurements](docs/point-cloud.md), [sand deposits](docs/sand-physics.md) and a separate [3D reconstruction of the anticline](docs/anticline.md). Landmark placement, rock detail, vegetation and cave shapes are approximations. Actual driving access and current trail conditions differ from the game.
 
 The game loads a regional surface, then streams finer pages around the vehicle. A drive near Fonts Point uses about 15 MB of the intermediate terrain at High or Maximum. See the [streaming notes](docs/midrange.md), [northern survey](docs/northern-land.md) and [Salton Sea horizon](docs/salton.md).
 

@@ -14,13 +14,16 @@ from shapely.ops import unary_union
 
 root=Path.cwd()
 cache=root/'.cache'
-stage=cache/'northern-land'
+park='--park' in sys.argv
+stage=cache/('park-land' if park else 'northern-land')
 out=stage/'land'
 old=root/'public/land'
 N=2048
 cv2.setNumThreads(1)
 
 def plan():
+    if park:
+        return park_plan()
     boundary=Polygon(json.loads((root/'src/boundary-data.js').read_text().split(' = ')[-1].strip(' ;\n')))
     if boundary.bounds[2]<58000: raise ValueError('Awaiting expanded boundary')
     if '--meadows' in sys.argv:
@@ -54,6 +57,35 @@ def plan():
             new[i,j]=k
     # The dune crest at Blow Sand Hill straddles two existing 2 m pages.
     for key in ((13,-10),(14,-10)):new[key]=1
+    return base,new
+
+def park_plan():
+    # Use the original, full resolution geometry. The rendered minimap
+    # simplifies edges, which can erase small detached parcels.
+    from shapely.geometry import shape
+    boundary=shape(json.loads((cache/'park-borders/playable.json').read_bytes()))
+    roads=cache/'park-roads/fit/highways.json'
+    if not roads.exists(): roads=root/'src/highways.json'
+    highways=MultiLineString([r['points'] for r in json.loads(roads.read_bytes())])
+    base={(i,j):k for i,j,k in json.loads((old/'index.json').read_bytes())[:806]}
+    improved={(0,-12),(3,-19),(4,-14),(6,-12),(5,-11),(6,-15),(4,-15),(5,-15),(6,-11)}
+    new={}
+    # A driving quartet can reach 1024 m from a vehicle. Retain every
+    # diagonal neighbour as well, with headroom for swap hysteresis.
+    for j in range(-33,22):
+        for i in range(-10,35):
+            if (i,j) in base:
+                if (i,j) in improved:new[i,j]=2
+                continue
+            b=box(i*N,j*N,(i+1)*N,(j+1)*N)
+            distance=b.distance(boundary)
+            road=b.distance(highways)
+            if distance>1500 and road>1550:continue
+            rail=(i,j) in ((12,12),(12,13),(12,14),(13,13))
+            # Never force a finer existing tile to move its edge to
+            # accommodate a newly introduced coarse neighbour.
+            edge=min(base.get((i+u,j+v),4) for u,v in ((-1,0),(0,-1),(1,0),(0,1)))
+            new[i,j]=min(edge,1 if rail else 2 if road<240 or distance<100 else 4)
     return base,new
 
 def pack(h):
@@ -205,12 +237,14 @@ def source_files():
         e,n=grid
         paths=[]
         for project in ['CA_Eastern_SanDiegoCo_2016','CA_SaltonSea_EarthMRI_2021_D21','CA_SanDiegoCo_D24']:
-            listing=(stage/(project+('.txt' if '2016' in project else '-all.txt'))).read_text().splitlines()
-            if '2016' in project and (e!=58 or n not in (369,370)):continue
-            if 'EarthMRI' in project and e<58:continue
+            inventory=cache/'northern-land'/(project+('.txt' if '2016' in project else '-all.txt'))
+            if park:inventory=stage/(project+'.txt')
+            listing=inventory.read_text().splitlines()
+            if '2016' in project and (n<369 if park else e!=58 or n not in (369,370)):continue
+            if 'EarthMRI' in project and e<58 and not (park and e>=55 and n>=369):continue
             for url in listing:
-                if f'_x{e}y{n}_' in url:paths.append(cache/url.split('/')[-1])
-        result[grid]=paths
+                if f'_x{e}y{n}_' in url and url.endswith('.tif'):paths.append(cache/url.split('/')[-1])
+        result[grid]=[p for p in paths if p.exists()] if park and '--available' in sys.argv else paths
     return result
 
 if __name__=='__main__':

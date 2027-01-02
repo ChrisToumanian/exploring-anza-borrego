@@ -12,6 +12,20 @@ export const sunsetAngle=bearing-2*Math.PI*(2457/4096-.5)
 const sunVector=sunset.clone().normalize()
 export const terrainSun=new THREE.Color(0xff995a).multiplyScalar(4.05)
 
+// Match the sky seen directly, at the end of the terrain fade, and in
+// grazing reflections. At dusk the shadowed, distant mountain air can
+// outshine the raw photograph just above its eastern horizon. Add the
+// long path through illuminated dust there, preserving the bright solar
+// side. All three callers work in scene-linear radiance, before ACES.
+export const sunsetAir=`
+  vec3 lowSky(vec3 radiance,float elevation){
+    float energy=dot(radiance,vec3(.2126,.7152,.0722));
+    float path=1.-smoothstep(.0,.157,elevation);
+    float fill=path*(1.-smoothstep(.18,.65,energy));
+    return radiance+fill*vec3(.239,.129,.103);
+  }
+`
+
 // The directional light looks down its local -Z axis. Move the orthographic
 // camera by whole shadow texels along its other axes so a stationary rock's
 // shadow samples the same places as the car moves, including on Low.
@@ -135,7 +149,7 @@ export async function light(scene,renderer,progress,level=3) {
     uniforms:{atlas:sunsetAtlas,cloudAtlas,offset:{value:sunsetAngle},daylight:{value:sunVector}},
     vertexShader:`varying vec3 ray;
     void main(){ray=position;gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*position,1.);gl_Position.z=gl_Position.w;}`,
-    fragmentShader:`varying vec3 ray;
+    fragmentShader:sunsetAir+`varying vec3 ray;
       uniform sampler2D atlas,cloudAtlas;
       uniform float offset;
       uniform vec3 daylight;
@@ -144,7 +158,7 @@ export async function light(scene,renderer,progress,level=3) {
         float h=asin(clamp(v.y,.001,1.));
         vec2 uv=vec2(atan(v.z,v.x)-offset,h*2.)*.159154943+.5;
         float facing=max(dot(v,daylight),0.);
-        vec3 c=texture2D(atlas,uv).rgb*vec3(.352,.255,.233);
+        vec3 c=lowSky(texture2D(atlas,uv).rgb*vec3(.352,.255,.233),h);
         // Grade the entire cloud panorama in linear light. The blend varies
         // only with view direction, preserving the photographed cloud edges.
         float cloudH=h+.17*sin(2.*h);
@@ -160,13 +174,17 @@ export async function light(scene,renderer,progress,level=3) {
         float gain=.13+.88*pow(1.-clamp(facingDay,0.,1.),.70);
         vec3 cloud=layer*gain;
         cloud/=1.+.09*dot(cloud,vec3(.24,.66,.10));
-        // Continuous warm highlight rolloff keeps fine wisps, bright billows
-        // and the cooler interior of each cloud in the same photograph.
+        // Keep the original partial cover. The long path to the low sun
+        // warms the bright lobes while skylight fills the violet undersides.
+        // Use a continuous exposure curve so the wisps have no cutout rim.
         float glow=pow(facing,5.);
         float warm=cloud.r*cloud.r/(cloud.r+.65);
-        cloud*=vec3(.95+.42*glow,.81-.07*glow,.79-.35*glow);
-        cloud+=vec3(1.23,.28,.045)*warm*(1.+glow);
-        float blend=smoothstep(.025,.216,cloudH)*(1.-smoothstep(.922,.998,facingDay));
+        float grazing=1.-smoothstep(.11,.82,h);
+        float illumination=(.24+.76*grazing)*(.72+.28*facing);
+        cloud*=vec3(.79+.35*glow,.65-.07*glow,.74-.31*glow);
+        cloud+=mix(vec3(1.23,.34,.10),vec3(2.79,.52,-.69),illumination)*warm*(1.+.63*glow);
+        cloud=max(cloud,vec3(0.));
+        float blend=smoothstep(.012,.174,cloudH)*(1.-smoothstep(.922,.998,facingDay));
         c=mix(c,cloud,blend*(.82-.1*glow));
         c+=pow(facing,20.)*vec3(.68,.133,.036)+pow(facing,700.)*vec3(1.1,.36,.08);
         c+=vec3(10.,7.,3.)*smoothstep(.999982,.999994,facing);

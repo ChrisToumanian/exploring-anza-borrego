@@ -21,7 +21,7 @@ import {dieselDrive} from './transmission.js'
 import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
 import {startAtFold} from './fold-data.js'
-import {arrival} from './destinations.js'
+import {arrival,railView} from './destinations.js'
 import {fold} from './fold.js'
 import {foldMaterial} from './fold-material.js'
 import {inspectionStart,fieldCamera} from './inspection.js'
@@ -156,7 +156,7 @@ export async function run(progress,signal){
     try{sim.reset(pose)}
     finally{if(mapArrival)rails.attach(s)}
     s.anticline=false
-    s.view=undefined
+    s.view=mapArrival?railView(s.x,s.z):undefined
     follow=chase(camera,s,ground,distanceToRock)
   }
   async function recoverVehicle(){

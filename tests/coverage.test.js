@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import { inflateSync } from 'node:zlib'
 import sharp from 'sharp'
-import { boundary, contains } from '../src/boundary.js'
+import { boundary, contains, playableRings } from '../src/boundary.js'
 import { unpack } from '../src/decode.js'
 import routes from '../src/roads.json' with { type: 'json' }
 import highways from '../src/highways.json' with { type: 'json' }
@@ -40,7 +40,8 @@ function checkCorridor(points, radius, maxSpacing) {
 
 test('entire play area, near-field radius and named routes have tile coverage', () => {
   assert.equal(coverage.size, tiles.length)
-  const xs = boundary.map(p => tile(p[0])), zs = boundary.map(p => tile(p[1]))
+  const all=playableRings.flat()
+  const xs = all.map(p => tile(p[0])), zs = all.map(p => tile(p[1]))
   // Check interior holes separately from tiles crossed by the boundary.
   for (let i = Math.min(...xs); i <= Math.max(...xs); i++) {
     for (let j = Math.min(...zs); j <= Math.max(...zs); j++) {
@@ -48,6 +49,7 @@ test('entire play area, near-field radius and named routes have tile coverage', 
     }
   }
   checkCorridor([...boundary, boundary[0]], 992, 2)
+  for (const ring of playableRings) checkCorridor([...ring,ring[0]], 1466, 4)
   const fine = new Set(['Fish Creek Wash', 'Fonts Point Wash', 'Blow Sand Hill', 'Clark Dry Lake Road',
     'Pumpkin Patch Trail', 'State Route 86', 'Borrego Salton Sea Way'])
   for (const { name, points } of [...routes, ...highways]) checkCorridor(points, 150, fine.has(name) ? 1 : 2)
@@ -57,9 +59,9 @@ test('entire play area, near-field radius and named routes have tile coverage', 
 
 function elevation(id, n) {
   const h = unpack(inflateSync(read(id + '.bin')), n)
-  // The wider regional map extends into mountains over 2.6 km. Check all
-  // samples, including the interior where a bad nodata value can wrap.
-  const ceiling = id === 'ranges' ? 2800 : 2200
+  // The new northern apron includes 3DEP mountain cells above 2,200 m.
+  // Apply the regional range there while retaining the original desert bound.
+  const ceiling = id === 'ranges' || Number(id.split('_')[1]) < -21 ? 2800 : 2200
   for (let i = 0; i < h.length; i++) {
     if (!(h[i] >= -100 && h[i] <= ceiling)) assert.fail(id + ' invalid elevation at ' + i)
   }

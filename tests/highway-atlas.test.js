@@ -12,11 +12,11 @@ function decoder(roads){
   const word=k=>data[start+2*k]+256*data[start+2*k+1]
   return (x,z)=>{
     const u=Math.floor(x/64),v=Math.floor(z/64)
-    const page=word((u>>3)+4+144*((v>>3)+84))
+    const page=word((u>>3)+32+176*((v>>3)+84))
     if(!page)return
-    const entry=word(18432+64*(page-1)+(u&7)+8*(v&7))
+    const entry=word(22528+64*(page-1)+(u&7)+8*(v&7))
     if(!entry)return
-    const first=65536+(entry-1)*6,count=word(first+4)&63
+    const first=81920+(entry-1)*6,count=word(first+4)&255
     let hit
     for(let k=first;k<first+6*count;k+=6){
       const a=word(k)/128,b=word(k+1)/128
@@ -28,8 +28,8 @@ function decoder(roads){
       if(d>12||hit&&d>=hit.d)continue
       const meta=word(k+4),gaps=word(k+5)
       const phase=(t+(meta>>8)*14.6304/255)%14.6304
-      hit={d,kind:(meta>>6)&3,phase,side:Math.sign(q*dx-p*dz),
-        bare:t<(gaps&255)/32||length-t<(gaps>>8)/32}
+      hit={d,kind:gaps&3,phase,side:Math.sign(q*dx-p*dz),
+        bare:t<((gaps>>2)&127)/16||length-t<(gaps>>9)/16}
     }
     return hit
   }
@@ -64,7 +64,7 @@ test('one remote road page covers the entire highway network across both lane ed
 test('wide raster updates preserve the vector index and the eight deck exceptions',()=>{
   const roads=trails(),read=decoder(roads)
   const {data,width}=roads.texture.image
-  const atlas=data.subarray(2*width*width,2*width*(width+128))
+  const atlas=data.subarray(2*width*width,2*width*(width+192))
   roads.update(-1015,-14520)
   const first=atlas.slice()
   for(const [x,z] of [[32575,-1420],[29200,-18300],[43000,-35720],[67000,-15800],[-1030,-14520]]){

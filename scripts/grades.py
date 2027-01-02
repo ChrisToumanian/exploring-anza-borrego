@@ -162,7 +162,12 @@ def build(routes, bridges, manifest):
             raise ValueError('Stale bridges.json. Refresh the bridge matches first.')
         by_route[i].append(j)
     axes = list(map(stations,routes))
-    samples, touched = sections(axes,manifest)
+    # Limit temporary XY and sort arrays even with the longer park loops.
+    samples, touched = [], set()
+    for start in range(0,len(axes),2):
+        sliced, used = sections(axes[start:start+2],manifest)
+        samples.extend(sliced)
+        touched.update(used)
     profiles = [profile(*args) for args in zip(axes,samples,by_route)]
     ties = join(routes,axes,samples,profiles)
     roads = [encode(*args) for args in zip(axes,profiles,ties)]

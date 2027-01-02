@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {boundary,contains} from '../src/boundary.js'
+import {playableRings,contains} from '../src/boundary.js'
 import {startAtFold} from '../src/fold-data.js'
 import {driver} from '../src/drive.js'
 import {mapPointer,mapPoint,defaultScale,nextScale,width,height} from '../src/map-pointer.js'
@@ -28,12 +28,15 @@ test('north-up clicks retain off-trail coordinates and stay centered through all
     assert.deepEqual(mapPoint({...view,metres},.5,.5),{x:view.x,z:view.z})
     metres=nextScale(metres,1)
   }
+  const boundary=playableRings.flat()
   const span=d=>Math.max(...boundary.map(p=>p[d]))-Math.min(...boundary.map(p=>p[d]))
   assert.ok(width*metres/2>=span(0)&&height*metres/2>=span(1))
 })
 test('out-of-area map clicks are rejected without projecting onto the nearest edge',()=>{
   assert.equal(mapPoint({...view,metres:400},.98,.5),null)
-  assert.equal(mapPoint({...view,metres:400},.5,0),null)
+  // This former northern limit now lands on park land.
+  assert.ok(mapPoint({...view,metres:400},.5,0))
+  assert.equal(mapPoint({...view,metres:1000},.5,0),null)
   assert.equal(mapPoint({...view,metres:400},.5,1),null)
   assert.equal(mapPoint(view,-.01,.5),null)
   assert.equal(mapPoint(view,NaN,.5),null)

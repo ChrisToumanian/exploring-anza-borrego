@@ -1,19 +1,40 @@
 # Driving limits, highways and wash tracks
 
-The expanded boundary encloses **2,762.85 km²**. Its 1,286 vertices describe a perimeter of 219.98 km. It includes the original Fish Creek area, Ocotillo Wells, Fonts Point, Clark Dry Lake, Galleta Meadows and Superstition Mountain. The boundary is a game design choice. It does not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
+The driving area covers **3,892.00 km²**. It combines the entire previous game area, all mapped parts of Anza-Borrego Desert State Park and narrow connections along selected roads. This preserves Fish Creek, Ocotillo Wells, Fonts Point, Clark Dry Lake, Galleta Meadows and Superstition Mountain. Game limits do not establish land ownership, vehicle access or safe passage. California State Parks publishes [road conditions](https://parks.ca.gov/?page_id=30308) separately.
+
+## Park boundary and playable ground
+
+The [California State Parks GIS catalogue](https://www.parks.ca.gov/?page_id=29682) supplies the official [Park Boundaries layer](https://services2.arcgis.com/AhxrK3F6WM8ECvDi/arcgis/rest/services/ParkBoundaries/FeatureServer/0). The California Department of Parks and Recreation identifies the geometry as a simplified reference current to February 2026, with the December 14, 2026 dataset update released under Creative Commons Attribution. [California Open Data metadata and licence](https://publish.data.ca.gov/dataset/park-boundaries).
+
+The [park builder](../scripts/park_boundary.py) requests the native Esri rings of `Anza-Borrego Desert SP` by `GISID='GIS0000441'`, unit 622. It splits the linework at self-contacts and counts the loops enclosing each resulting face. Odd counts designate park land, retaining islands within inholdings. Treating every source ring as an independent filled polygon would include large areas outside the park. The recovered park area and perimeter must agree with the signed area and total length of the 248 input loops before union.
+
+| Layer | Area in km² | Separate pieces | Interior holes | Perimeter including holes in km |
+| --- | ---: | ---: | ---: | ---: |
+| Earlier driving area | 2,762.853 | 1 | 0 | 219.979 |
+| State Parks unit 622 alone | 2,532.668 | 48 | 255 | 1,181.938 |
+| Union before road links | 3,889.249 | 22 | 122 | 794.094 |
+| Playable union | 3,892.000 | 22 | 126 | 845.350 |
+
+The road links add 2.75 km² beyond that union. A 45.25 m radius follows the added highway traces, allowing for the lateral shift of the fitted bends. Four short Coyote Canyon access sections use 10 m on either side to bridge gaps in the park outline. These traces derive from [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The overlay preserves connected parts of the earlier driving area even where the park has holes. Detached parcels can be selected on the map where a vehicle fits.
+
+[The runtime](../src/boundary.js) exports `parkRings` for the state unit, `playableRings` for all driving limits and `boundary` for tools checking the earlier terrain. These are unclosed loops of world-metre pairs. Close each separately and use even-odd fill on the map. Exterior loops have positive signed XZ area. The [shipped data](../src/park-boundary-data.js) stores integer deltas in 0.1 mm units to keep intersections stable. The builder checks each decoded shape against the unrounded union in both directions within one such unit. That encoding precision exceeds the survey accuracy.
+
+Membership checks use horizontal strips and test all loops crossing the sample row. A vehicle centre requires 3 m clearance from the nearest edge, including hole walls. At corners the solver checks offset lines and circular arcs against neighboring edges. Very thin parcels can appear on the map without enough room to set down a vehicle. For example, several parallel survey lines near (30857, 24928) run for about 183 m and leave less than a vehicle diameter between them. Map travel declines blocked points instead of snapping a click to another parcel.
 
 ## Geographic limits
 
-The [builder](../scripts/boundary.py) projects WGS 84 coordinates to UTM zone 11N (EPSG 32611). Scene X equals easting minus 550,000 m. Scene Z equals 3,650,000 m minus northing, so positive Z points south.
+The [original builder](../scripts/boundary.py) projects WGS 84 coordinates to UTM zone 11N (EPSG 32611). The park builder requests the same projection from the service. Scene X equals easting minus 550,000 m. Scene Z equals 3,650,000 m minus northing, so positive Z points south. The coordinate extremes below apply to the full playable union.
 
 | Coordinate | Minimum | Maximum |
 | --- | ---: | ---: |
-| Longitude | −116.475808° | −115.735413° |
-| Latitude | 32.787934° | 33.368111° |
-| World X | −1,085.42 m | 68,044.00 m |
-| World Z | −42,294.00 m | 21,865.43 m |
+| Longitude | −116.621789° | −115.735413° |
+| Latitude | 32.625103° | 33.543433° |
+| World X | −14,879.13 m | 68,044.00 m |
+| World Z | −61,616.51 m | 39,982.02 m |
 
-The later expansion supersedes the original hand-drawn east edge and the original restriction north of SR 78. The entire earlier polygon lies within this one. Beginning at the SR 78 and S2 intersection, the northwest side runs through (5100, −26300), (5920, −35550), (8740, −35705) and (9153.5, −35950) to (11800, −42250), west of Clark Dry Lake. This gives each figure at all 47 [Sky Art stops](https://underthesunfoundation.org/downloads/skyartmap-map-march-2026.pdf) at least 735 m of clearance. The real sculptures stand on private land. Follow posted vehicle restrictions and keep to established paths.
+### Earlier driving area retained in the union
+
+The [1,286-vertex original perimeter](../src/boundary-data.js) includes the earlier northward extension beyond SR 78. Beginning at the SR 78 and S2 intersection, the northwest side runs through (5100, −26300), (5920, −35550), (8740, −35705) and (9153.5, −35950) to (11800, −42250), west of Clark Dry Lake. This gives each figure at all 47 [Sky Art stops](https://underthesunfoundation.org/downloads/skyartmap-map-march-2026.pdf) at least 735 m of clearance. The real sculptures stand on private land. Follow posted vehicle restrictions and keep to established paths.
 
 The northern line sits about 2.54 km beyond the lake's mapped northern edge. The eastern edge follows the outside of the northbound carriageway of SR 86, continuing for about 13 km beyond the SR 78 junction toward Westmorland. At X 68000, the area closes back southwest through (59900, 5800), beyond Superstition Mountain, to Imperial Highway. The southwest side follows Sweeney Pass Road and S2.
 
@@ -21,10 +42,11 @@ The generator expands the area by 44 m, simplifies within 34 cm and rounds bound
 
 ## Networks and sources
 
-The [pavement file](../src/highways.json) contains 9 polylines with 8,941 points covering 260.93 km. Both directions of SR 86 count separately. The [mapped input](../scripts/highways-mapped.json) retains the 2,609 original points for [rebuilding the curves](grades.md). The [dirt route file](../src/roads.json) contains 340 polylines with 27,197 points and 281 distinct labels, totalling 1,003.10 km. Both files use `{name, points}` with points in `[x,z]` metres. A name can occur on multiple lines. The file determines the surface even where names match.
+The [pavement file](../src/highways.json) extends the original nine polylines with connections across the park. Both directions of SR 86 count separately. The [mapped input](../scripts/highways-mapped.json) retains the projected source points for [rebuilding the curves](grades.md). The [dirt route file](../src/roads.json) preserves the earlier 340 lines and adds park tracks. Both files use `{name, points}` with points in `[x,z]` metres. A name can occur on multiple lines. The file determines the surface even where names match.
 
 - The U.S. Census Bureau's [TIGERweb large-scale transportation service](https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation_LargeScale/MapServer) supplies the S2, Sweeny Pass Rd and Imperial Hwy centerlines. The Census route named Co Hwy S2 turns east onto an older alignment. The game follows the pavement south instead. A 1.35 km straight Census chord near (10060, 1137) misses a bend by up to 40 m. The [USGS 3DEP 1 m elevation tiles](https://www.usgs.gov/3d-elevation-program) x55 and x56 at y365 supplied the road profiles used to correct it. The western intersection snaps to the shared SR 78 node.
 - Boundary and road data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), available under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The [Overpass](https://overpass-api.de/) snapshots span January 1, 2027, 21:03:44–21:06:51 UTC. They supply SR 78 and its short divided segment, both directions of SR 86, S22 from Peg Leg Road to SR 86, Split Mountain Road, wash tracks, trails and selected unpaved streets. The builder merges ways by name, removes explicit private and prohibited segments and clips tracks inside the game boundary. It discards fragments shorter than 25 m. The game requires no live map data.
+- [Park road extensions](../scripts/park-roads.py) use additional [OpenStreetMap](https://www.openstreetmap.org/copyright) snapshots dated January 2, 2027, 05:21:14–05:22:10 UTC. They include San Felipe Road, Montezuma Valley Road, Yaqui Pass Road, part of Sunrise Highway and routes to the Coyote Canyon trailhead.
 - The [Fish Creek turnoff](https://aegsc.org/chapters/inlandempire/fieldtrips/2024%20-%20AEG-IE%20April%2020%20Field%20Trip.pdf#page=1) matches the junction on the [mapped wash](https://www.openstreetmap.org/way/560629537). [Hikespeak](https://www.hikespeak.com/trails/wind-caves-trail-anza-borrego-desert/) describes turning into the wash where the pavement ends. The game treats Split Mountain Road north of the junction as paved and the 2.26 km continuation south as dirt. Part of this road lacks an explicit surface tag. The original 742 Fish Creek samples before the old eastern cutoff retain their indices, preserving the calibrated gorge landmarks.
 - Three unnamed sand tracks near [Blow Sand Hill](https://www.openstreetmap.org/node/1055811690) share the destination label. The game labels the mapped Fonts Wash route **Fonts Point Wash**. On the dry lake approach, Rockhouse Canyon Road leads to Clark Dry Lake Road. Roads and washes change over time. The game does not add a road to the summit or across a protected site just to pass through its map label.
 
@@ -47,27 +69,25 @@ The [pavement file](../src/highways.json) contains 9 polylines with 8,941 points
 
 ## Refresh and verify
 
-Use Python 3.12 with requests, pyproj, Shapely 2, NumPy, SciPy and Pillow from the repository root. The generator caches upstream replies. A preview outside `src` shows the original projected nodes. When writing to `src`, it archives those nodes, fits the highway curves and updates the mapped bridge indices. For a fresh snapshot, select a new cache directory. Review the preview before rebuilding live terrain and road masks.
+Use Python 3.12 with requests, pyproj, Shapely 2, NumPy, SciPy and Pillow from the repository root. The process uses the retained perimeter in `src/boundary-data.js`, road caches in `.cache/expand` and `.cache/park-roads`, and the State Parks reply in `.cache/park-borders/anza-native.json`. Missing source replies are downloaded. Refreshing them can change topology or route IDs. Review new source geometry against the tests before rebuilding live terrain and road masks.
 
 ```powershell
-python scripts/boundary.py --cache .cache/road-sources --out .cache/road-preview
-python scripts/boundary.py --cache .cache/road-sources
+python scripts/park-roads.py --preview
+python scripts/park_boundary.py
+python scripts/park-roads.py --out src
 python scripts/grades.py
 node scripts/openings.mjs
 node --test tests/boundary.test.js tests/highway-curves.test.js
 ```
 
-The generator checks clearance along complete line segments. The tests check both shoulders at up to 50 m intervals, the corner projections and margins, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.
+The preview establishes the road corridors. The park builder combines them with the previous area and park, writes the compressed JS and saves `park.json`, `areas.json` and `playable.json` under `.cache/park-borders` in world metres. The last road pass uses the decoded playable shape to clip tracks and check clearance along complete highway segments. Tests check both shoulders at up to 50 m intervals, every corner and edge midpoint, independent clearance from holes, and exact shared nodes from the paved network to the main dirt destinations. Other disconnected tracks remain as mapped.
 
 ### Galleta Meadows extension
 
 The westward addition covers 14.57 km². Two extra terrain pages, `2_-18` and `2_-17`, complete the 992 m near-field corridor. They sample the USGS San Diego County D24 x55y369 DEM and 2024 NAIP quads 3311645 NE and SE at 2 m spacing. Both had complete source coverage and matched the existing edges without correction. The other 804 pages retain their data and manifest positions.
 
-With the road snapshot and northern terrain cache available, refresh just the limits and these two pages using the following commands. The first command compares the full trail and original highway arrays against the stored inputs before writing. The two terrain commands require the same rasterio, OpenCV and NumPy environment as the northern terrain pass.
+To inspect the earlier Galleta perimeter separately, build a preview into a scratch directory. The current road files include additional routes, so keep this historical preview separate from the active source tree. The two original terrain pages are retained in the expanded terrain.
 
 ```powershell
-python scripts/boundary.py --cache .cache/expand --limits-only
-python scripts/northern-tiles.py --meadows --rebuild
-python scripts/northern-seams.py --meadows --install
-node --test tests/boundary.test.js tests/coverage.test.js
+python scripts/boundary.py --cache .cache/expand --out .cache/road-preview
 ```

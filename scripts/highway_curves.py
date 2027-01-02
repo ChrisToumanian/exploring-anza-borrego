@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter1d, map_coordinates, uniform_filter1d
 from shapely.geometry import LineString, Point, Polygon
+from park_boundary import read_playable
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
@@ -110,7 +111,8 @@ def round_route(route, locked, decks, boundary, use_aerial):
     # in the sample set so junction and bridge endpoints are exact.
     # Use equal steps on each leg to avoid a near-zero interval immediately
     # beside a source vertex when tightening an especially sharp turn.
-    samples = [np.linspace(s, s+h, int(np.ceil(h/.48)), endpoint=False)
+    step = .28 if route['name'] in ('Yaqui Pass Road', 'Henderson Canyon Road') else .48
+    samples = [np.linspace(s, s+h, int(np.ceil(h/step)), endpoint=False)
                for s,h in zip(chain, length)]
     stations = np.concatenate([*samples, chain[-1:]])
     centers = np.column_stack([np.interp(stations, chain, a) for a in points.T])
@@ -145,6 +147,15 @@ def round_route(route, locked, decks, boundary, use_aerial):
             t = (1-u)*.5
             scale = span*t**3*(2-t)
         curve[piece] += turn*scale[:, None]
+    if route.get("circle"):
+        # The shared point at the start and end has two neighbours. Apply the
+        # locked-junction correction across the wrap to avoid a kink here.
+        assert np.array_equal(points[0], points[-1])
+        turn = unit[0]-unit[-1]
+        span = min(length[0],length[-1])
+        u = np.minimum(stations,chain[-1]-stations)/span
+        scale = -.5*span*u*np.maximum(0,1-u)**3*(1+3*u)
+        curve += turn*scale[:,None]
     if use_aerial:
         east_78(points, chain, stations, curve, anchors)
     steps = np.searchsorted(stations, chain[anchors])
@@ -175,8 +186,15 @@ def curves(routes, trails, bridges, polygon):
     locked.update(tuple(p) for r in trails for p in r["points"] if tuple(p) in counts)
     decks = {(tuple(b["a"]), tuple(b["b"])) for b in bridges}
     locked.update(p for pair in decks for p in pair)
-    boundary = Polygon(polygon).exterior
-    fitted = [round_route(r, locked, decks, boundary, i==0) for i,r in enumerate(routes)]
+    # Old roads keep the same clearance constraints as in their initial
+    # survey. Releasing the constraints at the old edges would move them.
+    if isinstance(polygon, list):  # original boundary.py takes a single ring
+        legacy = boundary = Polygon(polygon).exterior
+    else:
+        old = (SRC/"boundary-data.js").read_text().split("export const boundary = ")[1]
+        legacy = Polygon(json.loads(old.strip(' ;\n\r'))).exterior
+        boundary = polygon.boundary
+    fitted = [round_route(r, locked, decks, legacy if i<9 else boundary, i==0) for i,r in enumerate(routes)]
     for b in bridges:
         path = fitted[b["route"]]["points"]
         j = path.index(b["a"])
@@ -195,7 +213,7 @@ def main():
     routes = json.loads(args.source.read_bytes())
     trails = json.loads((SRC/"roads.json").read_bytes())
     bridges = json.loads((SRC/"bridges.json").read_bytes())
-    polygon = json.loads((SRC/"boundary-data.js").read_text().split("export const boundary = ")[1].strip(" ;\n\r"))
+    polygon = read_playable()
     fitted = curves(routes, trails, bridges, polygon)
     args.out.mkdir(parents=True, exist_ok=True)
     for name, data in (("highways", fitted), ("bridges", bridges)):

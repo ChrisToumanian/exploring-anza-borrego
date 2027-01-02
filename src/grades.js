@@ -14,7 +14,7 @@ const ramp=(a,b,x)=>{
 
 function indexRoads(){
   const blocks=new Map()
-  highways.forEach(({points},i)=>{
+  highways.forEach(({points,circle},i)=>{
     const {length,ties,rise,bank}=grades.roads[i]
     const last=rise.length-1, scale=last/length
     const height=new Float64Array(last+3)
@@ -42,7 +42,7 @@ function indexRoads(){
     for(let j=1;j<points.length;j++){
       const [x,z]=points[j-1],[bx,bz]=points[j]
       const dx=bx-x,dz=bz-z,len=hypot(dx,dz)
-      const line={x,z,ux:dx/len,uz:dz/len,len,s,profile,first:j===1,end:j===points.length-1}
+      const line={x,z,ux:dx/len,uz:dz/len,len,s,profile,first:!circle&&j===1,end:!circle&&j===points.length-1}
       // Split only for spatial indexing. Some straight sections span
       // several kilometres, while individual curves can be only 2 m.
       const pieces=Math.ceil(len/block)
