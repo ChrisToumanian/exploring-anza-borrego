@@ -19,6 +19,7 @@ import {duneLookup} from './dunes.js'
 import cloud from './cliff-volume.glsl?raw'
 import highway from './highway.glsl?raw'
 import surface from './surface.glsl?raw'
+import splitMountain from '../experiments/split-mountain/surface.glsl?raw'
 const cliffVaryings=middle+soilCell+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
 
 export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.MeshLambertMaterial({dithering:true})) {
@@ -29,7 +30,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
   // program for normal-bearing shelves too. Both paths already compute
   // their own vSlope and fragment roughNormal, independent of vNormal.
   material.flatShading=true
-  material.customProgramCacheKey=()=> 'fish-creek-land'
+  const split=import.meta.env.DEV&&uniforms.splitDetail?splitMountain:''
+  material.customProgramCacheKey=()=>split?'fish-creek-land-split':'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
     shader.uniforms.terrainSun={value:terrainSun}
@@ -360,7 +362,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')
-    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\ncentroid varying float skylight;\n'+duneLookup+cloud+stone+strata+clasts+sunlight+highway+surface+'\n'+shader.fragmentShader
+    shader.fragmentShader=cliffVaryings+'varying vec2 vChannel, vScree;\ncentroid varying float skylight;\n'+duneLookup+cloud+stone+strata+clasts+sunlight+highway+split+surface+'\n'+shader.fragmentShader
       .replace('#include <map_fragment>', 'vec3 roughNormal,ledgeSky; diffuseColor.rgb=sediment(roughNormal,ledgeSky,-vViewPosition);')
       .replace('#include <normal_fragment_maps>', 'normal=normalize(mat3(viewMatrix)*roughNormal);')
       // A broad sky gradient provides irradiance for matte ground without

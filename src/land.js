@@ -22,6 +22,7 @@ import {applyFloor} from './shelves.js'
 import {windCaves} from './wind-caves.js'
 import {mudCaves} from './mud-caves.js'
 import {loadGroup} from './load-group.js'
+import {splitComparison} from '../experiments/split-mountain/preview.js'
 
 const base=import.meta.env.BASE_URL
 const {min,max,floor,round}=Math
@@ -77,8 +78,9 @@ async function materialArray(width,height,names){
   const ctx=canvas.getContext('2d',{willReadFrequently:true})
   ctx.setTransform(1,0,0,-1,0,height)
   await Promise.all(names.map(async(name,index)=>{
-    const t=await loadImage(name==='clay'?'land/clay.webp':
-      'materials/'+name+(name==='tower'||name==='west-bank'?'.webp':'.jpg'))
+    const file=name.includes('/')?name:name==='clay'?'land/clay.webp':
+      'materials/'+name+(name==='tower'||name==='west-bank'?'.webp':'.jpg')
+    const t=await loadImage(file)
     if(name==='clay'){
       ctx.save()
       ctx.resetTransform()
@@ -90,9 +92,11 @@ async function materialArray(width,height,names){
   }))
   return repeat(new THREE.DataArrayTexture(buffer,width,height,names.length))
 }
-async function materials(){
+async function materials(split){
+  const layers=['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']
+  if(import.meta.env.DEV&&split)layers.push('experiments/split-mountain/relief.png')
   const [aggregate,rock,rills,lake]=await Promise.all([
-    materialArray(2048,2048,['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']),
+    materialArray(2048,2048,layers),
     materialArray(3072,960,['fish_creek','shelves','tower','west-bank']),
     loadImage('materials/rills.webp'),loadCuyamaca(base)
   ])
@@ -150,6 +154,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   // in both shader stages. Reusable rock samples and survey geometry stay.
   if(import.meta.env.DEV){
     const params=new URLSearchParams(location.search)
+    if(params.get('split')==='1')uniforms.splitDetail=splitComparison(signal,()=>revision++)
     if(params.has('check')&&params.has('noProjection')){
       uniforms.towerProjection.value=projector.clone().multiplyScalar(0)
       uniforms.bendProjection.value=bendProjection.clone().multiplyScalar(0)
@@ -160,7 +165,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   const horizon=decode('salton',horizonSize)
   const satellite=loadImage('land/satellite.webp')
   const rangesDusk=loadImage('land/ranges-dusk.webp')
-  const maps=materials()
+  const maps=materials(uniforms.splitDetail)
   const groundMaterial=new THREE.MeshLambertMaterial({dithering:true})
   const mud=mudCaves(scene,groundMaterial)
   const screeMap=screeData(base).catch(e=>{console.warn('Scree layer unavailable',e);return null})

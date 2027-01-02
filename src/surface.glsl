@@ -477,6 +477,10 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     vec3 rock=mix(texture(aggregateFields,vec3(uvZ*vec2(.06,.098),1.)).rgb,
                   texture(aggregateFields,vec3(uvX*vec2(.06,.098),1.)).rgb,axis);
     vec3 outcrop=texture(aggregateFields,vec3(vec2(along+7.*fold.z,strata)*vec2(.008,.013),1.)).rgb;
+    #ifdef SPLIT_MOUNTAIN
+    float splitChips=1.-wash,matched=0.;
+    vec2 splitLip=vec2(0.);
+    #endif
     #ifdef LOW_TERRAIN
     // One set of normal and colour samples. Omit the parallax walk, joint
     // intersections and individual stone fields on integrated graphics.
@@ -677,6 +681,9 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     float registered=0.,bare;
     land*=eastDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered,bare);
     land*=bendDetail(topo,pixelSize,d,wear,band,cutDepth,photoSlope,registered);
+    #ifdef SPLIT_MOUNTAIN
+    matched=registered;
+    #endif
     // The east shoulder continues the warmer rock exposed on the tower.
     vec3 returnQ=vStone-vec3(-163.,20.,603.);
     vec2 returnAxis=mat2(.75,-.66,.66,.75)*returnQ.xz;
@@ -698,6 +705,9 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         // Interpolating the old height through a projected joint produces
         // little stair steps on the longest faces.
         vec4 beds=strataField(vStone,min(.28,footprint),0.,joints,limits);
+        #ifdef SPLIT_MOUNTAIN
+        splitLip=natural*splitLedge(joints,limits,footprint);
+        #endif
         vec3 splitFace=shelfBreak(vStone,joints,limits,footprint);
         beds.x+=splitFace.x;
         beds.y=clamp(beds.y+splitFace.y,0.,1.);
@@ -896,6 +906,9 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             rutSlope-=crossSlope*sign(fresh)*(4.*cut*(slope.x+slope.y));
         }
         chips*=1.-loose;
+        #ifdef SPLIT_MOUNTAIN
+        splitChips=chips;
+        #endif
         float gritTone=(cobble.b-.49)*(.59+1.54*chips)+(grain.b-.49)*.48;
         float tone=1.+passes+(gritTone+.53*bar+.16*(broad.b-.49))*(1.-.81*packedSand);
         vec2 stones=(cobble.rg-vec2(.518,.508))*vec2(2.,-2.);
@@ -1055,6 +1068,10 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
                *smoothstep(16.,42.,length(returnQ.xz));
     ledgeSky=washReturn(N,wall*buff*(1.-registered));
     ledgeSky*=1.+profile*orientation*(.285+.146*orientation);
+    #endif
+    #ifdef SPLIT_MOUNTAIN
+    splitSurface(aggregateFields,regionEdge,d,topo,dPdx,dPdy,wall,matched,
+                 deposition,splitLip,ground,packedSand,splitChips,land,N,ledgeSky);
     #endif
     ledgeSky*=1.-vec3(.92,1.,1.035)*overhead;
     // Wind deposits climb slopes where a fluvial sand mask correctly
