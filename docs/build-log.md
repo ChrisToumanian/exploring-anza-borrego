@@ -303,3 +303,25 @@ All 453 Node tests and 34 offline shader link checks passed. The local and ZIPFX
 [Workflow 53220305735](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53220305735) published [game revision efcd794](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/efcd794982be4a871ea42c63a2022edf7a7d40b0) to [Exploring Anza Borrego](https://www.zipfx.net/anzaborrego). Static revision `853693cd17f3f5922aa97feaa6c65c948477cc10` contained 1,955 files and 1,265,032,338 bytes including the earlier preview image path. The workflow checked uploaded asset sizes before updating the game entry pages and refreshing CloudFront.
 
 The three public entry URLs, [Blowsand start](https://www.zipfx.net/anzaborrego?start=blowsand) and 32 sampled files matched the release bytes. The samples include the game modules, CSS, decoder worker, both link previews, vehicle, audio and terrain. The temporary remote staging reference was removed after verification. See the [in-game gallery](gallery.md) for the low-range screenshot.
+
+## v0.2.0 · Suspension, camera and map
+
+The old overlap correction could give the chassis nearly 12 m/s of vertical speed when the entire ground sample rose by 15 cm at 20 m/s. This reproduced on a flat synthetic surface without obstacles. The spring now integrates the vertical push, the damper follows the grade between axles, and overlap correction removes penetrating velocity. The same test stays grounded at 4.47, 12, 20 and 30 m/s. Fast crests can still launch the vehicle.
+
+The tread samples the leading and trailing arc of each tyre on low, detached rocks. At the Pumpkin Patch, 98 northbound and southbound sweeps at each target speed used the same surveyed ground and rock meshes before and after the change. Stalled runs fell from 58 to zero at 3.2 m/s and from 54 to zero at 7 m/s. Walls, buildings and large boulders keep their collision checks.
+
+At low speeds, short steering corrections now load the outside suspension more gradually. Steep side slopes can still overturn the vehicle. The two repeatable low-speed rolls at Blowsand occurred on a bank that dropped about 1.60 m across a 1.48 m track. Sampling the site without its rocks produced the same rolls. The exact line in the reported trail screenshot is unknown.
+
+The chase camera filters changes in chassis height, pitch and speed before checking for walls and headroom. On the 0.489 rad Blowsand shoulder replay at 60 Hz, the largest single-frame camera rotation fell from 1.32° to 0.27°. The [minimap](minimap.md) supports drag, scroll and click gestures. The loading screen takes its lower-left version from the package manifest.
+
+### Field checks
+
+The CPU simulation covered 224 straight traversals in both directions at a target of 10 mph, totaling 8.40 km across Hapaha Flat Road, Fonts Point Wash, Quarry Road, Fish Creek Wash, Shell Reef Expressway, Arroyo Tapiado and Buttes Pass Road. All stayed grounded and moving. Run `node --test tests/paved-drive.test.js tests/tyre-rise.test.js tests/chase.test.js tests/map-pointer.test.js` to repeat the main checks.
+
+Separate 1.5 km drives followed bends on each of those routes. The Arroyo Tapiado centerline put the left front corner against a bank at 179 m on both builds. Steering 0.6 m farther right through that bend cleared it. With that line, all seven drives finished without takeoff or overturning.
+
+### ZIPFX publication
+
+[Workflow 53223838213](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53223838213) deployed [d394d41](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/d394d41a4e13e72bba30f308dfce19c186e05843) as [v0.2.0](https://www.zipfx.net/anzaborrego). All 1,955 files matched the static build before upload. The three public entry paths, [Blowsand start](https://www.zipfx.net/anzaborrego?start=blowsand) and 32 sampled assets matched the local release after cache refresh. The temporary staging branch was then removed.
+
+All 466 Node tests and 34 offline shader link checks passed. Local and production builds completed with Vite's existing chunk size warning. Validation used CPU simulation and HTTP checks to avoid adding a WebGL session on the player's GPU.

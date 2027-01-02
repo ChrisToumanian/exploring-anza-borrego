@@ -8,6 +8,7 @@ import {duneField} from '../src/dunes.js'
 import {clarkBed} from '../src/playa.js'
 import {inspectionStart} from '../src/inspection.js'
 import {trails} from '../src/trails.js'
+import paths from '../src/dirt-paths.js'
 import {createSoil} from '../src/soil.js'
 import {unpack} from '../src/decode.js'
 import {constrain} from '../src/boundary.js'
@@ -27,6 +28,40 @@ function ground(x,z){
   const a=Math.floor(u),b=Math.floor(v),s=u-a,t=v-b,k=b*n+a
   return (1-t)*(data[k]*(1-s)+data[k+1]*s)+t*(data[k+n]*(1-s)+data[k+n+1]*s)
 }
+
+test('at 10 mph the surveyed dirt routes keep all 224 traversals moving without takeoff or rollover',()=>{
+  const roads=trails(),dune=duneField(inflateSync(file('dunes.bin')))
+  const surface=(x,z)=>({track:roads.mask(x,z)})
+  const soil=createSoil(ground,roads,undefined,dune.at)
+  const target=10*.44704
+  for(const name of ['Hapaha Flat Road','Fonts Point Wash','Quarry Road','Fish Creek Wash',
+    'Shell Reef Expressway','Arroyo Tapiado','Buttes Pass Road']){
+    const path=paths.find(t=>t.name===name).points
+    // Sample both directions along the surveyed segments, away from turns.
+    const legs=path.slice(1).map((end,i)=>[path[i],end]).filter(([[a,b],[c,d]])=>Math.hypot(c-a,d-b)>20)
+    assert.ok(legs.length>=16,name)
+    for(let i=0;i<16;i++){
+      const leg=legs[Math.floor((i+.5)*legs.length/16)]
+      for(const dir of [0,1]){
+        const [a,b]=leg[dir],[c,d]=leg[1-dir]
+        const length=Math.hypot(c-a,d-b),distance=Math.min(46,length-3)
+        const x=a+(c-a)/length,z=b+(d-b)/length,heading=Math.atan2(c-a,b-d)
+        roads.update(x,z)
+        const {state:s,step}=driver({x,z,heading},ground,surface,soil,roads.pavement)
+        s.speed=target
+        const label=name+' at '+x+', '+z
+        for(let tick=0;tick<60*distance&&Math.hypot(s.x-x,s.z-z)<distance;tick++){
+          const throttle=Math.min(1,Math.max(0,.27+(target-s.speed)*1.7))
+          const brake=Math.min(1,Math.max(0,s.speed-target-.1))
+          step(1/120,{steer:0,throttle,brake,reverse:0})
+          assert.ok(!s.airborne&&!s.bodyRotation&&s.speed>1,label)
+        }
+        assert.ok(Math.hypot(s.x-x,s.z-z)>=distance,label)
+      }
+    }
+    pages.clear()
+  }
+})
 
 test('Split Mountain Road covers 1.4 km through five gears on the surveyed grade',t=>{
   const start=inspectionStart('pavement'),roads=trails()
