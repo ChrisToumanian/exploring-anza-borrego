@@ -63,6 +63,47 @@ test('at 10 mph the surveyed dirt routes keep all 224 traversals moving without 
   }
 })
 
+test('10 mph through the first Arroyo Tapiado bank in both directions',()=>{
+  const {max,min,hypot,atan2,sin}=Math
+  const roads=trails(),soil=createSoil(ground,roads,undefined,duneField(inflateSync(file('dunes.bin'))).at)
+  const surface=(x,z)=>({track:roads.mask(x,z)})
+  const route=paths.find(r=>r.name==='Arroyo Tapiado').points
+  const from=route.findIndex(([x,z])=>x===21457.96&&z===1277.34)
+  const to=route.findIndex(([x,z])=>x===21490.06&&z===1306.32)
+  assert.ok(from>0&&to>from)
+  const line=route.slice(from,to+1),target=10*.44704
+  // Aim 4.5 m ahead on the same line used by the map and trail mask.
+  // The old southbound line stopped at x 21489.20, z 1286.81.
+  for(const path of [line,line.toReversed()]){
+    const at=[0]
+    for(let i=1;i<path.length;i++)at.push(at[i-1]+hypot(path[i][0]-path[i-1][0],path[i][1]-path[i-1][1]))
+    function point(d){
+      let i=1
+      while(i<path.length-1&&at[i]<d)i++
+      const [x,z]=path[i-1],u=(d-at[i-1])/(at[i]-at[i-1])
+      return [x+u*(path[i][0]-x),z+u*(path[i][1]-z)]
+    }
+    const [x,z]=path[0],[a,b]=point(4)
+    roads.update(x,z)
+    const {state:s,step}=driver({x,z,heading:atan2(a-x,z-b)},ground,surface,soil,roads.pavement)
+    s.speed=target
+    let d=0,command
+    for(let tick=0;tick<2400&&d<at.at(-1)-3;tick++){
+      if(tick%4===0){
+        const [u,v]=point(d),[p,q]=point(d+1)
+        d+=max(-.15,min(.4,(s.x-u)*(p-u)+(s.z-v)*(q-v)))
+        const [f,g]=point(d+4.5)
+        const steer=max(-1,min(1,2.05*sin(atan2(f-s.x,s.z-g)-s.heading)))
+        command={steer,throttle:min(1,max(0,.27+(target-s.speed)*1.7)),brake:max(0,s.speed-target-.1),reverse:0}
+      }
+      step(1/120,command)
+      d+=s.speed/120
+      assert.ok(!s.airborne&&!s.bodyRotation&&s.speed>4,'bank contact at '+[s.x,s.z])
+    }
+    assert.ok(hypot(s.x-path.at(-1)[0],s.z-path.at(-1)[1])<4)
+  }
+})
+
 test('Split Mountain Road covers 1.4 km through five gears on the surveyed grade',t=>{
   const start=inspectionStart('pavement'),roads=trails()
   const surface=(x,z)=>({track:roads.mask(x,z)})

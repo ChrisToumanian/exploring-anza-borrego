@@ -189,3 +189,37 @@ test('all four approaches have at least eight metres of drivable ground',()=>{
     assert.ok(Math.hypot(s.x-x,s.z-z)>=8,name)
   }
 })
+
+test('the register hangs between the palms, opens toward the wash and retires with the close grove',()=>{
+  const {scene,move}=fixture()
+  const x=32847.28,z=-29854.14,y=ground(x,z)+1.04
+  const name='Seventeen Palms barrel register'
+  move(x+7,z)
+  scene.updateMatrixWorld(true)
+  const keg=scene.getObjectByName(name)
+  assert.ok(keg?.isMesh&&keg.receiveShadow&&keg.castShadow)
+  const p=keg.geometry.getAttribute('position')
+  const points=Array.from({length:p.count},(_,i)=>new THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(keg.matrixWorld))
+  const stave=points.filter(q=>Math.abs(q.z-z)<.239&&q.y>y-.2)
+  assert.ok(stave.some(q=>q.x<x-.13)&&stave.some(q=>q.x>x+.44))
+  assert.ok(points.some(q=>q.y<y-.38),'stone shims under barrel')
+  assert.ok(points.every(q=>q.y>y-.51),'raised off the ground')
+  for(const side of [-1,1]){
+    assert.ok(points.some(q=>(q.z-z)*side>.99),'cable wraps trunk')
+    const hinge=points.filter(q=>q.x>x+.455&&Math.abs(q.z-z-.096*side)<.024&&q.y>y+.015)
+    assert.ok(hinge.length>12,'both strap hinges project ahead of the oak face')
+  }
+  const target=new THREE.Vector3(x+.45,y,z)
+  for(const angle of [-35,0,35]){
+    const eye=target.clone().add(new THREE.Vector3(1.2,.19,1.2*Math.tan(angle*Math.PI/180)))
+    const ray=new THREE.Raycaster(eye,target.clone().sub(eye).normalize(),0,2)
+    const hit=ray.intersectObject(keg.parent,true)[0]
+    assert.equal(hit.object,keg)
+    assert.ok(Math.abs(hit.point.x-target.x)<.006)
+  }
+  let released=false
+  keg.material.map.addEventListener('dispose',()=>{released=true})
+  move(x-230,z)
+  assert.equal(scene.getObjectByName(name),undefined)
+  assert.ok(released)
+})

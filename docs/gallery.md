@@ -26,7 +26,11 @@ The pole at [Hollywood & Vine](http://127.0.0.1:5178/?start=hollywood) stands on
 
 ![The stone ruins of Yaquitepec on Ghost Mountain](screenshots/v3-yaquitepec.jpg)
 
-### Ocotillo Wells
+### Seventeen Palms and Ocotillo Wells
+
+Open the [Seventeen Palms close-up](https://www.zipfx.net/anzaborrego?start=register) to see the register hatch and the cable bracing it between the trees. Drive or move the camera to pull back to the vehicle.
+
+![Hinged barrel register at Seventeen Palms Oasis](screenshots/v3-register.jpg)
 
 Travel from the [Discovery Center](http://127.0.0.1:5178/?start=discovery) to the [Gas Domes](http://127.0.0.1:5178/?start=gas) and look for the pale rims of the bubbling pools beyond the wire fence.
 

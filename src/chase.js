@@ -39,6 +39,7 @@ function softFloor(value,minimum,width){
 }
 export function chase(camera,s,heightAt,wallDistance) {
   const opening=s.view??(s.anticline?{look:1.72,pitch:-.195,distance:11.6,framing:.213}:{})
+  let detail=opening.detail
   let angle=s.heading,look=opening.look??0,pitch=opening.pitch??.274
   let distance=s.cameraZoom??opening.distance??9.15,zoom=distance,framing=opening.framing??0
   let rolling=!!s.bodyCenter
@@ -49,6 +50,17 @@ export function chase(camera,s,heightAt,wallDistance) {
   const headroom=spring(roofHeight())
   let pause=0,recenter=0,reach=Infinity,pending=0,release=0
   return (dt,c,present=true)=>{
+    if(detail){
+      if(c.looking||c.yaw||c.pitch||c.zoom||c.throttle||c.brake||c.reverse||c.steer||abs(s.speed)>.1)detail=null
+      else{
+        const [x,y,z,tx,ty,tz,fov]=detail
+        camera.position.set(x,y,z)
+        camera.lookAt(tx,ty,tz)
+        camera.fov=fov
+        camera.updateProjectionMatrix()
+        return
+      }
+    }
     if(c.looking)pause=2.15
     if(c.looking||abs(s.speed)>.1)framing*=exp(-dt*4)
     pause-=dt

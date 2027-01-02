@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import {randomFor} from './flora.js'
+import {oasisRegister} from './register.js'
 
 const {sin,cos,pow,abs,min,max,PI,floor,hypot}=Math
 const tau=PI*2
@@ -12,6 +13,7 @@ const color=hex=>new THREE.Color(hex)
 // the petiole. Warping the fan in 3D preserves the radial ribs and splits.
 const fan=[2,2,251,251],blade=[258,2,123,251],wood=[386,2,123,123]
 const saltgrass=[386,130,59,123],plain=[466,162,8,8]
+const registerX=7.28,registerZ=25.86
 function fibres(){
   const pixels=new Uint8Array(512*256*4)
   const rng=randomFor(333,94,59346)
@@ -68,21 +70,101 @@ function fibres(){
   return map
 }
 
-// A site uses metre offsets in X/Z and survey elevations in Y. Batch
-// plant parts and wetland detail together, with a second terrain-following
-// mesh for diffuse contact. No alpha blend sorting on the fronds.
-function oasisBed(site,heightAt,near){
-  const positions=[],colors=[],uv=[],indices=[],accents=[],tones=[],patches=[]
-  function ground(x,z){return heightAt(x+site.x,z+site.z)}
+// Bare lower stems in the photograph have deep vertical furrows, finer
+// fibres between them and short, much less regular transverse checks.
+// Draw these as strokes in a wrapping tile. Only the register pair uses it.
+function palmBark(){
+  const rng=randomFor(93,254,79)
+  const pixels=new Uint8Array(512*512*4)
+  for(let i=0;i<pixels.length;i+=4){
+    const c=unit(.67+.31*rng())
+    pixels[i]=pixels[i+1]=pixels[i+2]=c
+    pixels[i+3]=255
+  }
+  function stroke(x,y,light){
+    const i=((y&511)*512+(x&511))*4
+    // Weathered cracks are cool gray, the high ridges light brown.
+    pixels[i]=min(255,pixels[i]*light)
+    pixels[i+1]=min(255,pixels[i+1]*(.07+.93*light))
+    pixels[i+2]=min(255,pixels[i+2]*(.16+.84*light))
+  }
+  for(let i=0;i<41;i++){
+    const x0=(i+.6*rng())*512/41,p=rng()*tau,q=rng()*tau
+    const deep=.26+.33*rng(),width=1+floor(rng()*3)
+    for(let j=0;j<512;j++){
+      const v=tau*j/512
+      const x=floor(x0+3*sin(v+p)+1.3*sin(6*v+q)+.8*cos(17*v+p)+.9*rng())
+      const shade=deep+.13*cos(v*4+q)+.18*rng()
+      stroke(x-2,j,1.22)
+      stroke(x-1,j,.74)
+      for(let k=0;k<width;k++)stroke(x+k,j,shade)
+      stroke(x+width,j,.8)
+      stroke(x+width+1,j,1.15)
+    }
+  }
+  for(let i=0;i<1800;i++){
+    const across=i<86
+    const n=across?28+130*rng():14+69*rng()
+    const u=floor(512*rng()),v=512*rng(),slope=(rng()-.5)*.16
+    const depth=across?.22+.19*rng():.55+.41*rng()
+    let offset=v
+    for(let j=0;j<n;j++){
+      offset+=slope+.76*(rng()-.5)
+      const a=u+j,b=floor(offset)
+      const strength=clamp(min(j,n-j)*.15)
+      stroke(across?a:b,across?b:a,1-(1-depth)*strength)
+      stroke(across?a:b+1,across?b+1:a,1+.25*strength)
+    }
+  }
+  const map=new THREE.DataTexture(pixels,512,512)
+  map.name='Seventeen Palms exposed bark'
+  map.wrapS=map.wrapT=THREE.RepeatWrapping
+  map.generateMipmaps=true
+  map.magFilter=THREE.LinearFilter
+  map.minFilter=THREE.LinearMipmapLinearFilter
+  map.anisotropy=4
+  map.needsUpdate=true
+  return map
+}
+
+function plantBatch(exposed=false){
+  const positions=[],colors=[],uv=[],indices=[]
   function vertex(x,y,z,c,brightness=1,cell=plain,u=.5,v=.5){
     const i=positions.length/3
     positions.push(x,y,z)
     colors.push(unit(c.r*brightness),unit(c.g*brightness),unit(c.b*brightness))
-    uv.push((cell[0]+cell[2]*u)/512,(cell[1]+cell[3]*v)/256)
+    if(exposed)uv.push(u,v)
+    else uv.push((cell[0]+cell[2]*u)/512,(cell[1]+cell[3]*v)/256)
     return i
   }
   function tri(a,b,c){indices.push(a,b,c)}
   function quad(a,b,c,d){indices.push(a,b,d,d,b,c)}
+  function mesh(map){
+    const main=new THREE.BufferGeometry()
+    main.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
+    main.setAttribute('color',new THREE.Uint8BufferAttribute(colors,3,true))
+    main.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+    main.setIndex(indices)
+    main.computeVertexNormals()
+    main.computeBoundingSphere()
+    const part=new THREE.Mesh(main,new THREE.MeshLambertMaterial({
+      map,vertexColors:true,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,
+      alphaTest:exposed?0:.38,alphaToCoverage:!exposed
+    }))
+    part.name=exposed?'Exposed palm trunks':'Desert palms and rushes'
+    part.receiveShadow=part.castShadow=true
+    return part
+  }
+  return {vertex,tri,quad,mesh}
+}
+
+// A site uses metre offsets in X/Z and survey elevations in Y. Batch
+// plant parts and wetland detail together, with a second terrain-following
+// mesh for diffuse contact. No alpha blend sorting on the fronds.
+function oasisBed(site,heightAt,near){
+  const accents=[],tones=[],patches=[]
+  const foliage=plantBatch(),{vertex,tri,quad}=foliage
+  function ground(x,z){return heightAt(x+site.x,z+site.z)}
 
   // Maximum darkening near the collar, then diffuse sky occlusion.
   // A weak, longer extension follows the fixed ENE shadow direction
@@ -134,20 +216,7 @@ function oasisBed(site,heightAt,near){
     const group=new THREE.Group()
     group.name=site.name
     group.position.set(site.x,0,site.z)
-    const main=new THREE.BufferGeometry()
-    main.setAttribute('position',new THREE.Float32BufferAttribute(positions,3))
-    main.setAttribute('color',new THREE.Uint8BufferAttribute(colors,3,true))
-    main.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
-    main.setIndex(indices)
-    main.computeVertexNormals()
-    main.computeBoundingSphere()
-    const mesh=new THREE.Mesh(main,new THREE.MeshLambertMaterial({
-      map,vertexColors:true,side:THREE.DoubleSide,shadowSide:THREE.DoubleSide,
-      alphaTest:.38,alphaToCoverage:true
-    }))
-    mesh.name='Desert palms and rushes'
-    mesh.receiveShadow=mesh.castShadow=true
-    group.add(mesh)
+    group.add(foliage.mesh(map))
     if(patches.length){
       const g=new THREE.BufferGeometry()
       g.setAttribute('position',new THREE.Float32BufferAttribute(accents,3))
@@ -200,37 +269,141 @@ export function streamOases(scene,heightAt,sites){
   }
 }
 
+// Only the two trunks beside the barrel are visible from arm's length.
+// The wiry bases break up the root flare. Small dark pits with torn
+// raised rims follow the old scars on the left stem in the photograph.
+function exposedStem(bed,x,z,base,side,seed){
+  const {vertex,tri,quad}=bed
+  const rng=randomFor(48,seed,395)
+  const husk=color(0x867262)
+  for(let i=0;i<11;i++){
+    const a=tau*(i+.5*rng())/11,drift=.36*(rng()-.5)
+    const width=.085+.13*rng()
+    const h=.15+.17*rng()
+    for(const [j,[dy,r,b]] of [[-.46,.62,.4],[.018,.46,.62],[.096,.43,.75],[h,.367,.66]].entries()){
+      for(let u=-1;u<=1;u++){
+        const t=a+u*width+j*drift*.33,d=r+(u?-.028:j===3?0:.012)
+        const k=vertex(x+d*cos(t),base+dy,z+d*sin(t),husk,b*(u?.77:1),wood,(u+1)*.25,j*.25)
+        if(u>-1&&j)quad(k-4,k-3,k,k-1)
+      }
+    }
+  }
+  const rim=color(0x917865),pit=color(0x554940)
+  function scar(a,h,w){
+    const point=(u,v,r,c,b)=>vertex(x+r*cos(a)-u*sin(a),base+h+v,z+r*sin(a)+u*cos(a),c,b)
+    const hub=point(0,0,.381,pit,.46)
+    for(let j=0;j<3;j++)for(let i=0;i<10;i++){
+      const t=i*tau/10
+      const r=w*(.8+.31*rng())*[.47,.74,1.36][j]
+      const k=point(r*cos(t),1.19*r*sin(t),[.383,.385,.364][j],j?rim:pit,.71-.32*sin(t))
+      const l=i===9?k-9:k+1
+      if(!j)tri(hub,k,l)
+      else quad(k-10,l-10,l,k)
+    }
+  }
+  if(side>0){
+    scar(-.44,1.15,.014)
+    scar(-.431,1.26,.015)
+    scar(-1.15,1.32,.011)
+  }else scar(.54,.73,.011)
+}
+
+// Split tips of old fans sweep down in loose bundles. Keep the
+// opening east of the keg clear, including oblique views from the wash.
+function registerFronds(bed,base){
+  const {vertex,quad}=bed
+  const rng=randomFor(728,9,416)
+  const shades=[0xb7a186,0x947357,0xcab394,0x947e69].map(color)
+  function bundle(x,z,bottom,w,bend,shade){
+    const top=2.17+.36*rng()
+    // A pleated, split dry fan behind a few independently curled strips.
+    for(let j=0;j<8;j++){
+      const strand=j>0
+      const edge=strand?(j-4)*.28:0
+      const span=strand?.005+.013*rng():w
+      const dx=strand?.022+.058*rng():0
+      const drift=(rng()-.5)*.092
+      const tip=bottom+(strand?.29*rng()-.043:0)
+      const tint=shades[floor(shades.length*rng())]
+      const n=strand?1:4
+      for(let k=0;k<=3;k++){
+        const f=k/3,dy=(top-tip)*(1-f)
+        for(let i=0;i<=n;i++){
+          const s=i*2/n-1
+          const q=edge*w+s*span*(1-.36*f*f)
+          const u=x+dx+.066*sin(3.4*f)-.13*(1-f)**3-.033*(q/w)**2
+          const v=z+q+bend*f+drift*f*f
+          const lume=shade*(.42+.48*f)*(i%2?.87:1.08)
+          const id=vertex(registerX+u,base+tip+dy,registerZ+v,tint,lume,
+            strand?plain:blade,i/n,f)
+          if(i&&k)quad(id-n-2,id-n-1,id,id-1)
+        }
+      }
+    }
+  }
+  bundle(-.58,-.25,.47,.37,.16,.43)
+  bundle(-.59,.26,.32,.31,-.18,.38)
+  bundle(.28,.94,.51,.22,.11,.68)
+  bundle(.36,-.91,.79,.22,-.05,.78)
+  bundle(.42,-.69,1.02,.19,.1,1.05)
+  bundle(.39,-.5,1.17,.17,.09,.83)
+  bundle(.29,-.29,1.44,.2,.13,.87)
+  bundle(.33,.24,1.59,.23,-.17,.72)
+}
+
 // A California fan palm. Stem scars persist on bare lower trunks. Live
 // leaves fold along radial ribs and droop at the divided outer third.
 // Older fans hang almost parallel to the stem in overlapping dry layers.
-function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false){
+function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false,side=0){
   const {near,ground,vertex,tri,quad,root}=bed
   const rng=randomFor(27,seed,288)
   const det=randomFor(91,seed,3)
-  const base=ground(x,z)
+  // Two surveyed southern crowns share a much narrower opening below.
+  // Keep both lower stems straight through the register, then sweep back
+  // to their original crown positions without shifting the aerial heights.
+  const bx=side?registerX:x,bz=side?registerZ+side*.615:z
+  const base=ground(bx,bz)
+  if(side)top+=ground(x,z)-base
   // Reserve the measured average height of the folded crown above the
   // stalk attachments. Aerial heights include the standing central spears.
   const trunk=top-(dead?.24:2.34*radius)
   const lean=.037*trunk*rng(),direction=rng()*tau
-  const cx=h=>x+cos(direction)*lean*clamp(h/trunk)**1.4
-  const cz=h=>z+sin(direction)*lean*clamp(h/trunk)**1.4
-  const stem=color(dead?0x9c8c7b:0x786556),straw=color(0xa89070)
+  const sweep=h=>clamp(side?(h-1.71)/(trunk-1.71):h/trunk)**1.4
+  const cx=h=>bx+(x-bx+cos(direction)*lean)*sweep(h)
+  const cz=h=>bz+(z-bz+sin(direction)*lean)*sweep(h)
+  const stem=color(dead?0x9c8c7b:side?0xb9a28a:0x786556),straw=color(0xa89070)
   const green=color([0x738041,0x7b893d,0x798447,0x8b914c][seed%4])
   const petiole=color(0x989057)
   const size=.27+.075*rng()
   const cover=.68+.17*rng()
-  const sides=near?12:8
+  const sides=near?(side?48:12):8
   const layers=[[-.48,1.52,.47],[.33,1.24,.75],[trunk*.38,1,.88],
     [trunk*.82,.93,1],[trunk,1.08,.77]]
   function shell(rows,tint,cell){
+    const exposed=!cell
+    const {vertex,tri,quad}=exposed?bed.pair:bed
     let prev
-    for(const [h,r,b] of rows){
+    for(const [j,[h,r,b]] of rows.entries()){
       let ring
       for(let i=0;i<=sides;i++){
-        const a=i*tau/sides
-        const width=r*(1+.05*cos(3*a+seed+h*.61)+.037*sin(5*a+seed)+.07*cos(7*a))
-        const k=vertex(cx(h)+cos(a)*width,base+h,cz(h)+sin(a)*width,tint,
-          b*(1+.1*cos(3*a+seed)+.06*sin(5*a)),cell,i/sides,clamp((h+.5)/(trunk+.6)))
+        // Put the duplicate UV seam on the west side of the exposed
+        // stems, away from the door, so normals are shared at the front.
+        const a=i*tau/sides+(exposed?PI:0)
+        const relief=.05*cos(3*a+seed+h*.61)+.037*sin(5*a+seed)+.07*cos(7*a)
+        let width=r*(1+relief),u=i/sides,v=clamp((h+.5)/(trunk+.6))
+        let brightness=b*(1+.1*cos(3*a+seed)+.06*sin(5*a))
+        if(exposed){
+          width=r+.026*relief
+          // About 1.2 mm per texel. Bend the grain along the stem, with
+          // an integer repeat around the circumference at every height.
+          u=4*u+side*.21+.046*sin(h*3+seed)+.012*cos(a*7+seed+h*4)
+          v=1.64*h+.053*cos(a*3+seed+h)+.034*sin(a*2-h*3)+side*.18
+          const recess=max(0,-side*sin(a))
+          const collar=clamp((h-1.28)*1.64)
+          brightness*=.99+.14*sin(11*a+.57*h+seed)+.084*cos(5*h+3*a)
+          brightness*=(1-.58*recess*recess)*(1-.45*collar)
+        }
+        const k=vertex(cx(h)+cos(a)*width,base+h,cz(h)+sin(a)*width,tint,brightness,cell,u,v)
         if(i===0)ring=k
         else if(prev!==undefined)quad(prev+i-1,prev+i,k,k-1)
       }
@@ -239,8 +412,13 @@ function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false){
     const cap=vertex(cx(trunk),base+trunk+.025,cz(trunk),tint,.8)
     for(let i=0;i<sides;i++)tri(prev+i,prev+i+1,cap)
   }
-  shell(layers.map(([h,r,f])=>[h,r*size,f]),stem,wood)
-  root(x,z,skirt<1?1.17:.72)
+  if(side&&near){
+    shell([[-.48,.48,.51],[.09,.427,.74],[.42,.375,.87],[.63,.375,.91],
+      [.84,.375,.98],[1.07,.375,1],[1.31,.375,.98],[1.56,.375,.91],
+      [1.87,.366,.81],[2.28,size,.68],[trunk*.82,.93*size,.68],[trunk,size,.72]],stem)
+    exposedStem(bed,bx,bz,base,side,seed)
+  }else shell(layers.map(([h,r,f])=>[h,r*size,f]),stem,wood)
+  root(bx,bz,skirt<1?1.17:.72)
   if(skirt<trunk-.24){
     const extent=trunk-skirt
     shell([[skirt+.04,size*.97,.39],[skirt+extent*.19,cover*.69,.54],
@@ -250,7 +428,10 @@ function washingtonia(bed,x,z,top,skirt,radius,seed,dead=false){
     for(let j=0;j<count;j++){
       const a=j*2.4+det()*.65,t=j/count
       const h=max(skirt+.52,trunk-(extent-.74)*t+.86*(det()-.37))
-      const reach=min(1.33+1.61*det(),h-skirt+.05+.41*det())
+      // The front is open under short frayed tips. Dead leaves at the
+      // back and outer edges hang down beside the bare trunk.
+      const drape=side?clamp((.32-cos(a)+side*.43*sin(a))*1.8)*t*t:0
+      const reach=min(1.33+1.61*det(),h-skirt+.05+.41*det())+1.56*drape
       const width=(near?.34:.46)*(.71+.53*det())
       const flare=cover*(.90+det()*.43)*(1+.31*(1-t)**3)
       const hue=(.76+det()*.50)*(1-.19*t*t)
@@ -352,10 +533,8 @@ function brush(bed,x,z,r,h,seed){
   bed.patch(x,z,r,r,seed,0x40351e,.21,seed)
 }
 
-// Survey photographs show the old barrel register wedged in the grove.
-// The nearby short post has a stippled end of weathered bottle caps.
-function register(bed,x,z){
-  if(!bed.near)return
+// Separate short post with a stippled end of weathered bottle caps.
+function capPost(bed,px,pz){
   const {ground,vertex,quad,tri,root}=bed
   const rng=randomFor(482,76)
   function turned(u,v,y,profile,tint,sides,slats=false){
@@ -374,16 +553,7 @@ function register(bed,x,z){
     const hub=vertex(u,y+profile.at(-1)[0],v,tint,.6)
     for(let i=0;i<sides;i++)tri(prev+i,prev+i+1,hub)
   }
-  const oak=color(0x916e4d),iron=color(0x474744)
-  const y=ground(x,z)
-  root(x,z,.48)
-  turned(x,z,y,[[-.14,.28,.6],[.36,.341],[.84,.288]],oak,22,true)
-  for(const [h,r] of [[.07,.317],[.28,.35],[.54,.341],[.756,.309]]){
-    turned(x,z,y,[[h,r],[h+.04,r]],iron,22)
-  }
-  turned(x,z,y,[[.829,.301],[.868,.301]],color(0x8b8172),22)
-  turned(x,z,y,[[.87,.066],[.935,.049]],iron,9)
-  const px=x+1.27,pz=z+1.48,py=ground(px,pz)
+  const py=ground(px,pz),oak=color(0x916e4d)
   turned(px,pz,py,[[-.19,.15,.58],[.9,.13]],oak,12,true)
   for(let j=0;j<19;j++){
     const a=j*2.4,r=.102*Math.sqrt(j/18)
@@ -457,7 +627,7 @@ const seventeen=[
   [-5.5,-8.2,9.04,-.15,1.03],[-4.1,-6.3,7.91,.08,.91],
   [1.7,15.9,8.84,-.14,1.06],[-2.7,17.9,6.87,.16,.93],
   [1.8,20.8,7.16,.06,.97],[4.6,23.6,7.07,-.1,.92],
-  [7.7,24.9,8.31,.15,1.08],[6.2,26.8,7.96,.1,1.01],
+  [7.7,24.9,8.31,1.96,1.08,-1],[6.2,26.8,7.96,1.96,1.01,1],
   [4.6,29.4,5.84,.04,.84],[3,35,8.09,.08,.97],
   [.4,34.7,7.82,.2,1.05],[5.9,34.6,7.94,-.14,.98],
   [7,41.9,6.12,.03,.91]
@@ -469,7 +639,8 @@ const five=[
 function grove(bed,site,map){
   if(!site.trees)fallen(bed)
   else{
-    site.trees.forEach(([x,z,h,hem,r],i)=>washingtonia(bed,x,z,h,hem,r,i+site.x))
+    if(site.trees===seventeen&&bed.near)bed.pair=plantBatch(true)
+    site.trees.forEach(([x,z,h,hem,r,side],i)=>washingtonia(bed,x,z,h,hem,r,i+site.x,false,side))
     if(site.trees===seventeen){
       brush(bed,-14,-58,5.8,3.2,8)
       brush(bed,32,-40,2.02,1.74,19)
@@ -481,7 +652,10 @@ function grove(bed,site,map){
       seep(bed,-18,-42,6.56,10,15,42)
       seep(bed,-4,-12,6.11,5.66,67,36)
       seep(bed,2,26,6.13,15.5,58,77)
-      register(bed,7.94,27.6)
+      if(bed.near){
+        capPost(bed,9.21,29.08)
+        registerFronds(bed,bed.ground(registerX,registerZ))
+      }
     }else{
       washingtonia(bed,-1.5,-4.8,5.43,2.97,.73,65,true)
       washingtonia(bed,-11,-3.9,2.06,2.35,.71,69,true)
@@ -491,7 +665,13 @@ function grove(bed,site,map){
       seep(bed,.5,.4,5.9,7.6,75,98)
     }
   }
-  return bed.finish(map)
+  const group=bed.finish(map)
+  if(bed.pair){
+    const y=bed.ground(registerX,registerZ)+1.04
+    group.add(oasisRegister(registerX,registerZ,y))
+    group.add(bed.pair.mesh(palmBark()))
+  }
+  return group
 }
 
 const sites=[

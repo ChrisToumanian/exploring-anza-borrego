@@ -2,7 +2,7 @@
 
 [Watch on ZIPFX](https://www.zipfx.net/exploringanzaborrego) · [Direct MP4](https://www.zipfx.net/downloads/exploring-anza-borrego.mp4) · [Start a local drive](../README.md#run-locally)
 
-The 30-second film shows the v0.3.0 preview. A scripted camera replaces the chase view for the film. Driving shots advance the same fixed-step suspension, transmission and wheel physics used in the game. Some shots change playback speed. The individual clips visit different places and do not describe a continuous real-world driving route.
+The 30-second film shows the v0.3.0 landscape. A scripted camera replaces the chase view for the film. Driving shots advance the same fixed-step suspension, transmission and wheel physics used in the game. Some shots change playback speed. The individual clips visit different places and do not describe a continuous real-world driving route.
 
 ## Shot list
 
@@ -13,6 +13,7 @@ Time is in seconds at 24 frames per second. Frame numbers start at zero.
 | 0.00 | 0 | Fish Creek Wash, tracking around the front of the Defender |
 | 2.58 | 62 | Fonts Point, rising above the truck and out across the rim |
 | 7.08 | 170 | Seventeen Palms, crossing the wash toward the groves |
+| 8.58 | 206 | The wooden barrel register between two palms |
 | 9.25 | 222 | The Squeeze, following the narrow rock passage from above |
 | 12.33 | 296 | Blowsand Hill, a low pass beside the wheels |
 | 14.54 | 349 | Wind Caves, sandstone detail |

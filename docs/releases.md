@@ -2,9 +2,11 @@
 
 [Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md)
 
-## v0.3.0 · Local preview
+## v0.3.0 · January 1, 2027
 
-- **Fifteen new places.** Explore the [new landmarks](badlands-preview.md) from the signed approach at The Slot to the concrete tube climb at Truckhaven. Find the Hollywood & Vine sign in Vallecito Wash and the bubbling seeps at Gas Domes.
+- **Fifteen new places.** Explore the [new landmarks](badlands-preview.md) from the signed approach at The Slot to the concrete tube climb at Truckhaven. Look for the [Hollywood & Vine sign](https://www.zipfx.net/anzaborrego?start=hollywood) on the rise above Vallecito Wash and the bubbling seeps at Gas Domes.
+- **Seventeen Palms.** Open the [barrel register close-up](https://www.zipfx.net/anzaborrego?start=register) to see the hinged hatch, retaining wire and stone supports. Drive or look around to switch back to the chase camera.
+- **Arroyo Tapiado.** The marked bend near the start of the trail now follows the clear ground around the bank.
 - **Terrain.** Half-metre elevation inserts cover Hawk Canyon, the Slot trailhead, Calcite Mine and Vista del Malpaís. The Borrego Mountain descent now has metre-scale terrain. Runoff channels, broken rock and patchier scrub follow the slopes. The old and new survey groups share one elevation layer.
 - **Transmission.** All five forward gears and reverse now use the same RPM and speed calculations in automatic and manual. The tach reads through the 4,500 RPM governor, and the engine sound follows the selected ratio. The automatic checks the grade before shifting up on a climb. See [gearing and test runs](gear-speeds.md).
 

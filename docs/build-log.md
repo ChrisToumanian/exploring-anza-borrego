@@ -326,9 +326,9 @@ Separate 1.5 km drives followed bends on each of those routes. The Arroyo Tapiad
 
 All 466 Node tests and 34 offline shader link checks passed. Local and production builds completed with Vite's existing chunk size warning. Validation used CPU simulation and HTTP checks to avoid adding a WebGL session on the player's GPU.
 
-## January 1, 2027 · v0.3.0 preview
+## January 1, 2027 · v0.3.0
 
-The [field study](site-plan.md) led to [15 new landmarks](badlands-preview.md) and 16 arrival views, including the separate inspection view at Yaquitepec. The [gallery](gallery.md) includes eleven new gameplay captures. The [release history](releases.md) distinguishes this build from the public game.
+The [field study](site-plan.md) led to [15 new landmarks](badlands-preview.md) and 16 arrival views, including the separate inspection view at Yaquitepec. The [gallery](gallery.md) includes twelve new gameplay captures. See the [release history](releases.md) for earlier builds.
 
 ### Comparing the game with the landscape
 
@@ -338,6 +338,10 @@ The [field study](site-plan.md) led to [15 new landmarks](badlands-preview.md) a
 
 ### Verification
 
-All 502 Node tests passed, including straight runs in both directions over eleven Truckhaven obstacles and a drive past the sign. All 34 offline shader combinations linked. The local production preview matched the built files on 52 HTTP requests, including all destinations. A separate ZIPFX-base build produced 1,956 files. Both builds retain the Vite bundle size warning.
+All 505 Node tests passed, including straight runs in both directions over eleven Truckhaven obstacles and a drive past the sign. All 34 offline shader combinations linked. The local production preview matched the built files on 53 HTTP requests, including all destinations. A separate ZIPFX-base build produced 1,956 files. Both builds retain the Vite bundle size warning.
 
-The [trailer](trailer.md) and project page have a separate release path. Publishing them leaves the playable ZIPFX build unchanged.
+The original Arroyo Tapiado route hit the outside of a bend after 179.26 m in both the previous release and the first preview. Moving two centerline points about 60 cm brought the indicated turn onto clear ground. Repeating the seven 1.5 km drives at a target of 10 mph cleared all seven without needing the previous steering offset. The other six drives retained the earlier results. The 224 shorter traversals also passed.
+
+The [Seventeen Palms register](oasis.md#seventeen-palms-register) uses a separate close model. Opening `?start=register` frames the hinged hatch. Throttle, reverse, steering, mouse look and zoom return control to the chase camera. The standard `?start=palms` approach still frames the grove.
+
+The [trailer](trailer.md) and project page have a separate release path from the playable game.

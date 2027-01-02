@@ -1,6 +1,6 @@
 # Exploring the new desert landmarks
 
-The preview adds fifteen places to explore across sixteen map positions. The two Ghost Mountain views share one history site. For a local tour, run `npm run dev` and use the links below one at a time. Remove the query string to return to Fish Creek Wash. The production preview server can also use any of these `?start=` values.
+Version 0.3.0 adds fifteen places to explore across sixteen map positions. The two Ghost Mountain views share one history site. For a local tour, run `npm run dev` and use the links below one at a time. Remove the query string to return to Fish Creek Wash. The production preview server can also use any of these `?start=` values.
 
 ## Surveyed badlands
 
@@ -18,7 +18,7 @@ The preview adds fifteen places to explore across sixteen map positions. The two
 
 | Start | Look for |
 | --- | --- |
-| [Seventeen Palms](http://127.0.0.1:5178/?start=palms) | Three clusters with different crown heights and a register barrel. |
+| [Seventeen Palms](http://127.0.0.1:5178/?start=palms) | Three clusters with different crown heights. [See the barrel between the palms](http://127.0.0.1:5178/?start=register), then drive or look around to return to the truck. |
 | [Five Palms](http://127.0.0.1:5178/?start=five) | Four living fans and a broken trunk set against the bank. |
 | [Una Palma](http://127.0.0.1:5178/?start=una) | The fallen trunk, a pale mineral fan and scrub in the drainage. |
 | [Artesian Well](http://127.0.0.1:5178/?start=well) | A fenced well, trough, interpretive sign and drooping palm. |

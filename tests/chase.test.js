@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {PerspectiveCamera,Vector3} from 'three'
 import {chase} from '../src/chase.js'
+import {arrival} from '../src/destinations.js'
 import {driver} from '../src/drive.js'
 import {readPad} from '../src/controls.js'
 
@@ -245,4 +246,21 @@ test('heading wrap keeps the short arc, direct look is immediate, and recenter e
   assert.ok(camera.quaternion.angleTo(q)<.002)
   for(let i=0;i<240;i++)follow(1/60,idle)
   assert.ok(camera.getWorldDirection(new Vector3()).z>.95)
+})
+
+test('register link shows the wooden hatch until the first drive or camera input',()=>{
+  const lens=arrival('register')
+  for(const input of [{throttle:1},{reverse:.8},{yaw:.12},{zoom:1},{looking:true}]){
+    const camera=new PerspectiveCamera(54,16/9)
+    const {state:s}=driver(lens,()=>124.51)
+    const follow=chase(camera,s,()=>124.51)
+    const eye=new Vector3(...lens.view.detail.slice(0,3))
+    for(let i=0;i<40;i++)follow(1/60,idle,true)
+    assert.ok(camera.position.distanceTo(eye)<.01)
+    assert.equal(camera.fov,48)
+    follow(1/60,{...idle,...input},true)
+    for(let i=0;i<24;i++)follow(1/60,idle,true)
+    assert.ok(camera.position.distanceTo(eye)>3)
+    assert.equal(camera.fov,54)
+  }
 })

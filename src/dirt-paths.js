@@ -1,9 +1,24 @@
-import roads from './roads.json' with {type:'json'}
+import source from './roads.json' with {type:'json'}
 import highways from './highways.json' with {type:'json'}
 
 const {abs,atan2,cos,floor,hypot,max,min,PI,sin,tan}=Math
 const degree=PI/180,threshold=34*degree,minimum=tan(threshold),cell=32,pad=5
 const bucket=(i,j)=>i*65536+j
+
+// The outside front corner reaches the east bank 179 m into Arroyo
+// Tapiado (survey page 10_0). Move two controls up to 60 cm towards
+// the channel floor before constructing the tangent arcs.
+// Match the pair together so a remap cannot move an unrelated bend.
+const roads=source.map(route=>{
+  if(route.name!=='Arroyo Tapiado')return route
+  const points=route.points.slice()
+  const i=points.findIndex(([x,z],j)=>x===21489.07&&z===1284.83&&
+    points[j+1]?.[0]===21489.4&&points[j+1][1]===1292.24)
+  if(i<=0||i+2>=points.length)return route
+  points[i]=[21488.47,1284.83]
+  points[i+1]=[21488.81,1292.34]
+  return {...route,points}
+})
 
 // Survey pins at bends whose proposed arc samples differed by over
 // 35 cm vertically from their nearest points on the old centreline.

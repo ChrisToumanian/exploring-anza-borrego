@@ -30,6 +30,10 @@ export const destinations=[
 ]
 
 export function arrival(key){
+  // A close look at the register before pulling away. The truck stays
+  // outside the grove, clear of the two trunks and the bottle-cap post.
+  if(key==='register')return {x:32855,z:-29852,heading:-.12,anticline:false,
+    view:{detail:[32848.61,125.74,-29854.69,32847.59,125.526,-29854.085,48]}}
   // Road test on the westbound side of 78, without a fictitious map POI.
   if(key==='sr78')return {x:45743.764,z:-15699.130,heading:-1.58457,view:{pitch:.20,distance:10.2},anticline:false}
   const stop=destinations.find(([id])=>id===key)
