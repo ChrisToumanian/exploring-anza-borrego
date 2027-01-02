@@ -3,10 +3,10 @@ import assert from 'node:assert/strict'
 import {inflateSync} from 'node:zlib'
 import {readFileSync} from 'node:fs'
 import {unpack} from '../src/decode.js'
-import {gorgeHeight,gorgeSide} from '../src/gorge.js'
+import {gorgeHeight,gorgeSide,primeGorge} from '../src/gorge.js'
 import {buildFold,collisionHeight} from '../src/fold.js'
 import {site,startAtFold,east,north,columns,rows} from '../src/fold-data.js'
-import {PerspectiveCamera} from 'three'
+import {DataArrayTexture,PerspectiveCamera} from 'three'
 import {chase} from '../src/chase.js'
 import {driver} from '../src/drive.js'
 import {contains,boundary} from '../src/boundary.js'
@@ -20,6 +20,20 @@ const coverage=new Map(tiles.map(([x,z,k])=>[x+'_'+z,k]))
 const cache=new Map()
 const high=new Float32Array(3*gorgeSide*gorgeSide)
 for(let layer=0;layer<3;layer++)high.set(unpack(inflateSync(read('gorge'+layer+'.bin')),gorgeSide),layer*gorgeSide*gorgeSide)
+test('early floor edits cannot omit the two northern Fish Creek strips on first upload',()=>{
+  const map=primeGorge(new DataArrayTexture(high,gorgeSide,gorgeSide,3))
+  map.addLayerUpdate(2) // a cached shelf finished before the first draw
+  assert.deepEqual([...map.layerUpdates],[0,1,2])
+  for(const z of [-3264,-3072.5,-3072,-1614,-1536.5,-1536,-1431]){
+    const layer=Math.floor((z+4608)/1536)
+    const y=map.layerUpdates.has(layer)?gorgeHeight(map.image.data,32573,z,0):0
+    assert.ok(y>100,'missing elevation at '+z)
+    assert.equal(y,gorgeHeight(high,32573,z,0))
+  }
+  map.clearLayerUpdates() // Three clears this after the first transfer
+  map.addLayerUpdate(2)
+  assert.deepEqual([...map.layerUpdates],[2])
+})
 function heightAt(x,z) {
   const i=Math.floor(x/size), j=Math.floor(z/size), id=i+'_'+j
   const k=coverage.get(id)

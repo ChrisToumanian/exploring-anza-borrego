@@ -1,6 +1,16 @@
 // The three surveyed squares share the last row of each northern tile with
 // the first row of the next. Mirror the perimeter blend in relief.glsl.
 export const gorgeSide=3073
+
+// A shelf or the Wind Caves can patch the southern floor before the
+// first draw. Three treats a nonempty layerUpdates set as the complete
+// upload list, even on a new texture. Queue all strips up front. Three
+// clears the set after upload, so later floor edits still send only #2.
+export function primeGorge(texture){
+  for(let i=0;i<texture.image.depth;i++)texture.addLayerUpdate(i)
+  return texture
+}
+
 export function gorgeHeight(heights,x,z,regular){
   const edge=Math.min(x-31872,33408-x,z+4608,-z)
   if(edge<=0)return regular

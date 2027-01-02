@@ -5,7 +5,7 @@ import {loadDunes} from './dunes.js'
 import {midrange} from './midrange.js'
 import {heightReader} from './height-reader.js'
 import {tileSize as size,sameLocalGround,drivingWindow} from './land-window.js'
-import {gorgeHeight,gorgeSide} from './gorge.js'
+import {gorgeHeight,gorgeSide,primeGorge} from './gorge.js'
 import {selectSurvey,surveyHeight,surveyPage} from './landmark-terrain.js'
 import {regionalRock} from './regional.js'
 import {addScree,screeData} from './scree.js'
@@ -266,7 +266,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   const {screeAt}=deposits
   uniforms.washDatum={value:deposits.texture}
   uniforms.rockCorner={value:deposits.origin}
-  uniforms.corridor={value:heightLayers(gorge,gorgeSide,3)}
+  uniforms.corridor={value:primeGorge(heightLayers(gorge,gorgeSide,3))}
   uniforms.ranges={value:grid(rangeData,rangeWidth)}
   // The CPU retains the original survey. R16F storage for the 20 m
   // backdrop saves 50 MiB, more than the new two distance layers use.
