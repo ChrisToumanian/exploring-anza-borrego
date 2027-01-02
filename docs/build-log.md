@@ -297,3 +297,9 @@ Nearby rock contacts use a spatial index. Only rocks reached by a probe need tri
 Graphics preparation uses the active scene batches and tracks newly created programs and reflection faces. Close cliff and wash probes skip the distance layers. The shelf and ground share one program. The optimized terrain vertex output in a local glslang comparison fell from 429,004 to 204,828 bytes. Chrome driver time depends on hardware and cache state. The browser console records the shader and first-frame stages separately. A slow start offers a same-tab retry at Low after ten seconds.
 
 All 453 Node tests and 34 offline shader link checks passed. The local and ZIPFX builds completed with Vite's large-chunk warning. Two sequential Chrome SwiftShader captures checked the Blowsand start in high and low range without using the hardware GPU.
+
+### ZIPFX publication
+
+[Workflow 53220305735](https://github.com/ChrisToumanian/zipfx-website/actions/runs/53220305735) published [game revision efcd794](https://github.com/ChrisToumanian/exploring-anza-borrego/commit/efcd794982be4a871ea42c63a2022edf7a7d40b0) to [Exploring Anza Borrego](https://www.zipfx.net/anzaborrego). Static revision `853693cd17f3f5922aa97feaa6c65c948477cc10` contained 1,955 files and 1,265,032,338 bytes including the earlier preview image path. The workflow checked uploaded asset sizes before updating the game entry pages and refreshing CloudFront.
+
+The three public entry URLs, [Blowsand start](https://www.zipfx.net/anzaborrego?start=blowsand) and 32 sampled files matched the release bytes. The samples include the game modules, CSS, decoder worker, both link previews, vehicle, audio and terrain. The temporary remote staging reference was removed after verification. See the [in-game gallery](gallery.md) for the low-range screenshot.

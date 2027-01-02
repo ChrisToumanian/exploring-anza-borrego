@@ -1,6 +1,6 @@
 # Exploring Anza Borrego
 
-These frames come from the running game in Chrome at sunset. They span the terrain, vehicle and instrument updates, so earlier frames show the smaller dial and the original bodywork. The vehicle and scenery are rendered together. The images are full-frame JPEG exports.
+These frames come from the running game in Chrome at sunset. They span the terrain, vehicle and instrument updates, so earlier frames show the smaller dial and the original bodywork. The vehicle and scenery are rendered together.
 
 Use [local setup](../README.md#run-locally) for the links below. The `start` parameter selects a driving location. Development builds also accept `check` for a specific angle. Keep one drive open and give the surrounding elevation pages time to arrive.
 
@@ -58,7 +58,11 @@ Use [local setup](../README.md#run-locally) for the links below. The `start` par
 
 ![Left rear tread meeting the sand and leaving a dark track uphill](screenshots/slip-tread-side.jpg)
 
-This close angle catches the truck starting uphill in first gear. The rear tires have settled about 4 cm into the dune. [See the slip measurements](sand-physics.md#blowsand-wheel-close-up) for the camera position and the difference between tread speed and vehicle speed.
+In this [earlier run](sand-physics.md#blowsand-wheel-close-up-before-the-deep-sand-update), the rear tires settled about 4 cm into the dune.
+
+![Deep sand at the rear wheel on Blowsand Hill with M1 and LO selected](screenshots/blowsand-low-first.png)
+
+The [same uphill start in a deep pocket](sand-physics.md#climbing-in-low-first) puts the rear tires 15–16 cm into the sand. The Defender is still climbing at about 4.5 mph in low first.
 
 ## Across the Salton Sea
 
