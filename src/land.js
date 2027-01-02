@@ -123,7 +123,10 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   const decode=decoder(signal)
   const roads=trails()
   roads.update(start.x,start.z)
-  const manifest=await (await fetch(base+'land/index.json')).json()
+  // The page count and sample spacing must match the worker's height grids,
+  // even for a driver who played the previous build a moment ago.
+  const revision='?v='+import.meta.env.VITE_GAME_VERSION
+  const manifest=await (await fetch(base+'land/index.json'+revision)).json()
   const available=new Map(manifest.map(([i,j,k])=>[i+'_'+j,k]))
   const tiles=new Map()
   const loading=new Map()
@@ -191,7 +194,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     if(!available.has(key)||tiles.has(key))return
     if(loading.has(key))return loading.get(key)
     const k=available.get(key), n=size/k+1
-    const pending=Promise.all([decode(key,n),loadImage('land/'+key+'.webp')]).then(async ([data,image])=>{
+    const pending=Promise.all([decode(key,n),loadImage('land/'+key+'.webp'+revision)]).then(async ([data,image])=>{
       if(i===12&&j===3)await mud.prepare(i,j,data)
       ctx.drawImage(image.image,0,0,512,512)
       const pixels=ctx.getImageData(0,0,512,512).data

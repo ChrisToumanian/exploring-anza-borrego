@@ -2,6 +2,13 @@
 
 [Play on ZIPFX](https://www.zipfx.net/anzaborrego) · [Driving controls](../README.md#run-locally) · [In-game gallery](gallery.md)
 
+## v0.4.0 · January 1, 2027
+
+- The [expanded map](park-expansion.md) adds all mapped park parcels, including the land south of S2 and the western hills. Every previously playable area remains. The new total is 3,892 km². Use the map to reach detached areas.
+- From [Goat Canyon](https://www.zipfx.net/anzaborrego?start=goat), look across the curved timber trestle. The [second overlook](https://www.zipfx.net/anzaborrego?start=boxcars) faces two overturned freight cars. Driving or looking around returns to the chase camera. The rail line is scenery.
+- Try [Jasper Trail](https://www.zipfx.net/anzaborrego?start=jasper), [Coyote Canyon](https://www.zipfx.net/anzaborrego?start=coyote), [Sheep Canyon](https://www.zipfx.net/anzaborrego?start=sheep) or [Sunrise Highway](https://www.zipfx.net/anzaborrego?start=sunrise). The game adds 136 unpaved route sections, new paved connections and 46 place labels.
+- The [ridge south of Heart Attack Hill](https://www.zipfx.net/anzaborrego?start=sunset) looks out over the basin. Partly cloudy skies now catch the sunset, with a brighter horizon and matching reflections on the Salton Sea. The draw distance is unchanged.
+
 ## v0.3.1 · January 1, 2027
 
 - **Borrego Springs.** Drive among [the 47 numbered Sky Art stops](meadows.md), including the [serpent](https://www.zipfx.net/anzaborrego?start=dragon). Four Candlewood installations and the roadrunner and rattlesnake at Rams Hill complete the sculpture tour.

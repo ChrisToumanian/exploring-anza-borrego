@@ -4,7 +4,8 @@ import {preserveWashes} from './openings.js'
 import {toHalfFloat} from 'three/src/extras/DataUtils.js'
 self.onmessage=async({data:{url,n}})=>{
   try {
-    const response=await fetch(url)
+    // Keep the unversioned page ID for grading and the worker reply.
+    const response=await fetch(url+'?v='+import.meta.env.VITE_GAME_VERSION)
     if (!response.ok)throw Error(response.statusText)
     const stream=response.body.pipeThrough(new DecompressionStream('deflate'))
     let heights=unpack(new Uint8Array(await new Response(stream).arrayBuffer()),n)

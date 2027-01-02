@@ -1,4 +1,6 @@
-# Park expansion preview
+# Park expansion in v0.4.0
+
+Open the [sunset overlook](https://www.zipfx.net/anzaborrego?start=sunset), [Goat Canyon Trestle](https://www.zipfx.net/anzaborrego?start=goat) or [overturned boxcars](https://www.zipfx.net/anzaborrego?start=boxcars) on ZIPFX.
 
 The expanded game keeps all earlier driving areas and adds the full mapped footprint of Anza-Borrego Desert State Park. The playable area grows by about 1,129 km² to 3,892 km². The geometry includes 48 park components. After joining these with the previous map and road links, 22 separate pieces remain. Use the minimap to reach isolated parcels. Some are too small or steep for a vehicle. See [boundary measurements](boundary.md) and [road sources and connections](park-roads.md).
 
