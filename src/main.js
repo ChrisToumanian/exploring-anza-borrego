@@ -20,6 +20,7 @@ import {wake} from './wake.js'
 import {dieselDrive} from './transmission.js'
 import {createInstruments} from './instruments.js'
 import {driveSound} from './sound.js'
+import {splitMuted} from '../experiments/split-mountain/preview.js'
 import {startAtFold} from './fold-data.js'
 import {arrival,railView} from './destinations.js'
 import {fold} from './fold.js'
@@ -119,6 +120,11 @@ export async function run(progress,signal){
       (x,z)=>eventSite.exclude(x,z)||field.exclude(x,z))
   ],f=>progress(.70+.16*f))
   rockAt=desert.rockAt
+  let talus
+  if(import.meta.env.DEV&&land.splitDetail){
+    const {createTalus}=await import('../experiments/split-mountain/talus.js')
+    talus=createTalus(scene,land,land.splitDetail,signal,desert.grain)
+  }
   sites.grain=desert.grain
   eventSite.atlas=desert.atlas
   field.prepare(desert,land.sand)
@@ -305,6 +311,7 @@ export async function run(progress,signal){
   const fixed=1/120
   function updateScenery(dt){
     const changed=land.update(s.x,s.z,dt)
+    if(import.meta.env.DEV)talus?.(s.x,s.z)
     sites(s.x,s.z,changed)
     eventSite(s.x,s.z,changed)
     const activity=field(s.x,s.z,land.nearChanged,dt)
@@ -361,13 +368,14 @@ export async function run(progress,signal){
     }
     if(import.meta.env.DEV&&profile){
       const full=c.throttle>.98
-      if(full&&!launch)launch={now,time,last:now,peak:0,next:4,distance:0}
+      if(full&&!launch)launch={now,time,last:now,peak:0,next:4,distance:0,draws:0}
       if(launch){
         launch.peak=Math.max(launch.peak,now-launch.last)
         launch.last=now
         if(!full||time-launch.time>=launch.next){
           console.debug(full?'Drive':'Released',((now-launch.now)/1000).toFixed(2),'s, sim',(time-launch.time).toFixed(2),
-            's, longest frame',Math.round(launch.peak),'ms,',launch.distance.toFixed(1),'m,',s.speed.toFixed(2),'m/s')
+            's, longest frame',Math.round(launch.peak),'ms,',launch.distance.toFixed(1),'m,',s.speed.toFixed(2),'m/s,',
+            (1000*launch.draws/Math.max(1,now-launch.now)).toFixed(1),'rendered fps')
           launch.next+=4
         }
         if(!full)launch=undefined
@@ -391,7 +399,7 @@ export async function run(progress,signal){
     const particles=dust(dt,s)
     time+=dt
     const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
-    if(s.overturned)engine.mute?.()
+    if(s.overturned||(import.meta.env.DEV&&splitMuted))engine.mute?.()
     else if(!paused)engine(s,c,rails.pavement(s.x,s.z),rpm)
     instruments.update(dt,s,gear,rpm)
     const requested=redraw(now,s,c,particles,changed,resized||!ready||still)
@@ -428,6 +436,7 @@ export async function run(progress,signal){
     if(!ready)progress(.97,'Rendering')
     const stats=film(scene,presets[level])
     pace.submitted()
+    if(import.meta.env.DEV&&launch)launch.draws++
     if(profile && ++frames===240) {
       console.debug(Math.round(240000/(now-since))+' fps',Math.round(s.x),Math.round(s.z))
       since=now

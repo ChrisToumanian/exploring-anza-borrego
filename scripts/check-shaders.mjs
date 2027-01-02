@@ -2,7 +2,7 @@
 //   node -e "require('node:fs').mkdirSync('.cache/shader-qa',{recursive:true})"
 //   npm pack @moreplease/glslang@16.6.0-1 --ignore-scripts --pack-destination .cache/shader-qa
 //   tar xf .cache/shader-qa/moreplease-glslang-16.6.0-1.tgz -C .cache/shader-qa
-//   node scripts/check-shaders.mjs [src]
+//   node scripts/check-shaders.mjs [src] [--split]
 // The checker creates .cache/shader-qa if needed. Subsequent checks are offline.
 import assert from 'node:assert/strict'
 import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
@@ -13,7 +13,8 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {WebGLPrograms} from 'three/src/renderers/webgl/WebGLPrograms.js'
 
-const src=process.argv[2]??'src'
+const src=process.argv.slice(2).find(arg=>arg!=='--split')??'src'
+const split=process.argv.includes('--split')
 const temp='.cache/shader-qa'
 mkdirSync(temp,{recursive:true})
 const validator=join(temp,'package/dist/glslang.mjs')
@@ -23,6 +24,10 @@ console.log('Khronos glslang '+version+' | Three r'+T.REVISION+' | '+src)
 
 // Mirror Vite's ?raw imports without running a dev server.
 registerHooks({load(url,context,next){
+  if(url.endsWith('/clipmap.js')){
+    const result=next(url,context)
+    return {...result,source:'import.meta.env={DEV:'+split+'};\n'+result.source}
+  }
   if(!url.endsWith('.glsl?raw'))return next(url,context)
   const text=readFileSync(new URL(url),'utf8')
   return {format:'module',source:'export default '+JSON.stringify(text),shortCircuit:true}
@@ -44,8 +49,8 @@ const scene=new T.Scene()
 scene.fog=new T.FogExp2(0xc9afac,.00047)
 scene.environment=new T.Texture({height:4096})
 scene.environment.mapping=T.CubeUVReflectionMapping
-clipmap(scene,{},()=>0,()=>{})
-const terrain=scene.children.find(m=>m.material?.customProgramCacheKey()==='fish-creek-land')
+clipmap(scene,split?{splitDetail:{value:1}}:{},()=>0,()=>{})
+const terrain=scene.children.find(m=>m.material?.customProgramCacheKey()===(split?'fish-creek-land-split':'fish-creek-land'))
 assert.ok(terrain)
 const horizon=scene.getObjectByName('Ground 256m')
 assert.ok(horizon&&horizon.material!==terrain.material)
@@ -114,6 +119,7 @@ async function check(name,mesh){
   if(material===terrain.material){
     // Fail if the new cliff field silently drops out during chunk injection.
     for(const {source} of files)assert.ok(source.split('strataField(').length>=3)
+    for(const {source} of files)assert.equal(source.includes('#define SPLIT_MOUNTAIN'),split)
   }
   let result=await validate(files,{target:'webgl2'})
   // Khronos glslang 16.6 treats 'average' as a reserved name. Only

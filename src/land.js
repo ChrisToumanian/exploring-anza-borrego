@@ -23,6 +23,7 @@ import {windCaves} from './wind-caves.js'
 import {mudCaves} from './mud-caves.js'
 import {loadGroup} from './load-group.js'
 import {splitComparison} from '../experiments/split-mountain/preview.js'
+import {writeBankField} from '../experiments/split-mountain/bank.js'
 
 const base=import.meta.env.BASE_URL
 const {min,max,floor,round}=Math
@@ -94,10 +95,14 @@ async function materialArray(width,height,names){
 }
 async function materials(split){
   const layers=['dry_ground_rocks','quarry_wall_02','gravelly_sand','clay']
-  if(import.meta.env.DEV&&split)layers.push('experiments/split-mountain/relief.png')
+  const stones=['fish_creek','shelves','tower','west-bank']
+  if(import.meta.env.DEV&&split){
+    layers.push('experiments/split-mountain/relief.png')
+    for(const id of ['1940','1916','1911','1991','1856','0043'])stones.push('experiments/split-mountain/stone-'+id+'.png')
+  }
   const [aggregate,rock,rills,lake]=await Promise.all([
     materialArray(2048,2048,layers),
-    materialArray(3072,960,['fish_creek','shelves','tower','west-bank']),
+    materialArray(3072,960,stones),
     loadImage('materials/rills.webp'),loadCuyamaca(base)
   ])
   writeCuyamaca(rock.image,lake)
@@ -271,6 +276,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   ],progress)
   uniforms.sunAtlas={value:sun}
   const datum=washDatum(gorge)
+  if(import.meta.env.DEV&&uniforms.splitDetail)writeBankField(gorge,detail.rockFields.value.image)
   if(loose)addScree(datum,loose)
   const deposits=regionalRock(heightAt,datum,!!loose)
   const {screeAt}=deposits
@@ -382,6 +388,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     mud.setQuality(level)
   }
   return {heightAt:visibleHeight,surfaceAt,screeAt,setQuality,prepareTravel,ledgeAt:rings.ledgeAt,wallDistance,
+    ...(import.meta.env.DEV&&uniforms.splitDetail?{splitDetail:uniforms.splitDetail}:{}),
     get nearChanged(){return nearChanged},
     get shelter(){return uniforms.shelfShade.value},
     get survey(){return uniforms.surveyFade.value===1?uniforms.cliffVoxels.value:null},

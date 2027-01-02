@@ -20,6 +20,9 @@ import cloud from './cliff-volume.glsl?raw'
 import highway from './highway.glsl?raw'
 import surface from './surface.glsl?raw'
 import splitMountain from '../experiments/split-mountain/surface.glsl?raw'
+import splitSculpt from '../experiments/split-mountain/sculpt.glsl?raw'
+import splitPlates from '../experiments/split-mountain/plates.glsl?raw'
+import splitWash from '../experiments/split-mountain/wash.glsl?raw'
 const cliffVaryings=middle+soilCell+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
 
 export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.MeshLambertMaterial({dithering:true})) {
@@ -30,7 +33,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
   // program for normal-bearing shelves too. Both paths already compute
   // their own vSlope and fragment roughNormal, independent of vNormal.
   material.flatShading=true
-  const split=import.meta.env.DEV&&uniforms.splitDetail?splitMountain:''
+  const split=import.meta.env.DEV&&uniforms.splitDetail?splitPlates+splitWash+splitMountain:''
   material.customProgramCacheKey=()=>split?'fish-creek-land-split':'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
@@ -65,7 +68,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         }
         return mix(1.,max(.28,openSky),shelfStrength);
       }
-    `+cloud+stone+strata+clasts+heights+kneesMask+'\nvarying float vSand;\n'+soil+'\n'+shader.vertexShader
+    `+cloud+stone+strata+clasts+heights+kneesMask+'\nvarying float vSand;\n'+soil+'\n'
+      +(import.meta.env.DEV&&split?splitPlates+splitSculpt:'')+shader.vertexShader
       .replace('#include <beginnormal_vertex>', `
         float gridStep = modelMatrix[0][0];
         vec2 p = modelMatrix[3].xz + position.xz*gridStep;
@@ -145,6 +149,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         vAxis=smoothstep(.22,.78,abs(objectNormal.z));
         vSlope=objectNormal;
         vSand=upper?0.:deposit(q,altitude,objectNormal);
+        vec3 offset=vec3(0.);
         #ifndef LOW_TERRAIN
         if(objectNormal.y<.942&&dist<112.){
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
@@ -323,7 +328,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
             }
           }
           laser*=1.-smoothstep(65.,112.,dist);
-          vec3 offset=(objectNormal*(laser+fine+gap)+blockOffset)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
+          offset=(objectNormal*(laser+fine+gap)+blockOffset)*slopeWeight*outcrop*smoothstep(.08,.66,vRise);
           if(upper)offset=objectNormal*(fine*.37);
           // Extend the low bed into the blind strip above the sand,
           // leaving the tyre surface and scanned projections in place.
@@ -355,10 +360,16 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
               offset+=objectNormal*amount*pale*clamp(chisel,-.058,.043);
             }
           }
-          vGround+=offset;
-          vStone+=offset;
         }
         #endif
+        #ifdef SPLIT_MOUNTAIN
+        // Parameterize the fitted surface, after the cliff spline adjusts
+        // the vertical positions of vertices on steep faces.
+        vec3 carved=splitOffset(dist);
+        offset=offset*(1.-.68*(vPlateA.z+vPlateB.z+vPlateC.z+vPlateD.z+vPlateE.z+vPlateF.z))+carved;
+        #endif
+        vGround+=offset;
+        vStone+=offset;
         skylight=mix(shelter(vGround+vSlope*.43,vSlope),1.,smoothstep(195.,295.,dist));
       `)
       .replace('#include <begin_vertex>', 'vec3 transformed=(vGround-modelMatrix[3].xyz)/gridStep;')

@@ -2,6 +2,12 @@
 // reloading ?check=wall1 … wall5 reproduces the view without orbit input.
 // Coordinates are in scene metres, heading in radians clockwise from north.
 const stops={
+  sculpt:{x:32700.496,z:-1226.536,heading:-2.43860,
+    view:{detail:[32700.45,136.45,-1216.6,32699.15,137.38,-1227.2,30]}},
+  vault:{x:32660.3,z:-1872.5,heading:2.9564,
+    view:{detail:[32664.8,125.64,-1861,32658.1,127.05,-1873.3,31]}},
+  gateway:{x:32606.4,z:-1404.8,heading:2.75,
+    view:{detail:[32612,133.03,-1392,32604,135.32,-1406.1,37]}},
   'registration':{x:16995.5,z:-38777.1,heading:-1.94,view:{pitch:.09,distance:4.25,look:.16,framing:.10}},
   'legacy':{x:16995.5,z:-38777.1,heading:-1.2,view:{pitch:.08,distance:4.25,look:.43,framing:.09}},
   'long-78':{x:45743.764,z:-15699.130,heading:-1.58457,view:{pitch:.20,distance:10.2}},

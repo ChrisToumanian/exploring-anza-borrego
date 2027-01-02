@@ -79,7 +79,7 @@ export function driveSound(){
   window.addEventListener('keydown',start)
   window.addEventListener('pointerdown',start)
   const mute=()=>{
-    if(!master)return
+    if(!master||!audible)return
     audible=false
     master.gain.setTargetAtTime(0,context.currentTime,.04)
   }

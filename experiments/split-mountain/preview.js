@@ -1,13 +1,27 @@
 // Dev only. Keep the same camera, light, tracks and loaded survey for A/B.
+export let splitMuted=false
+
 export function splitComparison(signal,redraw){
   const uniform={value:1}
+  const group=document.createElement('div')
+  group.style.cssText='position:absolute;top:var(--space);left:var(--space);display:flex;gap:6px'
   const button=document.createElement('button')
   button.type='button'
-  button.title='Toggle Split Mountain materials (V)'
-  button.style.cssText='position:absolute;top:var(--space);left:var(--space);pointer-events:auto;cursor:pointer;background:#1c1411bf;color:#fff9ee;border:1px solid #fff7e455;border-radius:5px;padding:8px 12px;font:600 13px "Segoe UI",sans-serif'
+  button.title='Toggle sculpted canyon relief (V)'
+  button.style.cssText='pointer-events:auto;cursor:pointer;background:#1c1411bf;color:#fff9ee;border:1px solid #fff7e455;border-radius:5px;padding:8px 12px;font:600 13px "Segoe UI",sans-serif'
+  const sound=button.cloneNode()
+  sound.title='Toggle game audio (B)'
+  const key='split-mountain-muted'
+  try{splitMuted=sessionStorage.getItem(key)==='1'}catch{}
   function display(){
-    button.textContent=uniform.value?'V  ·  Split Mountain detail':'V  ·  Original terrain'
+    button.textContent=uniform.value?'V  ·  Sculpted canyon':'V  ·  Original terrain'
     button.setAttribute('aria-pressed',String(!!uniform.value))
+    sound.textContent=splitMuted?'B  ·  Unmute':'B  ·  Mute'
+  }
+  function toggleAudio(){
+    splitMuted=!splitMuted
+    try{sessionStorage.setItem(key,splitMuted?'1':'0')}catch{}
+    display()
   }
   function toggle(){
     uniform.value=1-uniform.value
@@ -15,13 +29,18 @@ export function splitComparison(signal,redraw){
     redraw()
   }
   display()
-  document.getElementById('instruments').append(button)
+  group.append(button,sound)
+  const hud=document.getElementById('instruments')
+  hud.append(group)
   button.addEventListener('click',()=>{toggle();button.blur()},{signal})
+  sound.addEventListener('click',()=>{toggleAudio();sound.blur()},{signal})
   window.addEventListener('keydown',e=>{
-    if(e.code!=='KeyV'||e.repeat||e.altKey||e.ctrlKey||e.metaKey)return
+    if(e.repeat||e.altKey||e.ctrlKey||e.metaKey)return
     if(e.target.isContentEditable||e.target.matches?.('input,textarea,select'))return
-    toggle()
+    if(e.code==='KeyV')toggle()
+    if(e.code==='KeyB')toggleAudio()
+    if(e.code==='KeyH')hud.hidden=!hud.hidden
   },{signal})
-  signal?.addEventListener('abort',()=>button.remove(),{once:true})
+  signal?.addEventListener('abort',()=>{group.remove();hud.hidden=false;splitMuted=false},{once:true})
   return uniform
 }

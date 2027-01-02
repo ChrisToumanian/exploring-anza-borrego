@@ -479,7 +479,7 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     vec3 outcrop=texture(aggregateFields,vec3(vec2(along+7.*fold.z,strata)*vec2(.008,.013),1.)).rgb;
     #ifdef SPLIT_MOUNTAIN
     float splitChips=1.-wash,matched=0.;
-    vec2 splitLip=vec2(0.);
+    vec3 splitTracks=vec3(road.x,0.,0.);
     #endif
     #ifdef LOW_TERRAIN
     // One set of normal and colour samples. Omit the parallax walk, joint
@@ -705,9 +705,6 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
         // Interpolating the old height through a projected joint produces
         // little stair steps on the longest faces.
         vec4 beds=strataField(vStone,min(.28,footprint),0.,joints,limits);
-        #ifdef SPLIT_MOUNTAIN
-        splitLip=natural*splitLedge(joints,limits,footprint);
-        #endif
         vec3 splitFace=shelfBreak(vStone,joints,limits,footprint);
         beds.x+=splitFace.x;
         beds.y=clamp(beds.y+splitFace.y,0.,1.);
@@ -881,6 +878,17 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             float width=.129+.042*drift.z+.034*old.z;
             float resolved=wear*(1.-.75*chips)*(1.-smoothstep(.061,.21,footprint));
             float imprint=resolved*smoothstep(-.29,.24,drift.z+old.x*.34+bar*1.8);
+            #ifdef SPLIT_MOUNTAIN
+            // Let patches of soft sand fill the central groove and
+            // soften its two shoulders together. Keep the older faint
+            // imprint underneath, including where the two paths cross.
+            float filled=splitDetail*vChannel.y*smoothstep(0.,32.,min(regionEdge.x,regionEdge.y))
+                        *(1.-smoothstep(47.,115.,d))*(1.-smoothstep(.94,2.4,abs(vStone.y-vChannel.x)));
+            float scoured=smoothstep(-.27,.28,scree.z+.56*scuff.x+.38*old.z+1.22*(sand.b-.49));
+            float trace=1.-filled*(.28+.58*scoured);
+            imprint*=trace;
+            splitTracks.yz=vec2(fresh,imprint);
+            #endif
             float tire=1.-smoothstep(width*.51,width+.081,abs(fresh));
             float lip=1.-smoothstep(.012,.085,abs(abs(fresh)-width-.041));
             float faded=1.-smoothstep(.05,.29,abs(worn));
@@ -897,6 +905,9 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
             // wheel paths as the lighter surface marks above.
             float scourField=.78*old.x+.68*drift.x-.52*fold.y+.42*bar;
             float cut=dirt*resolved*smoothstep(.095,.39,scourField)*(1.-.68*loose);
+            #ifdef SPLIT_MOUNTAIN
+            cut*=trace;
+            #endif
             float span=.12+width+.026*old.y;
             vec2 r=clamp((abs(fresh)-vec2(.027,span))/vec2(span-.027,.168),0.,1.);
             vec2 profile=r*r*(3.-2.*r);
@@ -1070,8 +1081,8 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
     ledgeSky*=1.+profile*orientation*(.285+.146*orientation);
     #endif
     #ifdef SPLIT_MOUNTAIN
-    splitSurface(aggregateFields,regionEdge,d,topo,dPdx,dPdy,wall,matched,
-                 deposition,splitLip,ground,packedSand,splitChips,land,N,ledgeSky);
+    splitSurface(aggregateFields,regionEdge,d,topo,dPdx,dPdy,matched,
+                 deposition,ground,packedSand,splitChips,land,N,ledgeSky,splitTracks);
     #endif
     ledgeSky*=1.-vec3(.92,1.,1.035)*overhead;
     // Wind deposits climb slopes where a fluvial sand mask correctly

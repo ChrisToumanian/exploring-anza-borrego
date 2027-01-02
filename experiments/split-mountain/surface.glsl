@@ -1,84 +1,113 @@
-// Opt-in local comparison. Channel R is bedded sandstone, G is the
-// fine travel lane and B is shingle. Each channel is centred on 128.
-#define SPLIT_MOUNTAIN
-uniform float splitDetail;
-
-// Keep the light on the same diagonal cuts as the real-time strata mesh.
-// The lengths in joints and limits are measured from a single block, in
-// metres. Terminate the ledge before its neighbour and bevel one corner.
-vec2 splitLedge(vec4 joints,vec4 limits,float footprint){
-    vec3 block=stoneHash(limits.z+73.);
-    vec3 bed=stoneHash(limits.w+3903.);
-    float end=block.y<.5?limits.x:limits.y;
-    float top=joints.y;
-    float reach=.14+.44*bed.x;
-    float bevel=max(top,top*.53+.31+.32*block.x-end*(.48+.23*block.z));
-    float rim=1.-smoothstep(.015,.09+footprint,abs(bevel-reach));
-    float hollow=1.-smoothstep(.03,reach+.48*footprint,bevel);
-    // Both beds must reach the original light exactly at their contact.
-    float strength=smoothstep(.0,.045+footprint,top)*smoothstep(.04,.36,joints.z)*smoothstep(.11,.48,joints.x)
-                  *smoothstep(.1,.67,bed.y+.32*block.z)*(1.-smoothstep(.055,.19,footprint));
-    return strength*vec2(.52*hollow-.13*rim,.56*rim-.41*hollow);
-}
-
-// Sample both sides of each cut at a stable physical spacing. Screen-space
-// derivatives of the fine image produce visible 2x2 steps at arm's length.
-vec3 splitRock(highp sampler2DArray fields,vec2 uv,vec2 dx,vec2 dy){
-    vec3 at=vec3(uv,4.);
-    float grain=textureGrad(fields,at,dx,dy).r-128./255.;
-    float size=max(.0033,.75*max(length(dx),length(dy)));
-    float mip=log2(2048.*size);
-    vec3 u=vec3(size,0.,0.),v=u.yxz;
-    vec2 flank=vec2(textureLod(fields,at+u,mip).r-textureLod(fields,at-u,mip).r,
-                    textureLod(fields,at+v,mip).r-textureLod(fields,at-v,mip).r);
-    return vec3(grain,flank*vec2(.004,.0057)/size);
+// Estimate the physical slope from the registered depth, rather than
+// differentiating triangles stretched across a near-vertical DEM cell.
+// A five-tap stencil at a fixed scale in metres also works at LOD joins.
+vec3 plateSample(vec3 coord,float layer,vec2 size,vec3 right,vec3 up,
+                 vec2 dx,vec2 dy,inout vec3 slope){
+    if(coord.z<.001)return vec3(0.);
+    vec2 cell;
+    float flip;
+    vec3 w=splitCell(coord.xy,cell,flip);
+    vec3 rock=vec3(0.);
+    vec3 h=vec3(.071/size,0.);
+    float level=3.38;
+    vec2 diff=vec2(0.);
+    for(int k=0;k<3;k++){
+        if(w[k]<=0.)continue;
+        float scale;
+        vec3 q=splitAddress(coord.xy,cell,flip,k,layer,scale);
+        rock+=w[k]*textureGrad(rockFields,q,dx*scale,dy*scale).rgb;
+        // Retain the seam colour even when its contribution to the
+        // shading normal is too small to justify four extra fetches.
+        float share=w[k]*coord.z;
+        if(share<=.028)continue;
+        float u=textureLod(rockFields,q+h.xzz,level).r-textureLod(rockFields,q-h.xzz,level).r;
+        float v=textureLod(rockFields,q+h.zyz,level).r-textureLod(rockFields,q-h.zyz,level).r;
+        diff+=w[k]*scale*smoothstep(.028,.098,share)*vec2(u,v);
+    }
+    slope+=coord.z*(diff.x*right+diff.y*up)*((1.21+1.03*vBank.z)/.142);
+    return rock*coord.z;
 }
 
 void splitSurface(highp sampler2DArray fields,vec2 edge,float d,vec3 slope,
-                  vec3 dx,vec3 dy,float wall,float matched,vec3 unit,vec2 ledge,
+                  vec3 dx,vec3 dy,float matched,vec3 unit,
                   float ground,float packedSand,float chips,
-                  inout vec3 colour,inout vec3 normal,inout vec3 sky){
+                  inout vec3 colour,inout vec3 normal,inout vec3 sky,vec3 tracks){
     float region=splitDetail*smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(89.,177.,d));
-    float face=region*wall*(1.-smoothstep(.55,.87,abs(slope.y)))
-              *(1.-smoothstep(.03,.75,matched))*(1.-nearFold(vStone));
-    // Less bedding in the red conglomerate and in the grey breccia.
-    face*=clamp(.85+.15*unit.z-.43*unit.x-.72*unit.y,.13,1.);
-    float floorMask=region*ground*vChannel.y*(1.-smoothstep(32.,74.,d))
-                   *(1.-smoothstep(1.1,2.8,abs(vStone.y-vChannel.x)));
-    const vec3 up=vec3(-.151,1.,-.026);
-    if(face>.001){
-        vec3 q=vStone-vec3(-163.,20.,603.);
-        vec3 drift=warpRock(q.xz*.037);
-        vec3 chip=warpRock(vec2(.23*q.x+.36*q.z,.41*q.y));
-        float bed=bedDatum(q,smoothstep(16.,96.,length(q.xz)),drift,chip);
-        vec3 block=warpRock(q.xz*.11+q.y*vec2(.018,.046));
-        vec2 run=q.xz+2.4*drift.yz+1.28*block.xy+.09*chip.yz;
-        vec2 scale=vec2(1./7.9,1./6.6);
-        vec2 x=vec2(run.x,bed)*scale;
-        vec2 z=vec2(-run.y,bed)*scale+vec2(.37,.57);
-        // Use explicit footprints even in pixels at a material boundary.
-        vec2 dip=vec2(dot(dx,up),dot(dy,up));
-        vec3 a=splitRock(fields,x,vec2(dx.x,dip.x)*scale,vec2(dy.x,dip.y)*scale);
-        vec3 b=splitRock(fields,z,vec2(-dx.z,dip.x)*scale,vec2(-dy.z,dip.y)*scale);
-        float axis=smoothstep(-.52,.52,abs(slope.z)-abs(slope.x));
-        vec3 rock=mix(b,a,axis);
-        // Leave quiet areas on the interiors of broad weathered slabs.
-        float plates=.46+.54*smoothstep(-.29,.26,block.z+.48*drift.g);
-        vec3 gradient=face*(plates*(vec3(a.y*axis,0.,-b.y*(1.-axis))+up*rock.z)-up*ledge.y);
-        colour*=(1.-face*ledge.x)*(1.+face*plates*clamp(1.69*rock.x,-.52,.39));
-        sky*=1.-clamp(.52*gradient.y,-.31,.46);
-        gradient-=normal*dot(gradient,normal);
-        normal=normalize(normal-gradient*inversesqrt(1.+1.95*dot(gradient,gradient)));
+    float amount=vPlateA.z+vPlateB.z+vPlateC.z+vPlateD.z+vPlateE.z+vPlateF.z;
+    vec2 ax=dFdx(vPlateA.xy),ay=dFdy(vPlateA.xy);
+    vec2 bx=dFdx(vPlateB.xy),by=dFdy(vPlateB.xy);
+    vec2 cx=dFdx(vPlateC.xy),cy=dFdy(vPlateC.xy);
+    vec2 ex=dFdx(vPlateD.xy),ey=dFdy(vPlateD.xy);
+    vec2 fx=dFdx(vPlateE.xy),fy=dFdy(vPlateE.xy);
+    vec2 gx=dFdx(vPlateF.xy),gy=dFdy(vPlateF.xy);
+    if(region>0.&&amount>.01){
+        vec3 g=vec3(0.);
+        vec3 stone=plateSample(vPlateA,4.,vec2(17.2,6.28),vec3(.77,.11,-.638),vec3(-.023,1.,.019),ax,ay,g);
+        stone+=plateSample(vPlateB,5.,vec2(24.8,8.45),vec3(.638,-.13,.77),vec3(-.109,1.,-.132),bx,by,g);
+        stone+=plateSample(vPlateC,6.,vec2(26.2,8.62),vec3(0.,.13,-1.),vec3(.054,1.,.39),cx,cy,g);
+        stone+=plateSample(vPlateD,7.,vec2(15.4,5.2),vec3(1.,-.33,-.25),vec3(-.065,1.,-.029),ex,ey,g);
+        stone+=plateSample(vPlateE,8.,vec2(17.,6.),vec3(1.,.17,.28),vec3(-.092,1.,.018),fx,fy,g);
+        stone+=plateSample(vPlateF,9.,vec2(24.,8.),vec3(.21,0.,-1.),vec3(0.,1.,.34),gx,gy,g);
+        stone/=amount;
+        // Separate narrowly inked cracks in the distant phone frame from
+        // the softer contrast of the closer, obliquely lit SLR frames.
+        stone.g=mix(stone.g,.5,.34*vPlateF.z/amount);
+        vec3 ledge=splitContact(vBedding.x)*vBedding.y;
+        g+=ledge.z*vec3(-.128,1.,-.041)*1.24;
+        if(vBedding.w>.001){
+            vec3 lip=splitContact(vBedding.z)*vBedding.w;
+            g+=lip.z*vec3(.362,1.,-.3)*1.09;
+            ledge.y+=.79*lip.y;
+        }
+        vec3 outward=vec3(vBank.x,0.,vBank.y);
+        vec3 plane=normalize(slope*max(.45,1.+dot(g,outward))-g*dot(slope,outward));
+        vec3 grit=warpRock(vStone.xz*.49+vStone.y*vec2(.56,-.29));
+        vec3 mass=warpRock(vStone.xz*.071+vStone.y*vec2(.043,.018));
+        vec3 tint=vec3(.292,.243,.193)*mix(vec3(1.),vec3(1.,.79,.69),unit.x);
+        tint*=mix(vec3(1.),vec3(.67,.71,.77),unit.y);
+        tint*=mix(vec3(1.),vec3(1.09,1.105,1.12),unit.z);
+        // Let the photograph carry the large fractures. World-space
+        // projections keep the fine grain crisp across the return faces.
+        vec3 sand=vec3(0.);
+        if(d<41.){
+            vec3 texels=plane*plane;
+            vec2 scale=vec2(.43,1.15);
+            vec3 x=textureGrad(rockFields,vec3(vStone.zy*scale,1.),dx.zy*scale,dy.zy*scale).rgb;
+            vec3 z=textureGrad(rockFields,vec3(vStone.xy*scale,1.),dx.xy*scale,dy.xy*scale).rgb;
+            vec3 y=textureGrad(rockFields,vec3(vStone.xz*scale,1.),dx.xz*scale,dy.xz*scale).rgb;
+            // Remove the low frequencies of the grain source so its bedding
+            // cannot draw a second set of fractures through the larger slabs.
+            x-=textureLod(rockFields,vec3(vStone.zy*scale,1.),4.2).rgb;
+            y-=textureLod(rockFields,vec3(vStone.xz*scale,1.),4.2).rgb;
+            z-=textureLod(rockFields,vec3(vStone.xy*scale,1.),4.2).rgb;
+            sand=(x*texels.x+y*texels.y+z*texels.z)*(1.-smoothstep(18.,41.,d));
+        }
+        // Where a single plane dominates let its natural hairline joints
+        // carry the definition. Competing seams soften a whole exposure.
+        float single=max(vPlateA.z,vPlateC.z)/amount;
+        float grain=clamp((stone.g-.5)*(2.32+.57*single),-.82,1.08)+dot(sand,vec3(.71,.59,.61));
+        float value=1.+grain+.18*mass.x+.09*grit.z+.12*(stone.r-.5);
+        // Share the original ground's mineral colour and the lateral
+        // beds, particularly at low angles across the wash.
+        // The sandstone library has no embedded cobbles. Keep the base
+        // matrix distinct in gravel and retain the actual photographed
+        // cracks wherever the calibrated views cover the surface.
+        float blend=min(1.,1.43*amount)*(1.-.79*matched)*(1.-.55*unit.x-.51*unit.y);
+        // At the turn under a shelf the upright projection is edge-on.
+        // Fall back to the surveyed surface detail on those narrow returns.
+        blend*=.56+.44*smoothstep(.04,.48,abs(dot(slope,outward)));
+        float weather=.5+mass.z+.23*grit.x;
+        tint*=mix(vec3(1.05,.97,.867),vec3(.91,.98,1.09),weather);
+        float rust=clamp(ledge.y+.19*grit.x,0.,1.);
+        tint*=mix(vec3(1.),vec3(1.08,.87,.67),rust);
+        float fracture=vPlateA.z/max(.01,amount);
+        vec3 deposit=mix(colour,tint,.62+.22*fracture);
+        colour=mix(colour,deposit*max(.11,value),.95*blend);
+        vec3 face=normalize(.14*slope+.86*plane+.074*grit+.68*sand);
+        vec3 bounce=mix(vec3(.84,.68,.49),vec3(1.15,1.13,1.09),smoothstep(-.83,.53,face.y));
+        bounce*=clamp(1.2-1.04*stone.b-.61*ledge.y,.34,1.2);
+        sky=mix(sky,bounce,blend);
+        normal=normalize(mix(normal,face,blend*.94));
     }
-    if(floorMask>.001){
-        mat2 turn=mat2(.8,.6,-.6,.8);
-        vec3 scatter=warpRock(vStone.xz*.23);
-        vec2 uv=turn*vStone.xz+.62*scatter.xy;
-        vec2 grains=textureGrad(fields,vec3(uv/3.6,4.),turn*dx.xz/3.6,turn*dy.xz/3.6).gb;
-        vec2 fines=textureGrad(fields,vec3(uv.yx/2.1,4.),(turn*dx.xz).yx/2.1,(turn*dy.xz).yx/2.1).gb;
-        vec2 deposit=mix(grains,fines,smoothstep(-.33,.31,scatter.z))-128./255.;
-        float bar=clamp((.18+.82*chips)*(1.-.97*packedSand),0.,1.);
-        float grit=mix(1.94*deposit.x,2.26*deposit.y,bar);
-        colour*=1.+floorMask*clamp(grit,-.57,.71);
-    }
+    splitWash(fields,edge,d,slope,dx,dy,ground,packedSand,chips,colour,normal,sky,tracks);
 }
