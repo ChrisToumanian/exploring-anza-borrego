@@ -68,7 +68,7 @@ test('the 128 m Blowsand climb loses speed against the same surveyed drive witho
     const {state:s,step,shift}=driver(start,ground,surface,soil,roads.pavement)
     if(low)shift({manual:true,toggleRange:true})
     const y=s.y
-    let depth=0,slip=0,soft=0
+    let depth=0,slip=0,soft=0,enter=0,slowest=Infinity
     for(let tick=1;tick<=120*40;tick++){
       if(tick%20===0)roads.update(s.x,s.z)
       step(1/120,command)
@@ -76,20 +76,67 @@ test('the 128 m Blowsand climb loses speed against the same surveyed drive witho
       depth=Math.max(depth,...s.sink)
       slip=Math.max(slip,s.slip)
       soft+=s.softness
-      if(Math.hypot(s.x-start.x,s.z-start.z)>=128){
+      const distance=Math.hypot(s.x-start.x,s.z-start.z)
+      if(distance<62)enter=s.speed
+      if(distance>=62&&distance<80)slowest=Math.min(slowest,s.speed)
+      if(distance>98||distance<60)assert.ok(s.sink.every(v=>v<=.055))
+      // The left tyres graze a second drift. The right pair stays clear.
+      if(distance>=85&&distance<=95)assert.ok(s.sink[1]<=.055&&s.sink[3]<=.055)
+      if(distance>=128){
         assert.ok(s.y-y>25&&s.y-y<28)
         const time=tick/120,mean=soft/tick
         t.diagnostic(time.toFixed(2)+' s, '+(s.y-y).toFixed(2)+' m rise, '
           +(depth*1000).toFixed(1)+' mm sink, mean softness '+mean.toFixed(3))
-        return {time,depth,slip,mean,speed:s.speed}
+        return {time,depth,slip,mean,speed:s.speed,enter,slowest}
       }
     }
     assert.fail('Blowsand drive stopped short of the summit')
   }
-  const firm=run(undefined,false),auto=run(sand,false),low=run(sand,true)
+  // Same ordinary softness with and without the extra thickness field.
+  const ordinary=(x,z)=>sand(x,z)
+  const firm=run(undefined,false),auto=run(ordinary,false),low=run(ordinary,true)
   assert.ok(Math.abs(firm.time-12.43)<.4&&firm.depth===0)
   assert.ok(auto.time>firm.time+2&&Math.abs(auto.time-15.37)<.8)
   assert.ok(auto.depth>.035&&auto.depth<=.055&&auto.mean>.68)
   assert.ok(auto.speed<firm.speed-2)
   assert.ok(Math.abs(low.time-32.38)<1&&low.slip<auto.slip&&low.speed>3.6)
+  const deep=run(sand,false),crawl=run(sand,true)
+  assert.ok(deep.time>auto.time+.5&&deep.time<19&&deep.depth>.115&&deep.depth<=.161)
+  assert.ok(crawl.time>low.time+.5&&crawl.time<38&&crawl.depth>.15&&crawl.depth<=.161)
+  for(const pass of [deep,crawl]){
+    assert.ok(pass.slowest>1&&pass.slowest<pass.enter*.7)
+    assert.ok(pass.speed>pass.slowest*1.5)
+  }
+})
+
+test('a stopped Defender can restart in the deep Blowsand pocket in either range',t=>{
+  const origin=arrival('blowsand'),roads=trails(),heading=origin.heading
+  const start={x:origin.x+Math.sin(heading)*69,z:origin.z-Math.cos(heading)*69,heading}
+  const surface=(x,z)=>({track:roads.mask(x,z)})
+  roads.update(start.x,start.z)
+  const dune=duneField(inflateSync(file('dunes.bin')))
+  const sand=createSoil(ground,roads,clarkBed(file('clark.bin')),dune.at)
+  const command={steer:0,throttle:1,brake:0,reverse:0}
+  function restart(low){
+    const {state:s,step,shift}=driver(start,ground,surface,sand,roads.pavement)
+    if(low)shift({manual:true,toggleRange:true})
+    for(let tick=0;tick<360;tick++)step(1/120,{...command,throttle:0})
+    assert.ok(s.grade>.19&&s.grade<.27&&s.speed===0)
+    assert.ok(s.sink.every(v=>v>.13&&v<=.161))
+    let slip=0
+    for(let tick=1;tick<=120*15;tick++){
+      step(1/120,command)
+      assert.ok(!s.airborne&&!s.bodyRotation&&s.speed>=0)
+      slip=Math.max(slip,s.slip)
+      if(Math.hypot(s.x-start.x,s.z-start.z)>=16){
+        assert.ok(s.sink.every(v=>v<.055))
+        t.diagnostic((low?'Low first':'Automatic high')+' starts 69 m into climb, 16 m in '
+          +(tick/120).toFixed(2)+' s, peak slip '+slip.toFixed(3))
+        return {time:tick/120,slip}
+      }
+    }
+    assert.fail('could not crawl out of the drift')
+  }
+  const high=restart(false),low=restart(true)
+  assert.ok(low.time<high.time-1&&low.slip<high.slip-.08)
 })

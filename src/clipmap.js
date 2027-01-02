@@ -13,16 +13,21 @@ import sunlight from './sunlight.glsl?raw'
 import heights from './relief.glsl?raw'
 import middle from './midrange.glsl?raw'
 import soil from './soil.glsl?raw'
+import soilCell from './soil-cell.glsl?raw'
 import {duneLookup} from './dunes.js'
 import cloud from './cliff-volume.glsl?raw'
 import highway from './highway.glsl?raw'
 import surface from './surface.glsl?raw'
-const cliffVaryings=middle+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
+const cliffVaryings=middle+soilCell+'centroid varying float vExposed,vRise,vAxis,vPlaya,vSunAccess;\n'
 
 export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.MeshLambertMaterial({dithering:true})) {
   const inner=escarpment(heightAt,R)
   const {coarse,shoulder,bank}=terrainGrids()
   const gridRadius=uniforms.gridRadius={value:R}
+  // A grid without normals defaults to FLAT_SHADED in Three. Use the same
+  // program for normal-bearing shelves too. Both paths already compute
+  // their own vSlope and fragment roughNormal, independent of vNormal.
+  material.flatShading=true
   material.customProgramCacheKey=()=> 'fish-creek-land'
   material.onBeforeCompile=shader=>{
     shader.uniforms.skySun={value:sunset}
@@ -94,7 +99,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         if(upper)altitude=mix(position.y,min(position.y,altitude-4.),smoothstep(380.,600.,dist));
         // The neighbours sampled by relief() are still in survey space.
         // Earth curvature alone would imply a dark, 16 m hollow at 14 km.
-        vec3 objectNormal = relief(q,upper?altitude:reference,gridStep,edge);
+        vec3 objectNormal=vec3(0.,1.,0.);
+        if(!upper)objectNormal=relief(q,reference,gridStep,edge);
         altitude-=kneesDrop(q);
         vGround = vec3(q.x,altitude,q.y);
         vPlaya=0.;
@@ -139,16 +145,15 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
         #ifndef LOW_TERRAIN
         if(objectNormal.y<.942&&dist<112.){
           float outcrop=smoothstep(10.,19.,distance(vGround,vec3(32572.7,137.,-1422.8)));
-          float rise=upper?3.:altitude-elevation(q+normalize(objectNormal.xz)*3.5);
+          float rise=upper?3.:altitude-nearElevation(q+normalize(objectNormal.xz)*3.5);
           // The 51 cm DEM stencil sometimes reaches a cliff from level
           // ground. A vertical projection on those vertices smears the
           // lowest row of the cliff across the wash. Estimate a second
           // tangent entirely within the toe, leaving soil physics alone.
           if(!upper&&rise<1.35&&dist<58.){
             float radius=mix(.102,.202,smoothstep(12.,36.,dist));
-            vec2 e=vec2(radius,0.);
-            vec3 fineN=normalize(vec3(elevation(q-e)-elevation(q+e),2.*radius,
-                                      elevation(q-e.yx)-elevation(q+e.yx)));
+            vec2 gradient=nearGradient(q,radius);
+            vec3 fineN=normalize(vec3(gradient.x,2.*radius,gradient.y));
             float floorWeight=(1.-smoothstep(.21,1.35,rise))*(1.-smoothstep(28.,58.,dist));
             floorWeight*=smoothstep(.05,.39,fineN.y-objectNormal.y)*smoothstep(.47,.94,fineN.y);
             objectNormal=normalize(mix(objectNormal,fineN,floorWeight));
@@ -158,8 +163,7 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
           }
           float slopeWeight=1.-smoothstep(.61,.94,objectNormal.y);
           vRise=upper?3.:mix(3.,clamp(rise,0.,3.),(1.-smoothstep(70.,103.,dist))*slopeWeight);
-          vec2 m=vec2(1.43,0.);
-          vec2 strike=vec2(elevation(q-m)-elevation(q+m),elevation(q-m.yx)-elevation(q+m.yx));
+          vec2 strike=nearGradient(q,1.43);
           if(!upper&&objectNormal.y<.64&&dist<85.){
             float weight=(1.-smoothstep(.34,.64,objectNormal.y))*(1.-smoothstep(38.,85.,dist));
             altitude=smoothCliff(q,altitude,objectNormal,weight*outcrop*smoothstep(.10,.40,vRise),strike);
@@ -200,8 +204,8 @@ export function clipmap(scene,uniforms,heightAt,restoreFloor,material=new THREE.
           float regional=1.-smoothstep(0.,36.,min(border.x,border.y));
           if(regional>0.&&!upper&&objectNormal.y<.42&&confidence<.70&&span>1.){
             vec2 tangent=vec2(strike.y,-strike.x)/span;
-            float midpoint=.25*(elevation(q+.29*tangent)+elevation(q-.29*tangent)
-                               +elevation(q+.51*tangent)+elevation(q-.51*tangent));
+            vec4 samples=nearPairs(q,.29*tangent,.51*tangent);
+            float midpoint=.25*(samples.x+samples.y+samples.z+samples.w);
             float residual=(midpoint-altitude)*objectNormal.y;
             float w=(1.-smoothstep(.13,.42,objectNormal.y))*(1.-smoothstep(.10,.70,confidence));
             w*=smoothstep(1.,4.,span)*smoothstep(.64,.95,agrees)*(1.-smoothstep(24.,54.,dist));

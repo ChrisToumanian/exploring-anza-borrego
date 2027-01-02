@@ -49,11 +49,27 @@ test('per-wheel sink widens the print and raises only the sand shoulders',()=>{
   }
 })
 
+test('a deep pocket piles up more sand without increasing strip count or widening the tread',()=>{
+  const {s,advance,tracks}=run()
+  s.sink=[.055,.161,.055,.161]
+  advance(5)
+  const {position,rut}=tracks.attributes
+  assert.equal(tracks.drawRange.count,4*5*6)
+  const shoulder=i=>position.getY(i+2)-position.getY(i+6)
+  const tread=i=>Math.abs(width/2-position.getX(i))/(1+.38*rut.getX(i))
+  assert.ok(shoulder(20)>2*shoulder(0)&&shoulder(20)<.05)
+  assert.ok(Math.abs(tread(20)-tread(60))<.001)
+  assert.ok(Math.abs(tread(20)-.145)<.001)
+})
+
 test('a settled vehicle makes one print per sinking tyre and throws nothing while idle',()=>{
   const {s,advance,tracks,dust}=run()
   Object.assign(s,{speed:0,sink:[0,.03,0,.025]})
   advance(180)
   assert.equal(tracks.drawRange.count,60)
+  const {rut}=tracks.attributes
+  assert.equal(rut.getW(0),-1)
+  assert.equal(rut.getW(1),1)
   assert.equal(dust.visible,false)
   Object.assign(s,{slip:1,wheelSpeed:7})
   advance(90)

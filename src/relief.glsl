@@ -13,20 +13,13 @@ float surveyWeight(vec2 p,float d,out vec2 at) {
     vec2 edge=min(at,1023.-at);
     return smoothstep(0.,32.,min(edge.x,edge.y))*(1.-smoothstep(220.,345.,d));
 }
-float elevation(vec2 p) {
-    vec2 diff=abs(p-center);
-    float d=length(diff);
-    float farHeight=textureLod(ranges,((p+vec2(18432.,61440.))/20.+.5)/5120.,0.).r;
-    if(d>590.&&d<7980.){
-        vec3 at;
-        float w=middlePage(p,d,true,at);
-        if(w>0.)farHeight=mix(farHeight,textureLod(midDEM,at,0.).r,w);
-        w=middlePage(p,d,false,at);
-        if(w>0.)farHeight=mix(farHeight,textureLod(midDEM,at,0.).r,w);
-    }
-    if(d>=992.) return lakeHeight(p,farHeight);
-    vec2 uv=(p-origin)/2048.;
-    if(any(lessThan(uv,vec2(0.)))||any(greaterThanEqual(uv,vec2(2.))))return farHeight;
+float regionalHeight(vec2 p) {
+    return textureLod(ranges,((p+vec2(18432.,61440.))/20.+.5)/5120.,0.).r;
+}
+bool onPage(vec2 uv) {
+    return all(greaterThanEqual(uv,vec2(0.)))&&all(lessThan(uv,vec2(2.)));
+}
+float localHeight(vec2 p,vec2 uv,float d) {
     int page=int(uv.x)+2*int(uv.y);
     vec2 coord=(fract(uv)*intervals[page]+.5)/2049.;
     float h=textureLod(localDEM,vec3(coord,layers[page]),0.).r;
@@ -46,19 +39,62 @@ float elevation(vec2 p) {
             h=mix(h,textureLod(localDEM,vec3((at+slot*1024.+.5)/2049.,4.),0.).r,w);
         }
     }
-    return mix(h,farHeight,smoothstep(590.,992.,d));
+    return h;
 }
+// Cliff and wash probes never reach beyond 167 m. Keep the two streamed
+// distance bands out of each inlined copy of these probes on ANGLE.
+float nearElevation(vec2 p) {
+    vec2 uv=(p-origin)/2048.;
+    return onPage(uv)?localHeight(p,uv,distance(p,center)):regionalHeight(p);
+}
+// Two opposing pairs. The probes need not be perpendicular.
+vec4 nearPairs(vec2 p,vec2 a,vec2 b) {
+    vec4 heights=vec4(0.);
+    for(int i=0;i<4;i++){
+        vec2 delta=i<2?a:b;
+        heights[i]=nearElevation(p+((i&1)==0?delta:-delta));
+    }
+    return heights;
+}
+vec2 nearGradient(vec2 p,float r) {
+    vec4 pair=nearPairs(p,vec2(r,0.),vec2(0.,r));
+    return pair.yw-pair.xz;
+}
+float elevation(vec2 p) {
+    float d=distance(p,center);
+    vec2 uv=(p-origin)/2048.;
+    bool local=d<992.&&onPage(uv);
+    float h=0.;
+    if(d>590.||!local){
+        h=regionalHeight(p);
+        if(d>590.&&d<7980.){
+            vec3 at;
+            float w=middlePage(p,d,true,at);
+            if(w>0.)h=mix(h,textureLod(midDEM,at,0.).r,w);
+            w=middlePage(p,d,false,at);
+            if(w>0.)h=mix(h,textureLod(midDEM,at,0.).r,w);
+        }
+        if(d>=992.)h=lakeHeight(p,h);
+    }
+    if(local)h=mix(localHeight(p,uv,d),h,smoothstep(590.,992.,d));
+    return h;
+}
+// Use one sampling loop for the four normal and four sky probes. This
+// keeps a single copy of the full survey lookup in the compiler's IR.
 vec3 relief(vec2 p,float height,float stepSize,float edge) {
     float e=max(.51,stepSize*(.82+edge*.82));
-    vec2 off=vec2(e,0.);
-    vec4 ring=vec4(elevation(p-off),elevation(p+off),elevation(p-off.yx),elevation(p+off.yx));
+    float rSky=8.;
+    vec4 ring=vec4(0.),skyline=vec4(0.);
+    for(int i=0;i<8;i++){
+        float offset=(i<4?e:rSky)*((i&1)==0?-1.:1.);
+        float y=elevation(p+((i&2)==0?vec2(offset,0.):vec2(0.,offset)));
+        if(i<4)ring[i]=y;
+        else skyline[i-4]=y;
+    }
     vec3 N=normalize(vec3(ring.x-ring.y,2.*e,ring.z-ring.w));
     float occlusion=max(0.,dot(ring-vec4(height),vec4(.25))/e)*N.y;
     // Exposure to a band of sky several metres away adds shape even
     // when the whole valley is in shadow. Keep the response bounded.
-    float rSky=8.;
-    vec2 o=vec2(rSky,0.);
-    vec4 skyline=vec4(elevation(p-o),elevation(p+o),elevation(p-o.yx),elevation(p+o.yx));
     vec4 slopes=(skyline-vec4(height))/rSky;
     float concavity=dot(slopes*inversesqrt(1.+slopes*slopes),vec4(.25));
     // Sun visibility is evaluated separately per fragment from a fixed

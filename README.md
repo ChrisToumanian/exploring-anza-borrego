@@ -17,7 +17,7 @@ npm ci
 npm run dev
 ```
 
-Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds ship with the project. No account or subscription is needed. Allow a few seconds for the landscape to load. Chrome may need a click or keypress to start audio. Refresh to start over.
+Open [the drive](http://127.0.0.1:5178/). Local textures, terrain and sounds ship with the project. No account or subscription is needed. The loading screen counts shader programs and reflection faces. After ten seconds of graphics setup, **Restart on Low** reopens the same starting location with lower graphics settings. Chrome may need a click or keypress to start audio. Refresh to start over.
 
 If your system reserves port 5178, run `npx vite --host 127.0.0.1 --port 6178 --strictPort` and use [port 6178](http://127.0.0.1:6178/) for the local links. Keep one game tab open at a time.
 
@@ -68,7 +68,7 @@ The game loads a regional surface, then streams finer pages around the vehicle. 
 - [Clark Dry Lake](docs/clark.md), [Ocotillo Wells Main Street](docs/main-street.md) and [Arroyo Tapiado mud caves](docs/mud-caves.md)
 - [Highway grades and bridge clearances](docs/grades.md), [rollovers and recovery](docs/drive-recovery.md) and [Defender gearing](docs/powertrain.md)
 - [SR 78](http://127.0.0.1:5178/?start=sr78), [road visibility and vegetation](docs/roadside.md) and [unpaved bends](docs/dirt-paths.md)
-- [Start at Blowsand Hill](http://127.0.0.1:5178/?start=blowsand) and [read about the dune survey and traction](docs/dunes.md)
+- [Start at Blowsand Hill](http://127.0.0.1:5178/?start=blowsand) and head straight uphill for about 70 m to try a [deep sand pocket](docs/sand-physics.md#climbing-in-low-first). Press **L** below 5 mph to use low range. [Dune survey and traction](docs/dunes.md)
 - [Build log](docs/build-log.md), [terrain sources](docs/terrain.md) and [coverage measurements](docs/terrain-audit.md)
 - [Bank at the west bend](docs/nose.md), [approach the overhang](http://127.0.0.1:5178/?check=nose) or [see the laser comparison](docs/west-bend.md)
 - [Two more exposures](docs/outcrops.md) at [Elephant Trees north](http://127.0.0.1:5178/?check=elephantNorth) and [the west bank](http://127.0.0.1:5178/?check=west)

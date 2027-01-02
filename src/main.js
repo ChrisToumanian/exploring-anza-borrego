@@ -12,6 +12,7 @@ import {constrain} from './boundary.js'
 import {searchRecovery,footingScore} from './recovery.js'
 import {driveLoop} from './drive-loop.js'
 import {gpuPace} from './gpu-guard.js'
+import {prepareGraphics} from './prepare-graphics.js'
 import {sceneRedraw} from './redraw.js'
 import {light} from './light.js'
 import {chase} from './chase.js'
@@ -252,7 +253,7 @@ export async function run(progress,signal){
       level=next
       resize()
       applyQuality(level,scene,land,desert)
-      if(terrainChanged)await warmUp()
+      if(terrainChanged)await prepareGraphics(renderer,scene,camera,signal)
       reflect.invalidate()
       resumePending=true
     }catch(error){
@@ -264,6 +265,18 @@ export async function run(progress,signal){
     }
   }
   const fixed=1/120
+  function updateScenery(dt){
+    const changed=land.update(s.x,s.z,dt)
+    sites(s.x,s.z,changed)
+    eventSite(s.x,s.z,changed)
+    if(changed&&land.nearChanged)desert.invalidate()
+    updateFold(s.x,s.z)
+    desert.update(s.x,s.z,s.heading,s.clearance)
+    points(s.x,s.z)
+    shoulders(s.x,s.z,changed)
+    rails(s.x,s.z,changed)
+    return changed
+  }
   function draw(now,dt) {
     if(signal.aborted||document.hidden||switching||travelling)return
     if(ready&&!still&&!document.hasFocus())return
@@ -335,16 +348,8 @@ export async function run(progress,signal){
       if(import.meta.env.DEV&&launch)launch.distance+=Math.abs(s.speed)*fixed
       accumulator-=fixed
     }
-    const changed=land.update(s.x,s.z,dt)
-    sites(s.x,s.z,changed)
-    eventSite(s.x,s.z,changed)
-    if(changed)desert.invalidate()
-    updateFold(s.x,s.z)
-    desert.update(s.x,s.z,s.heading,s.clearance)
+    const changed=updateScenery(dt)
     const particles=dust(dt,s)
-    points(s.x,s.z)
-    shoulders(s.x,s.z,changed)
-    rails(s.x,s.z,changed)
     time+=dt
     const {rpm,gear}=motor(time,s,s.brake?0:Math.max(c.throttle,c.reverse))
     if(s.overturned)engine.mute?.()
@@ -378,8 +383,10 @@ export async function run(progress,signal){
     reflect(presets[level].cadence)
     if(!reflect.initialized()){
       pace.submitted()
+      if(!ready)progress(.94+.005*reflect.facesReady(),'Reflections '+reflect.facesReady()+' / 6')
       return
     }
+    if(!ready)progress(.97,'Rendering')
     const stats=film(scene,presets[level])
     pace.submitted()
     if(profile && ++frames===240) {
@@ -393,29 +400,26 @@ export async function run(progress,signal){
       console.info('Fish Creek Wash ready',stats.calls,'draw calls',stats.triangles,'triangles')
     }
   }
-  // The initial reflection sweep and film pass use linear render targets.
-  // Warm the same shader variants without holding the UI on a synchronous
-  // first draw while the driver compiles the terrain program.
-  async function warmUp(){
-    const target=new THREE.WebGLRenderTarget(1,1)
-    renderer.setRenderTarget(target)
-    try{
-      await renderer.compileAsync(scene,camera)
-    }finally{
-      renderer.setRenderTarget(null)
-      target.dispose()
-    }
-  }
-  progress(.90,'Preparing graphics')
+  // Populate visibility and instance counts before choosing the programs.
+  progress(.87,'Placing scenery')
+  await new Promise(resolve=>requestAnimationFrame(resolve))
   signal.throwIfAborted()
-  await warmUp()
-  progress(.97,'Rendering')
+  updateScenery(0)
+  progress(.88,'Compiling shaders')
+  const compiling=performance.now()
+  const count=await prepareGraphics(renderer,scene,camera,signal,(done,total)=>{
+    progress(.88+.05*done/total,'Shaders '+done+' / '+total)
+  })
+  const capturing=performance.now()
+  progress(.94,'Reflections')
   // Keep startup errors on the loading screen through the first visible
   // frame, including the initial reflection capture and terrain upload.
   while(!ready){
     signal.throwIfAborted()
     draw(await new Promise(resolve=>requestAnimationFrame(resolve)),0)
   }
+  console.info('Opening view',count,'shader programs in',Math.round(capturing-compiling),
+    'ms, reflections and first frame in',Math.round(performance.now()-capturing),'ms')
   // Reproducible local comparisons. Settle the suspension and let the
   // streamed shelf and reflection cube finish before freezing the view.
   if(still){

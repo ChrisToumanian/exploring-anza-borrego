@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {drivingWindow} from './land-window.js'
 
 // Stream two adjacent 512 m survey strips. Each directory entry points at
 // a 9³ grid of measurements on an 8 m cube. Page zero denotes empty space.
@@ -70,7 +71,8 @@ export function cliffVolume(uniforms){
   function update(x,z,dt){
     const at=(z+4608)/512
     const inRange=x>31700&&x<33708&&at>-.4&&at<9.4
-    const pair=inRange?T.MathUtils.clamp(Math.round(at)-1,0,7):-1
+    const last=target>=0&&dt>0?target:undefined
+    const pair=inRange?T.MathUtils.clamp(drivingWindow(z+4608,512,last),0,7):-1
     if(resident>=0)amount.value=Math.min(1,amount.value+dt*1.9)
     if(target!==pair){
       target=pair

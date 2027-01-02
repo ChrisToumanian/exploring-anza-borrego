@@ -60,6 +60,29 @@ test('sand aprons avoid rock, cliffs, paved roads, hardpan and remote sites',()=
   assert.throws(()=>duneField(data.subarray(1)),/Invalid dune/)
 })
 
+test('thick deposits are local, repeatable and confined to sandy ground',()=>{
+  const slope=(x,z)=>-.22*z
+  const a=createSoil(slope,track,null,dunes.at)
+  const b=createSoil(slope,track,null,dunes.at)
+  const point=[28684.63,-19325]
+  assert.ok(a.pocket(...point)>.9)
+  assert.equal(a.pocket(28684,-19255),0)
+  assert.equal(a.pocket(28535,-19390),0)
+  assert.equal(createSoil((x,z)=>z,track,null,dunes.at).pocket(...point),0)
+  assert.equal(createSoil(slope,track,()=>1,dunes.at).pocket(...point),0)
+  assert.equal(createSoil(slope,{...track,pavement:()=>1},null,dunes.at).pocket(...point),0)
+  let previous=0,deep=0
+  for(let k=0;k<512;k++){
+    const z=-19255-k*.25
+    const depth=a.pocket(28684.63,z)
+    assert.equal(depth,b.pocket(28684.63,z))
+    assert.ok(depth>=0&&depth<=1&&Math.abs(previous-depth)<.12)
+    previous=depth
+    if(depth>.75)deep++
+  }
+  assert.ok(deep>=8&&deep<48)
+})
+
 test('bilinear shared texture agrees with tyre masks without touching Clark or Salton',()=>{
   const s=1025
   const atlas=midrange(assert.fail,[],assert.fail,[])

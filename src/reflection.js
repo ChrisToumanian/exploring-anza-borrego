@@ -232,5 +232,6 @@ export function mountReflections(renderer,scene,root) {
   reflect.invalidate=()=>{dirty=true;face=0}
   reflect.pending=()=>first||dirty||face!==0
   reflect.initialized=()=>!first
+  reflect.facesReady=()=>first?face:6
   return reflect
 }

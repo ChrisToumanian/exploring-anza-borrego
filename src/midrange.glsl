@@ -6,6 +6,7 @@ uniform bool outerEnabled;
 // A single point in world space always uses the same four-metre posts.
 // Blend to the regional grid only at the survey limit or a missing tile.
 float middlePage(vec2 p,float d,bool outerBand,out vec3 coord){
+    coord=vec3(0.);
     if(outerBand&&(!outerEnabled||d<2250.))return 0.;
     float enter=outerBand?smoothstep(2250.,2980.,d):1.;
     float scale=outerBand?2.:1.;

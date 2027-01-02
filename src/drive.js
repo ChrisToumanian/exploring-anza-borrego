@@ -66,12 +66,36 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     stance(0)
     return s
   }
+  // A point contact can encounter the whole side of a cobble in one tick.
+  // Check only suspicious rises, using this tyre's actual sweep including
+  // yaw. Re-read the old footprint on the same terrain page as the new one.
+  function blockedTyre(i,x,z,dx,dz,oldHeading){
+    const f=(i<2?.5:-.5)*axle,r=(i%2-.5)*width
+    const u=sin(oldHeading),v=-cos(oldHeading)
+    const a=s.x+u*f-v*r,b=s.z+v*f+u*r
+    const gx=x+dx*f-dz*r,gz=z+dz*f+dx*r
+    const travel=hypot(gx-a,gz-b)
+    const previous=heightAt(a,b)
+    if(next[i]-previous<=.065+1.45*travel)return false
+    if(!travel)return true
+    const wx=(gx-a)/travel,wz=(gz-b)/travel
+    const grade=clamp((wx*u+wz*v)*s.grade+(wz*u-wx*v)*crossGrade,-.6,.6)
+    // A tread can roll over a low lip. Reject a face continuing up
+    // toward the hub within the leading radius, even at a grazing angle.
+    const limit=radius*.79
+    if(next[i]-previous-grade*travel>limit)return true
+    for(let k=1;k<=3;k++){
+      const ahead=radius*k/3
+      if(heightAt(gx+wx*ahead,gz+wz*ahead)-previous-grade*(travel+ahead)>limit)return true
+    }
+    return false
+  }
   function hitsWall(x,z,dx,dz,travel,oldHeading){
     // Reject the proposed pose before a wheel on a cliff can jack up the
     // whole suspension. Include the sweep of the outer wheel when turning.
     const rise=.065+1.45*(travel+1.41*abs(s.heading-oldHeading))
     if(!s.airborne){
-      for(let i=0;i<4;i++)if(next[i]-wheels[i]>rise)return true
+      for(let i=0;i<4;i++)if(next[i]-wheels[i]>rise&&blockedTyre(i,x,z,dx,dz,oldHeading))return true
     }
     const [fl,fr,rl,rr]=next
     const grade=(fl+fr-rl-rr)*.5/axle
@@ -123,8 +147,8 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     }
     return false
   }
-  // Shallow, local compaction only. Keep the survey heights intact for
-  // gravity, ledges and flight, and lower the spring seats independently.
+  // Keep the survey heights intact for gravity, ledges and flight, and
+  // lower the spring seats independently for each contact patch.
   function settle(dt){
     const dx=sin(s.heading),dz=-cos(s.heading),speed=abs(s.speed)
     const fore=clamp(.028*accel+.16*s.grade,-.26,.26)
@@ -135,11 +159,17 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     let total=0
     for(let i=0;i<4;i++){
       const r=(i%2-.5)*width,f=(i<2?.5:-.5)*axle
-      const soft=clamp(soilAt(s.x+dx*f-dz*r,s.z+dz*f+dx*r)||0,0,1)
+      const x=s.x+dx*f-dz*r,z=s.z+dz*f+dx*r
+      const soft=clamp(soilAt(x,z)||0,0,1)
+      const pocket=soft&&soilAt.pocket?clamp(soilAt.pocket(x,z,soft)||0,0,1):0
       total+=soft
       const load=1+(i<2?-fore:fore)+(i%2?-right:right)
       const contact=1-ramp(-s.offsets[i],.09,droop)
-      const target=min(.055,soft*(depth+.007*soft*soft)*load**.8*contact)
+      const ordinary=min(.055,soft*(depth+.007*soft*soft)*load**.8*contact)
+      // On the supplied wheel the alloy lip is 223.5 mm from the axle,
+      // leaving 168.5 mm of tyre. Momentum limits deep settling at speed.
+      const extra=pocket ? .129*pocket*(1-.53*ramp(speed,2,14))*Math.sqrt(load)*contact : 0
+      const target=min(.161,ordinary+extra)
       const nextDepth=s.sink[i]+(target-s.sink[i])*(target>s.sink[i]?press:release)
       s.sink[i]=nextDepth<1e-6?0:nextDepth
     }
@@ -202,7 +232,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     const groundRate=dt?clamp((y-previousGround)/dt,-speed*.6,speed*.6):0
     previousGround=y
     s.landing=max(0,s.landing-dt*3.3)
-    const oldVy=s.verticalSpeed, oldPitch=s.pitch
+    const oldVy=s.verticalSpeed,oldPitch=s.pitch,oldRoll=s.roll
     if(s.airborne) {
       // Ballistic flight. Retain some pitch/roll momentum, never align the
       // chassis with unseen slopes under the vehicle during a jump.
@@ -250,6 +280,12 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
           s.pitch+=weight*clamp(atan2(u+(left+right)/axle,1)-s.pitch,-dt*.85,dt*.85)
           s.roll+=weight*clamp(atan2(v+(right-left)/width,1)-s.roll,-dt*1.2,dt*1.2)
         }
+      }
+      // The fitted bed can rotate in one step as a lug meets the crest.
+      // Limit the sprung body's angular response, not the measured bed.
+      if(dt&&!s.landing&&!dropping){
+        s.pitch=approach(oldPitch,s.pitch,dt*2.4)
+        s.roll=approach(oldRoll,s.roll,dt*2.4)
       }
     }
     // The last contact to leave and first to touch down may be a single
@@ -325,10 +361,15 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
     // of very loose sand ahead of each tread costs considerably more.
     // Remove that resistance at rest so a tyre can always start rolling.
     const sand=s.softness*s.softness,loose=sand*sand
+    // Only material pressed beyond the usual tyre print pushes a deep
+    // wedge. Fade the load at walking pace so low range can crawl out.
+    let buried=0
+    for(const depth of s.sink)buried+=max(0,depth-.055)*(.25/.106)
     let resist=terrainLoad(a,traction)
       +(sand*.28+loose*(1.05+.021*min(a,22)+.36*s.slip))*ramp(a,0,3)
+      +buried*(6.2+.16*min(a,15)+.72*s.slip)*ramp(a,0,2.7)
     driveDir=s.brake?0:sign(intent)
-    const efficiency=1-.065*sand-.095*loose
+    const efficiency=1-.065*sand-.095*loose-buried*(s.lowRange?.07:.16)
     const required=loose>.025?max(0,resist+gravity*s.grade/hypot(1,s.grade))/efficiency:0
     let propel=power(dt,s.brake?0:intent,required)*efficiency
     const selected=s.manual||s.lowRange
@@ -381,10 +422,13 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
           // this bound a fast run-up loses several g on a short launch ramp.
           const drag=min(available,.27*a*a+.10*a)
           const crawlLoad=.58+.055*a+.0035*a*a-roadLoad(a)
+          // Rolling drag can bring a climbing vehicle to rest but cannot
+          // reverse it. Apply against the new velocity alongside road load.
+          resist+=low*(drag+crawlLoad)
           if(selected){
-            push=driveDir*limit-normal*s.grade-sign(v)*low*(drag+crawlLoad)
+            push=driveDir*limit-normal*s.grade
           }else{
-            const climb=limit-normal*grade-sign(v*driveDir)*(drag+crawlLoad)
+            const climb=limit-normal*grade
             push+=(driveDir*climb-push)*low
           }
           const excess=ramp(demand-available,0,3.5)
@@ -392,7 +436,7 @@ export function driver(start,heightAt,surfaceAt,soilAt,pavementAt) {
         }
         // The same shaft slip drives tread rotation, dust and engine load.
         // Sand and a slope may both ask for slip. Avoid counting it twice.
-        const scrub=(.15*sand+.035*loose)*(s.lowRange?.7:1)*ramp(abs(intent),.25,1)*(1-.75*ramp(a,3,16))
+        const scrub=(.15*sand+.035*loose+.4*buried)*(s.lowRange?.7:1)*ramp(abs(intent),.25,1)*(1-.75*ramp(a,3,16))
         if(scrub>abs(spin))spin=driveDir*scrub
       }
       v+=dt*push

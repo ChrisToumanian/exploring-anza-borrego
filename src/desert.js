@@ -314,28 +314,69 @@ function pressPlants(nearby, x, z, heading, rebuilding, clearance) {
   }
 }
 
-// A few metres of exact tyre and lens support. Only rebuild after a
-// tile draw. Fragments farther than the longest boom are visual only.
+// Enclose both immutable endpoints of the weathered clast blend. Projection
+// of this box through an instance matrix also encloses its rotated variants.
+const stoneExtents=new WeakMap()
+function extents(geometry){
+  if(stoneExtents.has(geometry))return stoneExtents.get(geometry)
+  const radii=[0,0,0]
+  for(const attr of [geometry.attributes.position,geometry.attributes.otherPosition]){
+    for(let i=0;i<attr.array.length;i++)radii[i%3]=max(radii[i%3],Math.abs(attr.array[i]))
+  }
+  stoneExtents.set(geometry,radii)
+  return radii
+}
+
+// Only project the individual clasts reached by a tyre or camera probe.
+// Dense scree can contain hundreds of rocks inside the 23 m support disk.
+// Rebuilding every triangle each time the vehicle moved 4 m caused stalls.
 export function nearbyStones(meshes,x,z) {
-  const p = new THREE.Vector3(), q = new THREE.Vector3(), m = new THREE.Matrix4()
-  const points = []
+  const cells=new Map()
+  const key=(i,j)=>i+65536*j
   for(const mesh of meshes){
-    const {position,otherPosition}=mesh.geometry.attributes
+    if(!mesh.count)continue
+    const a=mesh.instanceMatrix.array,[rx,ry,rz]=extents(mesh.geometry)
     for(let i=0;i<mesh.count;i++){
-      mesh.getMatrixAt(i,m)
-      const X=m.elements[12], Z=m.elements[14]
+      const k=i*16,X=a[k+12],Z=a[k+14]
       if((X-x)**2+(Z-z)**2>23**2)continue
-      const f=clastBlend(X,Z)
-      for(let k=0;k<position.count;k++){
-        p.fromBufferAttribute(position,k).lerp(q.fromBufferAttribute(otherPosition,k),f).applyMatrix4(m)
-        points.push(p.x-x,p.y,p.z-z)
+      // Include Float32 rounding in the final vehicle-relative vertices.
+      const w=rx*Math.abs(a[k])+ry*Math.abs(a[k+4])+rz*Math.abs(a[k+8])+.0001
+      const h=rx*Math.abs(a[k+2])+ry*Math.abs(a[k+6])+rz*Math.abs(a[k+10])+.0001
+      const stone={X,Z,w,h,attributes:mesh.geometry.attributes,matrix:new THREE.Matrix4().fromArray(a,k)}
+      for(let j=floor((Z-h)/2);j<=floor((Z+h)/2);j++){
+        for(let i=floor((X-w)/2);i<=floor((X+w)/2);i++){
+          const bin=key(i,j)
+          if(!cells.has(bin))cells.set(bin,[])
+          cells.get(bin).push(stone)
+        }
       }
     }
   }
-  if(!points.length)return ()=>-Infinity
-  const geo=new THREE.BufferGeometry()
-  geo.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
-  return ledgeHeight({geo,x,z})
+  const p=new THREE.Vector3(),q=new THREE.Vector3()
+  function project({X,Z,attributes,matrix}){
+    const {position,otherPosition}=attributes,f=clastBlend(X,Z)
+    const points=new Float32Array(3*position.count)
+    for(let k=0;k<position.count;k++){
+      p.fromBufferAttribute(position,k).lerp(q.fromBufferAttribute(otherPosition,k),f).applyMatrix4(matrix)
+      points[3*k]=p.x-x
+      points[3*k+1]=p.y
+      points[3*k+2]=p.z-z
+    }
+    const geo=new THREE.BufferGeometry()
+    geo.setAttribute('position',new THREE.BufferAttribute(points,3))
+    return ledgeHeight({geo,x,z})
+  }
+  return (u,v)=>{
+    const nearby=cells.get(key(floor(u/2),floor(v/2)))
+    if(!nearby)return -Infinity
+    let high=-Infinity
+    for(const stone of nearby){
+      if(Math.abs(u-stone.X)>stone.w||Math.abs(v-stone.Z)>stone.h)continue
+      stone.height??=project(stone)
+      high=max(high,stone.height(u,v))
+    }
+    return high
+  }
 }
 
 export async function createDesert(scene, heightAt, surfaceAt, soilAt = () => 0, screeAt, slabAt, exclude) {

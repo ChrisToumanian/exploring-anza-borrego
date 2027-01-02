@@ -13,7 +13,7 @@ function tracks(scene,heightAt,pavement,field) {
     geo.setAttribute(name,attr)
     return attr
   }
-  const pos=stream('position',3),uv=stream('uv',2),rut=stream('rut',3)
+  const pos=stream('position',3),uv=stream('uv',2),rut=stream('rut',4)
   const indices=[]
   for(let i=0;i<limit*4;i+=4)indices.push(i,i+1,i+2,i+2,i+1,i+3)
   geo.setIndex(indices)
@@ -24,9 +24,9 @@ function tracks(scene,heightAt,pavement,field) {
     side:THREE.DoubleSide,forceSinglePass:true,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
     blending:THREE.CustomBlending,blendSrc:THREE.DstColorFactor,blendDst:THREE.OneMinusSrcAlphaFactor,
     blendSrcAlpha:THREE.ZeroFactor,blendDstAlpha:THREE.OneFactor,
-    vertexShader:`attribute vec3 rut;
+    vertexShader:`attribute vec4 rut;
       varying vec2 at;
-      varying vec3 stamp;
+      varying vec4 stamp;
       void main(){
         vec4 p=modelViewMatrix*vec4(position,1.);
         at=uv;
@@ -36,7 +36,7 @@ function tracks(scene,heightAt,pavement,field) {
       }`,
     fragmentShader:`uniform sampler2D field;
       varying vec2 at;
-      varying vec3 stamp;
+      varying vec4 stamp;
       void main(){
         float sand=stamp.x;
         float grain=texture2D(field,vec2(at.x*.19,at.y*.74)).r-.5;
@@ -56,7 +56,9 @@ function tracks(scene,heightAt,pavement,field) {
         float dark=printMask*(1.+.34*sand)+disturbed*crease*(.10+.036*sun);
         float lip=disturbed*crest*(.125+.052*sun);
         // Destination receives its own colour times 1 - dark + lip.
-        gl_FragColor=vec4(vec3(1.,.90,.75)*lip*stamp.y,dark*stamp.y);
+        // Feather the two ends of isolated scuffs left by spinning tyres.
+        float w=stamp.y*(1.-smoothstep(.47,1.,abs(stamp.w)+.18*r*r+grain*.15));
+        gl_FragColor=vec4(vec3(1.,.90,.75)*lip*w,dark*w);
       }`
   })
   geo.setDrawRange(0,0)
@@ -74,8 +76,9 @@ function tracks(scene,heightAt,pavement,field) {
   function section(row,columns){
     return columns.map(u=>{
       const x=row.x+row.cs*u*row.half,z=row.z+row.sn*u*row.half
-      const lip=Math.abs(u)===.79 ? .016*row.depth*(.81+.19*Math.sin(23*row.phase+u*7)) : 0
-      return [x,heightAt(x,z)+.007+lip,z,u,row.phase,row.depth,row.strength,-.88*row.cs+.475*row.sn]
+      const ridge=.016*row.depth+.025*Math.max(0,row.depth-1)
+      const lip=Math.abs(u)===.79 ? ridge*(.81+.19*Math.sin(23*row.phase+u*7)) : 0
+      return [x,heightAt(x,z)+.007+lip,z,u,row.phase,row.depth,row.strength,-.88*row.cs+.475*row.sn,row.cap??0]
     })
   }
   function strip(a,b){
@@ -87,12 +90,18 @@ function tracks(scene,heightAt,pavement,field) {
       for(const v of [l[i-1],r[i-1],l[i],r[i]]){
         pos.setXYZ(k,v[0],v[1],v[2])
         uv.setXY(k,v[3],v[4])
-        rut.setXYZ(k,v[5],v[6],v[7])
+        rut.setXYZW(k,v[5],v[6],v[7],v[8])
         k++
       }
       count=Math.min(limit,count+1)
       index=(index+1)%limit
     }
+  }
+  function imprint(a,b){
+    if(!a||!b)return
+    a.cap=-1
+    b.cap=1
+    strip(a,b)
   }
   function scuff(p,travel){
     // Limit an unmoving contact to a footprint and two wheelspin scuffs.
@@ -104,7 +113,7 @@ function tracks(scene,heightAt,pavement,field) {
       if(print.pressed||print.stages)return
       const half=.11+.095*p.depth
       const rest=f=>edge(p.x+p.sn*f,p.z-p.cs*f,p.cs,p.sn,p.depth,.48,f)
-      strip(rest(-half),rest(half))
+      imprint(rest(-half),rest(half))
       print.pressed=true
       return
     }
@@ -112,7 +121,7 @@ function tracks(scene,heightAt,pavement,field) {
     if(print.stages>=2||print.travel<(print.stages?1.6:.19))return
     const end=print.stages ? .67 : .4
     const cross=f=>edge(p.x+p.dx*f,p.z+p.dz*f,p.cs,p.sn,p.depth,1-.32*p.depth,f)
-    strip(cross(-.18),cross(end))
+    imprint(cross(-.18),cross(end))
     print.stages++
   }
   return (s,patches,travel)=>{
@@ -127,7 +136,7 @@ function tracks(scene,heightAt,pavement,field) {
       const distance=prev?Math.hypot(p.x-prev.x,p.z-prev.z):0
       if(prev&&distance<.30)continue
       const phase=prev&&distance<3.6 ? prev.phase+distance*(s.speed<0?-1:1) : 0
-      const next=edge(p.x,p.z,p.cs,p.sn,p.depth,pressure,phase)
+      const next=edge(p.x,p.z,p.cs,p.sn,p.depth,prev&&distance<3.6?pressure:0,phase)
       if(prev&&next&&distance<3.6&&(pressure||prev.strength)){
         // Bound spans on slow frames so a footprint cannot bridge a dip or
         // cut straight through a paved shoulder during a fast turn.
@@ -257,8 +266,12 @@ export function wake(scene,heightAt,pavement=()=>0) {
       p.dirt=1-pavement(p.x,p.z)
       // Sink is in metres, from the same four contacts as the suspension.
       // Softness only influences spray where that particular tyre has sunk.
-      p.depth=THREE.MathUtils.clamp((s.sink?.[i]??0)/.055,0,1)*p.dirt
-      p.churn=p.depth*(.74+.26*(s.softness??0))
+      // Past the ordinary 55 mm print, sand banks up along each side.
+      // Widen the rut without growing the tread or the particle budget.
+      const sink=s.sink?.[i]??0
+      const deep=THREE.MathUtils.smoothstep(sink,.055,.161)
+      p.depth=(THREE.MathUtils.clamp(sink/.055,0,1)+.68*deep)*p.dirt
+      p.churn=Math.min(1,p.depth)*(.74+.26*(s.softness??0))
       if(p.dirt<=0)continue
       // Use the same Ackermann angle as the wheel rig. A tread running
       // faster than the centre of mass throws material opposite its travel.

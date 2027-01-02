@@ -153,3 +153,40 @@ test('low range gives a controlled escape from a soft uphill pocket in both dire
     assert.ok(s.sink.every(d=>d>.03&&d<=.055))
   }
 })
+
+test('a deep pocket on one tyre seats that wheel without exhausting the springs',()=>{
+  const sand=(x,z)=>x<start.x&&z<start.z?1:0
+  sand.pocket=()=>1
+  const sim=driver(start,flat,wash,sand)
+  const s=run(sim,idle,420)
+  assert.ok(s.sink[0]>.15&&s.sink[0]<=.161)
+  assert.deepEqual(s.sink.slice(1),[0,0,0])
+  assert.ok(s.pitch<0&&s.roll>0&&s.offsets.every(v=>Math.abs(v)<.06))
+  for(let i=0;i<4;i++){
+    const f=(i<2?.5:-.5)*axle,r=(i%2-.5)*width
+    const tyre=s.y+f*Math.tan(s.pitch)+r*Math.tan(s.roll)+s.offsets[i]
+    assert.ok(Math.abs(tyre+s.sink[i]-100)<1e-5)
+  }
+  sim.reset(start)
+  assert.deepEqual(s.sink,[0,0,0,0])
+})
+
+test('low first and reverse both crawl through a near-rim drift and recover on firm soil',()=>{
+  for(const dir of [-1,1]){
+    const hill=(_,z)=>100+dir*.22*(start.z-z)
+    let loose=true
+    const sand=()=>loose?.8:0
+    sand.pocket=()=>1
+    const sim=driver(start,hill,wash,sand)
+    sim.shift({manual:true,toggleRange:true})
+    const s=run(sim,idle,420)
+    const command=dir>0?forward:back
+    run(sim,command,360)
+    assert.ok(dir*s.speed>1&&dir*s.speed<2.5&&s.slip>.2)
+    assert.ok(s.sink.every(d=>d>.15&&d<=.161))
+    loose=false
+    run(sim,command,240)
+    assert.ok(dir*s.speed>3&&!s.airborne&&!s.bodyRotation)
+    assert.deepEqual(s.sink,[0,0,0,0])
+  }
+})

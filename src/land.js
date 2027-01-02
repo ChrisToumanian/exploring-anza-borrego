@@ -4,6 +4,7 @@ import {loadPlaya} from './playa.js'
 import {loadDunes} from './dunes.js'
 import {midrange} from './midrange.js'
 import {heightReader} from './height-reader.js'
+import {tileSize as size,sameLocalGround,drivingWindow} from './land-window.js'
 import {gorgeHeight,gorgeSide} from './gorge.js'
 import {selectSurvey,surveyHeight} from './landmark-terrain.js'
 import {regionalRock} from './regional.js'
@@ -22,7 +23,6 @@ import {mudCaves} from './mud-caves.js'
 import {loadGroup} from './load-group.js'
 
 const base=import.meta.env.BASE_URL
-const size=2048
 const {min,max,floor,round}=Math
 const textureLoader=new THREE.TextureLoader()
 async function loadImage(file) {
@@ -168,7 +168,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
   const copy=document.createElement('canvas')
   copy.width=copy.height=size
   const ortho=copy.getContext('2d',{willReadFrequently:true})
-  let tileX, tileZ, swapping, revision=0, timer=0
+  let tileX, tileZ, swapping, revision=0, localRevision=0, timer=0
   function fetchTile(i,j) {
     const key=i+'_'+j
     if(!available.has(key)||tiles.has(key))return
@@ -188,6 +188,9 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     return Promise.all(quartet.map(([x,z])=>fetchTile(x,z))).then(()=>{
       if(travel){tileX=i;tileZ=j}
       else if(i!==tileX||j!==tileZ)return
+      // New far imagery can change roadside poles and reflections without
+      // displacing any local stone, shrub, wheel contact or relief sample.
+      if(!revision||!sameLocalGround(uniforms.origin.value,i,j,uniforms.center.value,travel))localRevision++
       uniforms.origin.value.set(i*size,j*size)
       quartet.forEach(([x,z],a)=>{
         const t=tiles.get(x+'_'+z)
@@ -260,6 +263,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     uniforms.corridor.value.addLayerUpdate(2)
     uniforms.corridor.value.needsUpdate=true
     revision++
+    localRevision++
   }
   const rings=clipmap(scene,uniforms,heightAt,restoreFloor,groundMaterial)
   const caves=windCaves(scene,detail.aggregateFields,restoreFloor)
@@ -284,13 +288,14 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     out.r=t.pixels[idx];out.g=t.pixels[idx+1];out.b=t.pixels[idx+2]
     return out
   }
-  deposits.update(start.x,start.z,revision)
-  let seen=revision,streaming=false
+  deposits.update(start.x,start.z,localRevision)
+  let seen=revision,localSeen=localRevision,nearChanged=false,streaming=false
   function update(x,z,dt) {
     uniforms.center.value.set(x,z)
     streaming=middle.update(x,z,dt)
     selectSurvey(landmarkGrid,x,z)
-    const i=round(x/size)-1,j=round(z/size)-1
+    const i=drivingWindow(x,size,dt>0?tileX:undefined)
+    const j=drivingWindow(z,size,dt>0?tileZ:undefined)
     roads.update(x,z)
     timer-=dt
     if(timer<=0){
@@ -310,11 +315,13 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     }
     caves.update(x,z)
     mud.update(x,z)
-    deposits.update(x,z,revision)
+    deposits.update(x,z,localRevision)
     cliffs(x,z,dt)
-    rings.update(x,z,revision)
+    rings.update(x,z,localRevision)
     const changed=seen!==revision
     seen=revision
+    nearChanged=localSeen!==localRevision
+    localSeen=localRevision
     return changed
   }
   async function prepareTravel(x,z){
@@ -335,6 +342,7 @@ export async function createLand(scene,start,renderer,progress,chaseEye,signal) 
     mud.setQuality(level)
   }
   return {heightAt:visibleHeight,surfaceAt,screeAt,setQuality,prepareTravel,ledgeAt:rings.ledgeAt,wallDistance,
+    get nearChanged(){return nearChanged},
     get shelter(){return uniforms.shelfShade.value},
     get survey(){return uniforms.surveyFade.value===1?uniforms.cliffVoxels.value:null},
     get surveyFading(){const f=uniforms.surveyFade.value;return streaming||f>0&&f<1},

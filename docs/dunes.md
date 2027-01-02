@@ -24,13 +24,21 @@ The area column sums the fractional mask weights times cell area. These are esti
 * Asphalt excludes soft sand. The [Clark Dry Lake](../src/playa.js) mask suppresses deposits on the hardpan. A missing dune file leaves the channel simulation available.
 * The compressed 101,548-byte grid shares an existing half-float texture layer with the shoreline and dry lake, without a new sampler or texture allocation. The physics lookup uses unquantized bilinear weights on the same byte samples.
 
+## Occasional deeper pockets
+
+The normal softness of a sandy patch and the depth of loose material are separate properties. Drive approximately 69 m straight uphill from the Blowsand start. At X 28684.62, Z −19324, the ground rises at about 22% and a deeper deposit crosses the track. Stop in this patch to see the tyres settle close to their rims. Continue uphill in low first for a controlled exit. The left wheels also brush a shallower patch between 85 and 95 m along the same line.
+
+The survey measures the surface. The depth at which a tyre will find firm support is a procedural estimate. The optional `soilAt.pocket(x,z)` returns a thickness factor between zero and one. It requires mapped dune coverage above 0.56 and ordinary softness above 0.34. Paved surfaces, steep rock faces and dry lake crust remain firm. Ordinary channel deposits elsewhere retain their shallow response.
+
+The game divides the ground into rotated 25.6 m cells. A deterministic integer hash selects and offsets an elliptical lens in some cells. Its edges taper smoothly to zero inside the cell. It stays put across quality changes, resets and map jumps. A full pocket allows the extra [sinkage and sand resistance](sand-physics.md#deep-sand). Leaving the patch gradually unloads each tyre.
+
 ## Checks
 
 Run the following commands from the project root. The bake uses NumPy, SciPy and Rasterio with WebP support. It reads local game pages and requires no external downloads.
 
 ```sh
 python scripts/dunes.py
-node --test tests/dunes.test.js tests/soil.test.js tests/playa.test.js tests/paved-drive.test.js
+node --test tests/dunes.test.js tests/soil.test.js tests/playa.test.js tests/paved-drive.test.js tests/soil-drive.test.js
 ```
 
 At X 28684 on the 1 m D24 page, Z −19255 to −19383 gains 26.69 m. With full dirt-track compaction, the 129 samples average 0.749 softness and range from 0.588 to 0.819. The channel-only calculation returns zero along the same section. The tests also compare bilinear half-float texture samples with CPU tyre lookups, check the rock shoulders and verify that changing quality preserves the three shared geographic masks.

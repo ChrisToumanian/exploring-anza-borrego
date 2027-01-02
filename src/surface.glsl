@@ -10,6 +10,17 @@ varying float vSand;
 centroid varying vec3 vGround,vSlope;
 centroid varying float vAmbient;
 
+// Match soilAt.pocket. A deeper drift has a fresher, paler surface with
+// less of the old wheel marks showing through, even before driving into it.
+float dunePocket(vec2 p,float drift){
+    vec2 uv=vec2(3.*p.x+4.*p.y,4.*p.x-3.*p.y)/128.;
+    ivec2 i=ivec2(floor(uv));
+    vec2 jitter=vec2(soilCell(i-ivec2(19,0)),soilCell(i+ivec2(0,23)))-.5;
+    vec2 q=(fract(uv)-.5+vec2(.37,.25)*jitter)/vec2(.305,.369);
+    float depth=smoothstep(.49,.72,soilCell(i+ivec2(16,0)));
+    return smoothstep(.56,.92,drift)*depth*(1.-smoothstep(.09,.96,dot(q,q)));
+}
+
 vec4 ortho(vec2 p) {
     vec2 at=(p-origin)/2048.;
     vec2 uv=fract(at);
@@ -1035,6 +1046,10 @@ vec3 sediment(out vec3 N,out vec3 ledgeSky,vec3 eyePosition) {
                 }
             }
             float bed=clamp(.169*ao+.435*dot(distant,vec3(.3,.57,.13)),.18,.335);
+            float loose=dunePocket(p,drift)*(1.-smoothstep(80.,160.,d));
+            rut*=1.-.74*loose;
+            scrape*=1.-.74*loose;
+            bed*=1.+loose*(.086+.074*fold.r);
             vec3 grains=vec3(1.30,1.015,.707)*bed;
             grains*=1.+.77*(sand.b-.49)+.34*(broad.b-.49)+.112*fold.g
                     +.152*ripple+.231*swell+.106*wash+rut;

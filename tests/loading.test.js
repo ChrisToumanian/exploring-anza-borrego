@@ -13,9 +13,17 @@ function fixture(t,reduced=false){
   const meter={value:0,parentElement:{hidden:false}}
   const percent={textContent:'0%'}
   const error={hidden:true,textContent:''}
-  const elements={loading:overlay,'loading-progress':meter,'loading-percent':percent,error}
+  const slow={hidden:true},elapsed={},retry={textContent:'Restart on Low'}
+  const elements={loading:overlay,'loading-progress':meter,'loading-percent':percent,error,
+    'loading-slow':slow,'loading-time':elapsed,'loading-retry':retry}
+  const lifetime=new AbortController()
+  let now=0,callback
   for(const [key,value] of Object.entries({
     document:{getElementById:id=>elements[id]},
+    location:{href:'http://localhost/?start=blowsand#drive'},
+    performance:{now:()=>now},
+    setInterval:fn=>{assert.equal(callback,undefined);callback=fn;return 1},
+    clearInterval:id=>{if(id===1)callback=undefined},
     matchMedia:query=>({matches:reduced&&query==='(prefers-reduced-motion: reduce)'})
   })){
     const original=Object.getOwnPropertyDescriptor(globalThis,key)
@@ -25,8 +33,36 @@ function fixture(t,reduced=false){
       else delete globalThis[key]
     })
   }
-  return {screen:createLoadingScreen(),overlay,meter,percent,error,fade}
+  return {screen:createLoadingScreen(lifetime.signal),overlay,meter,percent,error,fade,slow,retry,elapsed,lifetime,
+    wait:ms=>{now+=ms;callback?.()},active:()=>!!callback}
 }
+
+test('slow graphics recovery stays in the same drive and cleans up on finish',t=>{
+  const {screen,wait,slow,retry,elapsed,active}=fixture(t,true)
+  screen.progress(.86)
+  wait(15000)
+  assert.equal(active(),false)
+  screen.progress(.87)
+  wait(9000)
+  assert.ok(slow.hidden)
+  screen.progress(.9)
+  wait(1000)
+  assert.equal(slow.hidden,false)
+  assert.match(elapsed.textContent,/10s/)
+  assert.equal(retry.href,'http://localhost/?start=blowsand&quality=low#drive')
+  screen.finish()
+  assert.ok(slow.hidden&&!active())
+})
+
+test('context loss stops graphics feedback even if the pending program never finishes',t=>{
+  const {screen,lifetime,wait,slow,active,retry}=fixture(t)
+  location.href='http://localhost/?quality=low'
+  screen.progress(.88)
+  wait(14000)
+  assert.equal(retry.textContent,'Try again')
+  lifetime.abort()
+  assert.ok(slow.hidden&&!active())
+})
 
 test('startup progress is monotonic, finite and capped at 100%',t=>{
   const {screen,meter,percent}=fixture(t)

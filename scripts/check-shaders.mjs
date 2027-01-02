@@ -49,8 +49,8 @@ const terrain=scene.children.find(m=>m.material?.customProgramCacheKey()==='fish
 assert.ok(terrain)
 const horizon=scene.getObjectByName('Ground 256m')
 assert.ok(horizon&&horizon.material!==terrain.material)
-// A grid ring lacks a normal attribute. Surveyed shelves share the same
-// material but supply normals, so Three builds a second shader variant.
+// Check both geometry layouts. Adding normals to a shelf must not make
+// Three link a second copy of the terrain program on approach.
 const cliff=new T.Mesh(new T.PlaneGeometry(),terrain.material)
 const bytes=readFileSync('public/defender/1997.glb')
 const loader=new GLTFLoader()
@@ -150,6 +150,9 @@ for(const pass of ['hdr','screen']){
   // HDR film and the reflection probe use linear colour. With no HDR
   // framebuffer the same scene is tone mapped directly to the canvas.
   target=pass==='hdr'?{}:null
+  const key=mesh=>programs.getProgramCacheKey(programs.getParameters(
+    mesh.material,lights,lights.directionalShadowMap,scene,mesh))
+  assert.equal(key(terrain),key(cliff),'shelf and grid must share the terrain program')
   await check(pass+'-terrain',terrain)
   terrain.material.defines={...terrain.material.defines,LOW_TERRAIN:1}
   await check(pass+'-low',terrain)

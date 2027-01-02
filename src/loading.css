@@ -73,6 +73,21 @@
 #loading-progress::-webkit-progress-bar {background:transparent}
 #loading-progress::-webkit-progress-value {background:var(--amber)}
 #loading-progress::-moz-progress-bar {background:var(--amber)}
+#loading-slow {
+  margin-top:clamp(8px,2vh,24px);
+  color:#fff7e8d9;
+  font-size:clamp(12px,1.55vh,17px);
+  line-height:1.7;
+  font-variant-numeric:tabular-nums;
+}
+#loading-retry {
+  display:inline-block;
+  margin-inline:.5em;
+  padding:.12em .55em;
+  font-weight:600;
+  color:var(--amber);
+  text-underline-offset:3px;
+}
 #loading #error {
   max-width:36rem;
   max-height:26vh;

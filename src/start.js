@@ -2,8 +2,8 @@ import {createLoadingScreen} from './loading.js'
 import {acquireGame} from './gpu-guard.js'
 
 // Keep the title and error handling available while Three.js downloads.
-const screen=createLoadingScreen()
 const lifetime=new AbortController()
+const screen=createLoadingScreen(lifetime.signal)
 const canvas=document.getElementById('world')
 function notice(text,button,action){
   const panel=document.createElement('div')

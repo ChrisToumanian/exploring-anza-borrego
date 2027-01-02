@@ -46,11 +46,12 @@ export async function loadDunes(base){
 // Generate the GLSL lookup from the same origins and spacing as the wheels.
 export const duneLookup=`
 float mappedSand(vec2 p){
-  vec2 at;
+  float sand=0.;
   ${fields.map(({x,z,step,u,v,w,h})=>`
-  at=(p-vec2(${x}.,${z}.))/${step}.;
-  if(at.x>=0.&&at.y>=0.&&at.x<${w-1}.&&at.y<${h-1}.)
-    return textureLod(midDEM,vec3((at+vec2(${u}.5,${v}.5))/1025.,9.),0.).r;`).join('')}
-  return 0.;
+  if(p.x>=${x}.&&p.y>=${z}.&&p.x<${x+step*(w-1)}.&&p.y<${z+step*(h-1)}.){
+    vec2 at=(p-vec2(${x}.,${z}.))/${step}.;
+    sand=textureLod(midDEM,vec3((at+vec2(${u}.5,${v}.5))/1025.,9.),0.).r;
+  }`).join('else')}
+  return sand;
 }
 `

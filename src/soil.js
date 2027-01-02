@@ -18,7 +18,7 @@ function noise(x,z){
 // Channel deposits need a floor between banks. Windblown sand can cover
 // an entire slope, including the crest, where the survey supports it.
 export function createSoil(heightAt,roads,playaAt,duneAt){
-  return function soilAt(x,z){
+  function soilAt(x,z){
     if(roads.pavement(x,z)>0)return 0
     const dune=duneAt?.(x,z)??0
     const broad=noise((5*x+3*z)/64+13.5,(5*z-3*x)/64+7.25)
@@ -49,4 +49,20 @@ export function createSoil(heightAt,roads,playaAt,duneAt){
     const floor=ramp(-2.2,-.9,Math.min(a,b,c,d))
     return Math.max(wind,pocket*gentle*banks*floor*(1-.38*track))*dry
   }
+  // Keep firmness and deposit thickness independent. Only the interior of
+  // a mapped sand body can hide an unusually deep patch. The rotated cells
+  // are 25.6 m across and each feathered ellipse ends inside its own cell.
+  if(duneAt)soilAt.pocket=(x,z,soft=soilAt(x,z))=>{
+    if(soft<=.34)return 0
+    const sand=duneAt(x,z)
+    if(sand<=.56)return 0
+    const u=(3*x+4*z)/128,v=(4*x-3*z)/128
+    const i=Math.floor(u),j=Math.floor(v)
+    const amount=ramp(.49,.72,cell(i+16,j))
+    if(!amount)return 0
+    const dx=(u-i-.5+.37*(cell(i-19,j)-.5))/.305
+    const dz=(v-j-.5+.25*(cell(i,j+23)-.5))/.369
+    return amount*ramp(.56,.92,sand)*ramp(.34,.61,soft)*(1-ramp(.09,.96,dx*dx+dz*dz))
+  }
+  return soilAt
 }

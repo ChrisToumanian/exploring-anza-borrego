@@ -63,6 +63,21 @@ function stream(t,respond){
   return {calls,uniforms,visit}
 }
 
+test('brief reversals at a survey edge reuse the volume and travel still seeks directly',async t=>{
+  const {calls,uniforms,visit}=stream(t,()=>{})
+  await visit(0)
+  const first=uniforms.cliffVoxels.value
+  for(const delta of [-7,1,-4,4,-2,8])await visit(.5+delta/512,.016)
+  assert.equal(calls.length,2)
+  assert.equal(uniforms.cliffVoxels.value,first)
+  await visit(.5+13/512,.016)
+  for(const delta of [-8,1,-5])await visit(.5+delta/512,.016)
+  assert.equal(calls.length,3)
+  assert.equal(uniforms.cliffZ.value,-4096)
+  await visit(.5-1/512,0)
+  assert.equal(uniforms.cliffZ.value,-4608)
+})
+
 test('a failed initial request retries only its missing section without driving away',async t=>{
   const warning=t.mock.method(console,'warn',()=>{})
   let fail=true

@@ -1,10 +1,5 @@
 // Match src/soil.js at the fine terrain vertices. Pavement and track
 // compaction are applied by the fragment shader at the road mask resolution.
-float soilCell(ivec2 p){
-    uint h=(uint(p.x)*1597334677u)^(uint(p.y)*3812015801u);
-    h=(h^(h>>16u))*73244475u;
-    return float((h^(h>>16u))>>8u)/16777216.;
-}
 float soilNoise(vec2 p){
     ivec2 i=ivec2(floor(p));
     vec2 f=fract(p);
@@ -24,10 +19,8 @@ float deposit(vec2 p,float altitude,vec3 N){
     if(pocket<=0.)return 0.;
 
     vec2 axis=vec2(47.,0.),diag=vec2(33.,33.),crossing=vec2(33.,-33.);
-    vec4 banks=vec4(min(elevation(p+axis),elevation(p-axis)),
-                    min(elevation(p+axis.yx),elevation(p-axis.yx)),
-                    min(elevation(p+diag),elevation(p-diag)),
-                    min(elevation(p+crossing),elevation(p-crossing)))-altitude;
+    vec4 straight=nearPairs(p,axis,axis.yx),angled=nearPairs(p,diag,crossing);
+    vec4 banks=vec4(min(straight.xz,straight.yw),min(angled.xz,angled.yw))-altitude;
     float higher=max(max(banks.x,banks.y),max(banks.z,banks.w));
     float lower=min(min(banks.x,banks.y),min(banks.z,banks.w));
     float bottom=smoothstep(.42,2.3,higher)*smoothstep(-2.2,-.9,lower);
